@@ -10,6 +10,7 @@ import {
   hitNode,
   levelAtStep,
 } from "./layout";
+import { edgePositions, fitCamera, inView } from "./treeGeometry";
 import { layoutTree } from "./treeLayout";
 
 // Level 1: root cell (k=2) holding one leaf. Level 0: the same root, which holds a
@@ -104,5 +105,29 @@ describe("node diagram layout", () => {
     const l = layoutTree([2], kids, new Set([2, 3]), (r) => r !== 5 && r !== 4);
     expect(l.nodes.map((n) => n.row)).toEqual([2, 3]);
     expect(l.nodes[0].hasKids).toBe(true);
+  });
+});
+
+describe("treeGeometry", () => {
+  const layout = {
+    nodes: [
+      { row: 0, x: 0.5, y: 0, parent: -1, hasKids: true, open: true },
+      { row: 1, x: 0, y: 1, parent: 0, hasKids: false, open: false },
+      { row: 2, x: 1, y: 1, parent: 0, hasKids: false, open: false },
+    ],
+    width: 2,
+    height: 2,
+  };
+  it("emits one segment per child, depth growing downward", () => {
+    const e = edgePositions(layout);
+    expect(e.length).toBe(2 * 6);
+    expect(Array.from(e.slice(0, 6))).toEqual([15, -0, 0, 0, -46, 0]);
+  });
+  it("fits the whole diagram in the view", () => {
+    const cam = fitCamera(layout, 300, 200);
+    expect(cam.cx).toBe(15);
+    expect(cam.cy).toBe(-23);
+    expect(inView(cam, 300, 200, 0, -46, 0)).toBe(true);
+    expect(inView({ ...cam, zoom: 100 }, 300, 200, 0, -46)).toBe(false);
   });
 });

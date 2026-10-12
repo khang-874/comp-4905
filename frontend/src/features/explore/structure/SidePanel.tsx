@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useStore, type SideView } from "@/state/store";
 import { downRow, type Replay } from "./layout";
-import { TreeDiagram } from "./TreeDiagram";
+import { TreeDiagramGL } from "./TreeDiagramGL";
 import { label, TreePanel } from "./TreePanel";
 import { useTreeOpen } from "./useTreeOpen";
 
@@ -84,7 +84,7 @@ export function SidePanel(props: {
           </Button>
         </div>
       </div>
-      {sideView === "diagram" ? <TreeDiagram {...shared} hot={hot} /> : <TreePanel {...shared} />}
+      {sideView === "diagram" ? <TreeDiagramGL {...shared} level={level} hot={hot} /> : <TreePanel {...shared} />}
       <div className="border-t p-1.5">
         {selectedRow >= 0 && <div className="pb-1 text-xs text-muted-foreground">{label(tree, selectedRow)}</div>}
         <Button

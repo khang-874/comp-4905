@@ -4,6 +4,7 @@
 import type { TreeDump } from "@/api/client";
 import { GRID, IDLE, INK_2, PATH, ramp } from "@/lib/colors";
 import { cellRect } from "./layout";
+import { HOME, type View } from "./viewport";
 
 export interface LevelStyle {
   // Per node row: colour when the trace touched it. Missing = IDLE, or the plain ink when `plain`.
@@ -37,31 +38,42 @@ export function drawLevel(
   count: number, // how many of them exist yet
   size: number,
   st: LevelStyle,
+  view: View = HOME,
 ): void {
+  // The caller has set the device-pixel-ratio transform; the view is applied on top of it.
+  const { k, tx, ty } = view;
+  const s = size * k; // unit space to pixels
+  ctx.save();
   ctx.clearRect(0, 0, size, size);
+  ctx.beginPath();
+  ctx.rect(0, 0, size, size);
+  ctx.clip();
   ctx.strokeStyle = GRID;
   ctx.lineWidth = 1;
-  ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
+  ctx.strokeRect(tx + 0.5, ty + 0.5, s - 1, s - 1);
 
   const colour = (row: number) => st.hot?.get(row) ?? (st.plain || !st.hot ? INK_2 : IDLE);
   const leafPx = count > 100000 ? 1 : 2;
   const fromFresh = count - st.fresh;
+  // Unit-space rectangle on screen, to skip what cannot be seen.
+  const u0 = -tx / s,
+    v0 = -ty / s,
+    u1 = (size - tx) / s,
+    v1 = (size - ty) / s;
   for (let i = 0; i < count; i++) {
     const row = rows[i];
     const c = cellRect(t, row);
+    if (c.x > u1 || c.y > v1 || c.x + c.size < u0 || c.y + c.size < v0) continue;
     const col = i >= fromFresh ? PATH : colour(row);
     if (c.size === 0) {
       ctx.fillStyle = col;
-      ctx.fillRect(c.x * size - leafPx / 2, c.y * size - leafPx / 2, leafPx, leafPx);
+      ctx.fillRect(c.x * s + tx - leafPx / 2, c.y * s + ty - leafPx / 2, leafPx, leafPx);
     } else {
+      const w = c.size * s;
+      if (w < 0.5) continue;
       ctx.strokeStyle = col;
       ctx.lineWidth = 1;
-      ctx.strokeRect(
-        c.x * size + 0.5,
-        c.y * size + 0.5,
-        Math.max(c.size * size - 1, 1),
-        Math.max(c.size * size - 1, 1),
-      );
+      ctx.strokeRect(c.x * s + tx + 0.5, c.y * s + ty + 0.5, Math.max(w - 1, 1), Math.max(w - 1, 1));
     }
   }
 
@@ -72,9 +84,9 @@ export function drawLevel(
     ctx.lineWidth = width;
     if (c.size === 0) {
       ctx.beginPath();
-      ctx.arc(c.x * size, c.y * size, 5, 0, Math.PI * 2);
+      ctx.arc(c.x * s + tx, c.y * s + ty, 5, 0, Math.PI * 2);
       ctx.stroke();
-    } else ctx.strokeRect(c.x * size, c.y * size, c.size * size, c.size * size);
+    } else ctx.strokeRect(c.x * s + tx, c.y * s + ty, c.size * s, c.size * s);
   };
   mark(st.hover, 2);
   mark(st.selected, 3);
@@ -84,7 +96,7 @@ export function drawLevel(
     const [x0, y0, x1, y1] = st.opBox;
     ctx.strokeStyle = PATH;
     ctx.lineWidth = 1;
-    ctx.strokeRect(x0 * size, y0 * size, (x1 - x0) * size, (y1 - y0) * size);
+    ctx.strokeRect(x0 * s + tx, y0 * s + ty, (x1 - x0) * s, (y1 - y0) * s);
   }
   if (st.opRows.length) {
     ctx.strokeStyle = PATH;
@@ -92,8 +104,8 @@ export function drawLevel(
     ctx.beginPath();
     st.opRows.forEach((row, i) => {
       const c = cellRect(t, row);
-      const x = (c.x + c.size / 2) * size,
-        y = (c.y + c.size / 2) * size;
+      const x = (c.x + c.size / 2) * s + tx,
+        y = (c.y + c.size / 2) * s + ty;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
@@ -102,10 +114,11 @@ export function drawLevel(
   if (st.opPoint) {
     ctx.fillStyle = PATH;
     ctx.beginPath();
-    ctx.arc(st.opPoint[0] * size, st.opPoint[1] * size, 3.5, 0, Math.PI * 2);
+    ctx.arc(st.opPoint[0] * s + tx, st.opPoint[1] * s + ty, 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
   mark(st.currentRow, 3);
+  ctx.restore();
 }
 
 // A small, cached picture of a whole level for the minimap: large cells and a sample of the leaves.

@@ -2,7 +2,7 @@
 // build replays level by level (sparsest first); a strip of level pictures
 // jumps between levels and a list shows the quadtree of the shown level.
 
-import { useEffect, useMemo, useRef, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Panel } from "@/components/Panel";
 import { Note } from "@/components/StatTable";
 import { useElementSize } from "@/lib/useElementSize";
@@ -13,6 +13,7 @@ import { buildChildren, buildReplay, drawnCount, hitNode, levelAtStep, opNodesOn
 import { LevelMinimap } from "./LevelMinimap";
 import { baseRate } from "./replay";
 import { SidePanel } from "./SidePanel";
+import { clampView, HOME, panBy, toUnit, zoomAt, type View } from "./viewport";
 
 const MARGIN = 12;
 
@@ -36,6 +37,9 @@ export function Structure2d({ className }: { className?: string }) {
 
   const [box, { w, h }] = useElementSize<HTMLDivElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [view, setView] = useState<View>(HOME);
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
   const replay = useMemo(() => (tree ? buildReplay(tree) : null), [tree]);
   const kids = useMemo(() => (tree ? buildChildren(tree, nodeRow) : new Map<number, number[]>()), [tree, nodeRow]);
   const hot = useMemo(() => (sim ? missColors(sim, nodeRow) : null), [sim, nodeRow]);
@@ -62,6 +66,25 @@ export function Structure2d({ className }: { className?: string }) {
   }, [playing, total, speed, setReplay]);
 
   const level = tree && replay ? (viewLevel ?? levelAtStep(replay, replayStep)) : 0;
+  // A new level or tree is a different picture: start from the whole square.
+  useEffect(() => setView(HOME), [level, tree]);
+  // Keep the view inside the square when the canvas is resized.
+  useEffect(() => setView((v) => clampView(v, size)), [size]);
+
+  // Wheel zooms toward the cursor. A native listener: React's onWheel is passive and cannot preventDefault.
+  const hasTree = !!tree;
+  useEffect(() => {
+    const cv = canvas.current;
+    if (!cv || !size) return;
+    const onWheel = (ev: WheelEvent) => {
+      ev.preventDefault();
+      const r = cv.getBoundingClientRect();
+      const factor = Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0015));
+      setView((v) => zoomAt(v, ev.clientX - r.left, ev.clientY - r.top, factor, size));
+    };
+    cv.addEventListener("wheel", onWheel, { passive: false });
+    return () => cv.removeEventListener("wheel", onWheel);
+  }, [size, hasTree]);
   const rows = useMemo(
     () => (replay ? replay.order.slice(replay.start[level], replay.start[level] + replay.size[level]) : []),
     [replay, level],
@@ -83,17 +106,25 @@ export function Structure2d({ className }: { className?: string }) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const building = playing && count < rows.length;
     const evRow = cur >= 0 && trace ? (nodeRow.get(trace.events.node[cur]) ?? -1) : -1;
-    drawLevel(ctx, tree, rows, count, size, {
-      hot,
-      plain: playing,
-      fresh: building ? Math.max(1, Math.round(baseRate(total) * speed * 0.15)) : 0,
-      hover: hoverRow >= 0 && tree.level[hoverRow] === level ? hoverRow : -1,
-      selected: selectedRow >= 0 && tree.level[selectedRow] === level ? selectedRow : -1,
-      opRows: playing ? [] : opRows,
-      opPoint: op && !playing ? op.point : null,
-      opBox: op?.box && !playing ? op.box : null,
-      currentRow: evRow >= 0 && tree.level[evRow] === level && !playing ? evRow : -1,
-    });
+    drawLevel(
+      ctx,
+      tree,
+      rows,
+      count,
+      size,
+      {
+        hot,
+        plain: playing,
+        fresh: building ? Math.max(1, Math.round(baseRate(total) * speed * 0.15)) : 0,
+        hover: hoverRow >= 0 && tree.level[hoverRow] === level ? hoverRow : -1,
+        selected: selectedRow >= 0 && tree.level[selectedRow] === level ? selectedRow : -1,
+        opRows: playing ? [] : opRows,
+        opPoint: op && !playing ? op.point : null,
+        opBox: op?.box && !playing ? op.box : null,
+        currentRow: evRow >= 0 && tree.level[evRow] === level && !playing ? evRow : -1,
+      },
+      view,
+    );
   }, [
     tree,
     rows,
@@ -111,12 +142,35 @@ export function Structure2d({ className }: { className?: string }) {
     cur,
     trace,
     nodeRow,
+    view,
   ]);
 
   const hit = (ev: MouseEvent<HTMLCanvasElement>) => {
     if (!tree || !size) return -1;
     const r = ev.currentTarget.getBoundingClientRect();
-    return hitNode(tree, rows, count, (ev.clientX - r.left) / size, (ev.clientY - r.top) / size, 4 / size);
+    const [u, v] = toUnit(view, ev.clientX - r.left, ev.clientY - r.top, size);
+    return hitNode(tree, rows, count, u, v, 4 / (size * view.k));
+  };
+
+  const onPointerDown = (ev: PointerEvent<HTMLCanvasElement>) => {
+    if (ev.button !== 0) return;
+    drag.current = { x: ev.clientX, y: ev.clientY, moved: false };
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+  };
+  const onPointerMove = (ev: PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current;
+    if (!d) return setHoverRow(hit(ev));
+    const dx = ev.clientX - d.x,
+      dy = ev.clientY - d.y;
+    if (!d.moved && Math.hypot(dx, dy) < 3) return;
+    d.moved = true;
+    d.x = ev.clientX;
+    d.y = ev.clientY;
+    setView((v) => panBy(v, dx, dy, size));
+  };
+  const onPointerUp = () => {
+    suppressClick.current = !!drag.current?.moved;
+    drag.current = null;
   };
 
   // The measured box is always rendered: useElementSize attaches its observer
@@ -130,9 +184,18 @@ export function Structure2d({ className }: { className?: string }) {
               <div className="absolute inset-0 flex items-center justify-center">
                 <canvas
                   ref={canvas}
-                  onMouseMove={(ev) => setHoverRow(hit(ev))}
+                  className="cursor-grab touch-none active:cursor-grabbing"
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerUp}
                   onMouseLeave={() => setHoverRow(-1)}
-                  onClick={(ev) => setSelectedRow(hit(ev))}
+                  onClick={(ev) => {
+                    if (suppressClick.current) suppressClick.current = false;
+                    else setSelectedRow(hit(ev));
+                  }}
+                  onDoubleClick={() => setView(HOME)}
+                  title="Wheel to zoom, drag to pan, double-click to reset"
                 />
               </div>
               <div className="pointer-events-none absolute top-2 left-2.5 rounded bg-card/90 px-1.5 py-0.5 text-xs">
