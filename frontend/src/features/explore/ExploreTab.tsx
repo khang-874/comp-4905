@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import { useDefaultLayout, type GroupImperativeHandle } from "react-resizable-panels";
+import { useEffect, useRef } from "react";
+import { useDefaultLayout, type GroupImperativeHandle, type PanelImperativeHandle } from "react-resizable-panels";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { AddressTime } from "./AddressTime";
 import { MemoryMap } from "./MemoryMap";
@@ -9,11 +9,26 @@ const COLS = { structure: 54, right: 46 };
 const ROWS = { address: 50, map: 50 };
 
 // Dragging a divider resizes the panels; the sizes are kept in localStorage and a double-click resets them.
-export function ExploreTab() {
+// The right column collapses away entirely so the structure can use the full width.
+export function ExploreTab({
+  rightOpen,
+  onRightOpenChange,
+}: {
+  rightOpen: boolean;
+  onRightOpenChange: (open: boolean) => void;
+}) {
   const cols = useDefaultLayout({ id: "explore-cols" });
   const rows = useDefaultLayout({ id: "explore-rows" });
   const colsRef = useRef<GroupImperativeHandle>(null);
   const rowsRef = useRef<GroupImperativeHandle>(null);
+  const rightRef = useRef<PanelImperativeHandle>(null);
+
+  useEffect(() => {
+    const panel = rightRef.current;
+    if (!panel || panel.isCollapsed() === !rightOpen) return;
+    if (rightOpen) panel.expand();
+    else panel.collapse();
+  }, [rightOpen]);
 
   return (
     <ResizablePanelGroup
@@ -26,10 +41,18 @@ export function ExploreTab() {
         <Structure2d className="h-full" />
       </ResizablePanel>
       <ResizableHandle
-        className="mx-1"
+        className={rightOpen ? "mx-1" : "hidden"}
         onDoubleClick={() => colsRef.current?.setLayout({ structure: COLS.structure, right: COLS.right })}
       />
-      <ResizablePanel id="right" defaultSize={`${COLS.right}`} minSize="25">
+      <ResizablePanel
+        id="right"
+        panelRef={rightRef}
+        defaultSize={`${COLS.right}`}
+        minSize="25"
+        collapsible
+        collapsedSize="0"
+        onResize={(size) => size.asPercentage === 0 && onRightOpenChange(false)}
+      >
         <ResizablePanelGroup
           orientation="vertical"
           groupRef={rowsRef}

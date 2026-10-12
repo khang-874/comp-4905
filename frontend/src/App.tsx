@@ -1,10 +1,13 @@
+import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CursorTooltip } from "@/components/CursorTooltip";
 import { ErrorText } from "@/components/StatTable";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CurvesTab } from "@/features/curves/CurvesTab";
 import { ExploreTab } from "@/features/explore/ExploreTab";
 import { Sidebar, SidebarFrame } from "@/features/explore/sidebar/Sidebar";
+import { usePersistentFlag } from "@/lib/usePersistentFlag";
 import { useStore } from "@/state/store";
 
 const TABS = [
@@ -31,6 +34,8 @@ export function App() {
   const status = useStore((s) => s.status);
   const init = useStore((s) => s.init);
   const [tab, setTab] = useHashTab();
+  const [leftOpen, setLeftOpen] = usePersistentFlag("panel-left-open", true);
+  const [rightOpen, setRightOpen] = usePersistentFlag("panel-right-open", true);
   useEffect(() => void init(), [init]);
 
   if (!machine)
@@ -45,10 +50,22 @@ export function App() {
   // Both tabs stay mounted, so the camera and loaded results survive a switch.
   const content = "min-h-0 flex-1 px-3 pb-3 data-[state=inactive]:hidden";
   return (
-    <div className="grid h-full grid-cols-[330px_1fr]">
-      <Sidebar />
+    <div className={`grid h-full ${leftOpen ? "grid-cols-[330px_1fr]" : "grid-cols-[1fr]"}`}>
+      {/* Hidden rather than unmounted, so the sidebar keeps its state while collapsed. */}
+      <div className={leftOpen ? "contents" : "hidden"}>
+        <Sidebar />
+      </div>
       <Tabs value={tab} onValueChange={setTab} className="h-screen min-w-0 gap-0">
-        <div className="flex items-center px-3 pt-2">
+        <div className="flex items-center gap-2 px-3 pt-2">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={leftOpen ? "Collapse left panel" : "Expand left panel"}
+            title={leftOpen ? "Collapse left panel" : "Expand left panel"}
+            onClick={() => setLeftOpen(!leftOpen)}
+          >
+            {leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+          </Button>
           <TabsList variant="line" className="h-8 p-0">
             {TABS.map(([value, text]) => (
               <TabsTrigger
@@ -61,9 +78,20 @@ export function App() {
             ))}
           </TabsList>
           <span className="ml-auto text-xs text-muted-foreground">{status}</span>
+          {tab === "explore" && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={rightOpen ? "Collapse right panel" : "Expand right panel"}
+              title={rightOpen ? "Collapse right panel" : "Expand right panel"}
+              onClick={() => setRightOpen(!rightOpen)}
+            >
+              {rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
+            </Button>
+          )}
         </div>
         <TabsContent value="explore" forceMount className={content}>
-          <ExploreTab />
+          <ExploreTab rightOpen={rightOpen} onRightOpenChange={setRightOpen} />
         </TabsContent>
         <TabsContent value="curves" forceMount className={content}>
           <CurvesTab active={tab === "curves"} />
