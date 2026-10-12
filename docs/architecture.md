@@ -46,17 +46,33 @@ Arena chunks opt out of transparent huge pages so TLB behaviour does not change 
 
 ## Frontend
 
-`src/api/client.ts` is the only file that calls the backend and holds the response types. `src/state/store.ts`
-holds the current tree, trace, simulation and selection, and a small publish/subscribe (`tree`, `trace`, `sim`,
-`select`). Each view subscribes and redraws:
+React with TypeScript, built by Vite. Tailwind and shadcn/ui (`src/components/ui`, generated) provide the
+interface, Zustand the shared state, React Three Fiber the 3D view, Recharts the line charts.
 
-| View | Shows |
+`src/api/client.ts` is the only file that calls the backend and holds the response types.
+`src/state/store.ts` is a Zustand store with the current machine, tree, trace, simulation, selection and the
+sidebar's form values. Its actions (`buildTree`, `run`, `simulate`, `selectOp`, `setStep`) make every
+Explore-tab request. Components subscribe with selectors and re-render only when the part they read changes.
+
+| Component | Shows |
 |---|---|
-| `controls.ts` | sidebar; makes all Explore-tab requests |
-| `structure3d.ts` | three.js: one plane per skip level, cells as squares, misses as colour, the selected operation as a path |
-| `addressTime.ts` | every access: time against memory position, coloured by the cache level that served it |
-| `memoryMap.ts` | every cache block holding part of the tree, in address order |
-| `missCurves.ts` | sweeps and saved result files as line charts against n |
+| `features/explore/sidebar/` | build, operations, cache model and inspection controls with their statistics |
+| `features/explore/structure3d/` | 3D: one plane per skip level, cells as squares, misses as colour, the selected operation as a path |
+| `features/explore/AddressTime.tsx` | every access: time against memory position, coloured by the cache level that served it |
+| `features/explore/MemoryMap.tsx` | every cache block holding part of the tree, in address order |
+| `features/curves/` | sweeps and saved result files as line charts against n |
+
+Two rules keep large traces fast:
+
+- Events and nodes are never rendered as React elements. The two scatter views draw on a `<canvas>` in an
+  effect; the 3D view fills one `LineSegments` and one `Points` buffer per skip level and recolours them in
+  place when the simulation changes. The 3D canvas renders on demand, not every frame.
+- Work over events or nodes is a pure function in a `.ts` file beside its component (`addressTime.ts`,
+  `memoryMap.ts`, `structure3d/geometry.ts`, `curves/metrics.ts`), memoised on its real inputs and covered by
+  a Vitest test.
+
+`src/lib/colors.ts` holds the chart, canvas and 3D colours; `src/index.css` maps the same palette onto the
+shadcn theme variables.
 
 In development Vite serves the frontend and proxies `/api` to the backend (`SQT_BACKEND` overrides the
 address). In `make serve` the backend serves the built files itself.

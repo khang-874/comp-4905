@@ -1,0 +1,93 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api, type BuildInfo, type Machine, type OpResponse, type SimResponse, type TreeDump } from "@/api/client";
+import { currentEvent, resetStore, useStore } from "./store";
+
+vi.mock("@/api/client", () => ({
+  api: { machine: vi.fn(), build: vi.fn(), tree: vi.fn(), op: vi.fn(), simulate: vi.fn() },
+}));
+const mock = vi.mocked(api);
+
+const tree = (tree_version: number) => ({ tree_version, id: [7, 9] }) as unknown as TreeDump;
+const trace = (tree_version: number, ops = 3, requested = ops) =>
+  ({
+    tree_version,
+    requested,
+    ops: Array.from({ length: ops }, (_, i) => ({ first: i * 4, count: 4 })),
+  }) as unknown as OpResponse;
+const sim = { accesses: 12 } as unknown as SimResponse;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  resetStore();
+  mock.machine.mockResolvedValue({ distributions: ["clustered", "uniform"] } as unknown as Machine);
+  mock.build.mockResolvedValue({ points: 10 } as unknown as BuildInfo);
+  mock.tree.mockResolvedValue(tree(1));
+  mock.op.mockResolvedValue(trace(1));
+  mock.simulate.mockResolvedValue(sim);
+});
+
+describe("store", () => {
+  it("init loads the machine, then builds, traces and simulates", async () => {
+    await useStore.getState().init();
+    const s = useStore.getState();
+    expect(s.buildForm.dist).toBe("clustered");
+    expect(mock.build).toHaveBeenCalledWith(s.buildForm);
+    expect(mock.op).toHaveBeenCalledWith(s.opForm);
+    expect(mock.simulate).toHaveBeenCalledWith({ model: "machine" });
+    expect(s.nodeRow.get(9)).toBe(1);
+    expect(s.trace?.ops.length).toBe(3);
+    expect(s.sim).toBe(sim);
+    expect([s.status, s.error, s.building, s.running]).toEqual(["", "", false, false]);
+  });
+
+  it("init runs once, and reports an unreachable backend", async () => {
+    mock.machine.mockRejectedValue(new Error("Cannot reach the backend."));
+    await Promise.all([useStore.getState().init(), useStore.getState().init()]);
+    expect(mock.machine).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().machineError).toBe("Cannot reach the backend.");
+    expect(mock.build).not.toHaveBeenCalled();
+  });
+
+  it("refetches the tree only when an operation changed it", async () => {
+    await useStore.getState().buildTree();
+    expect(mock.tree).toHaveBeenCalledTimes(1);
+    await useStore.getState().run();
+    expect(mock.tree).toHaveBeenCalledTimes(1);
+    mock.op.mockResolvedValue(trace(2));
+    mock.tree.mockResolvedValue(tree(2));
+    await useStore.getState().run();
+    expect(mock.tree).toHaveBeenCalledTimes(2);
+    expect(useStore.getState().tree?.tree_version).toBe(2);
+  });
+
+  it("a new trace or build resets the selection", async () => {
+    await useStore.getState().buildTree();
+    useStore.getState().selectOp(2);
+    useStore.getState().setStep(1);
+    expect(currentEvent(useStore.getState())).toBe(9);
+    await useStore.getState().run();
+    expect([useStore.getState().selectedOp, useStore.getState().step]).toEqual([0, -1]);
+    expect(currentEvent(useStore.getState())).toBe(-1);
+  });
+
+  it("selectOp clamps to the traced operations and clears the step", async () => {
+    await useStore.getState().buildTree();
+    useStore.getState().setStep(2);
+    useStore.getState().selectOp(50);
+    expect([useStore.getState().selectedOp, useStore.getState().step]).toEqual([2, -1]);
+    useStore.getState().selectOp(-4);
+    expect(useStore.getState().selectedOp).toBe(0);
+  });
+
+  it("reports a truncated trace and request errors", async () => {
+    mock.op.mockResolvedValue(trace(1, 3, 10));
+    await useStore.getState().buildTree();
+    expect(useStore.getState().status).toBe("Trace stopped after 3 of 10 operations (event limit).");
+    mock.simulate.mockRejectedValue(new Error("B must be a power of two"));
+    await useStore.getState().setSimRequest({ model: "ideal", B: 48, M: 32768 });
+    expect(useStore.getState().error).toBe("B must be a power of two");
+    mock.build.mockRejectedValue(new Error("n too large"));
+    await useStore.getState().buildTree();
+    expect([useStore.getState().error, useStore.getState().building]).toEqual(["n too large", false]);
+  });
+});

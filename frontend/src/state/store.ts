@@ -1,47 +1,178 @@
-// The one piece of shared state. Views read it and subscribe to topics.
-// controls.ts loads the data; views may only change the selection.
+// The one piece of shared state. Components read it through `useStore` with
+// narrow selectors; the actions here make every Explore-tab request.
 
-import type { BuildInfo, Machine, OpResponse, SimRequest, SimResponse, TreeDump } from "../api/client";
+import { create } from "zustand";
+import {
+  api,
+  type BuildInfo,
+  type Machine,
+  type OpResponse,
+  type SimRequest,
+  type SimResponse,
+  type TreeDump,
+} from "@/api/client";
 
-export type Topic = "tree" | "trace" | "sim" | "select";
+export interface BuildForm {
+  n: number;
+  dist: string;
+  alloc: string;
+  seed: number;
+}
 
-export const state = {
-  machine: null as Machine | null,
-  build: null as BuildInfo | null,
-  tree: null as TreeDump | null,
+export interface OpForm {
+  op: string;
+  query_mode: string;
+  count: number;
+  eps: number;
+  range_frac: number;
+  op_seed: number;
+}
+
+export interface State {
+  machine: Machine | null;
+  machineError: string;
+  build: BuildInfo | null;
+  tree: TreeDump | null;
   // node id -> row in the tree columns
-  nodeRow: new Map<number, number>(),
-  trace: null as OpResponse | null,
-  sim: null as SimResponse | null,
-  simRequest: { model: "machine" } as SimRequest,
-  selectedOp: 0,
+  nodeRow: Map<number, number>;
+  trace: OpResponse | null;
+  sim: SimResponse | null;
+  simRequest: SimRequest;
+  selectedOp: number;
   // Event shown by the step slider, relative to the selected operation; -1 = whole operation.
+  step: number;
+
+  status: string;
+  error: string;
+  building: boolean;
+  running: boolean;
+  buildForm: BuildForm;
+  opForm: OpForm;
+
+  // Loads the machine description, then builds the first tree.
+  init(): Promise<void>;
+  setBuildForm(patch: Partial<BuildForm>): void;
+  setOpForm(patch: Partial<OpForm>): void;
+  // Changes the cache model and re-simulates the current trace.
+  setSimRequest(req: SimRequest): Promise<void>;
+  buildTree(): Promise<void>;
+  run(): Promise<void>;
+  simulate(): Promise<void>;
+  selectOp(index: number): void;
+  setStep(step: number): void;
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function withRows(tree: TreeDump | null): Pick<State, "tree" | "nodeRow"> {
+  const nodeRow = new Map<number, number>();
+  tree?.id.forEach((id, row) => nodeRow.set(id, row));
+  return { tree, nodeRow };
+}
+
+let started = false;
+
+export const useStore = create<State>()((set, get) => ({
+  machine: null,
+  machineError: "",
+  build: null,
+  tree: null,
+  nodeRow: new Map(),
+  trace: null,
+  sim: null,
+  simRequest: { model: "machine" },
+  selectedOp: 0,
   step: -1,
-};
 
-const listeners = new Map<Topic, Set<() => void>>();
+  status: "",
+  error: "",
+  building: false,
+  running: false,
+  buildForm: { n: 20000, dist: "uniform", alloc: "malloc", seed: 1 },
+  opForm: { op: "locate", query_mode: "uniform", count: 200, eps: 0.1, range_frac: 0.05, op_seed: 1 },
 
-export function on(topics: Topic[], fn: () => void): void {
-  for (const t of topics) {
-    if (!listeners.has(t)) listeners.set(t, new Set());
-    listeners.get(t)!.add(fn);
-  }
-}
+  async init() {
+    if (started) return;
+    started = true;
+    try {
+      const machine = await api.machine();
+      set((s) => ({ machine, buildForm: { ...s.buildForm, dist: machine.distributions[0] ?? s.buildForm.dist } }));
+    } catch (e) {
+      set({ machineError: message(e) });
+      return;
+    }
+    await get().buildTree();
+  },
 
-export function emit(topic: Topic): void {
-  listeners.get(topic)?.forEach((fn) => fn());
-}
+  setBuildForm: (patch) => set((s) => ({ buildForm: { ...s.buildForm, ...patch } })),
+  setOpForm: (patch) => set((s) => ({ opForm: { ...s.opForm, ...patch } })),
 
-export function setTree(tree: TreeDump | null): void {
-  state.tree = tree;
-  state.nodeRow = new Map();
-  tree?.id.forEach((id, row) => state.nodeRow.set(id, row));
-  emit("tree");
-}
+  async setSimRequest(req) {
+    set({ simRequest: req });
+    try {
+      await get().simulate();
+    } catch (e) {
+      set({ error: message(e), status: "" });
+    }
+  },
+
+  async buildTree() {
+    set({ error: "", status: "Building…", building: true });
+    try {
+      const build = await api.build(get().buildForm);
+      set({ build, trace: null, sim: null, selectedOp: 0, step: -1 });
+      set({ ...withRows(await api.tree()), status: "" });
+      await get().run();
+    } catch (e) {
+      set({ error: message(e), status: "" });
+    } finally {
+      set({ building: false });
+    }
+  },
+
+  async run() {
+    set({ error: "", status: "Tracing…", running: true });
+    try {
+      const trace = await api.op(get().opForm);
+      const tree = trace.tree_version !== get().tree?.tree_version ? withRows(await api.tree()) : {};
+      // The old simulation describes the old trace, so it goes with it.
+      set({ ...tree, trace, sim: null, selectedOp: 0, step: -1 });
+      await get().simulate();
+      set({
+        status:
+          trace.ops.length < trace.requested
+            ? `Trace stopped after ${trace.ops.length} of ${trace.requested} operations (event limit).`
+            : "",
+      });
+    } catch (e) {
+      set({ error: message(e), status: "" });
+    } finally {
+      set({ running: false });
+    }
+  },
+
+  async simulate() {
+    if (!get().trace) return;
+    set({ sim: await api.simulate(get().simRequest) });
+  },
+
+  selectOp(index) {
+    const max = (get().trace?.ops.length ?? 1) - 1;
+    set({ selectedOp: Math.min(Math.max(0, index || 0), max), step: -1 });
+  },
+
+  setStep: (step) => set({ step }),
+}));
 
 // Absolute index of the stepped event, or -1.
-export function currentEvent(): number {
-  const op = state.trace?.ops[state.selectedOp];
-  if (!op || state.step < 0 || state.step >= op.count) return -1;
-  return op.first + state.step;
+export function currentEvent(s: Pick<State, "trace" | "selectedOp" | "step">): number {
+  const op = s.trace?.ops[s.selectedOp];
+  if (!op || s.step < 0 || s.step >= op.count) return -1;
+  return op.first + s.step;
+}
+
+// For tests: back to the state of a freshly loaded page.
+export function resetStore(): void {
+  started = false;
+  useStore.setState(useStore.getInitialState(), true);
 }

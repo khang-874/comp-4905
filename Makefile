@@ -7,12 +7,12 @@ HOST  ?= 127.0.0.1
 
 help:
 	@echo "make build      compile the C++ backend into $(BUILD)/"
-	@echo "make test       build, then run the C++ tests and the frontend type check"
+	@echo "make test       build, then run the C++ tests and the frontend checks (types, lint, unit tests)"
 	@echo "make web-build  build the frontend into frontend/dist"
 	@echo "make serve      build everything and serve the site on http://$(HOST):$(PORT)"
 	@echo "make web        frontend dev server with hot reload (needs 'make serve' running)"
 	@echo "make bench      run the default sweep and write a file to results/ (ARGS='...' to change it)"
-	@echo "make fmt        format the C++ sources"
+	@echo "make fmt        format the C++ and frontend sources"
 
 build:
 	cmake -S backend -B $(BUILD) -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -20,7 +20,7 @@ build:
 
 test: build
 	ctest --test-dir $(BUILD) --output-on-failure
-	cd frontend && npm install --silent && npm run typecheck
+	cd frontend && npm install --silent && npm run check
 
 web-build:
 	cd frontend && npm install --silent && npm run build
@@ -36,6 +36,7 @@ bench: build
 
 fmt:
 	clang-format -i $$(find backend -name '*.hpp' -o -name '*.cpp')
+	cd frontend && npm install --silent && npm run format
 
 clean:
 	rm -rf $(BUILD) frontend/dist

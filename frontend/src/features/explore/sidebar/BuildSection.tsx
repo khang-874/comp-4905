@@ -1,0 +1,53 @@
+import { Choice, Field, NumberInput } from "@/components/Field";
+import { StatTable } from "@/components/StatTable";
+import { Button } from "@/components/ui/button";
+import { useStore } from "@/state/store";
+import { SectionTitle } from "./Sidebar";
+
+export function BuildSection() {
+  const m = useStore((s) => s.machine)!;
+  const form = useStore((s) => s.buildForm);
+  const set = useStore((s) => s.setBuildForm);
+  const building = useStore((s) => s.building);
+  const buildTree = useStore((s) => s.buildTree);
+  const b = useStore((s) => s.build);
+  const tree = useStore((s) => s.tree);
+  return (
+    <>
+      <SectionTitle>1 · Tree</SectionTitle>
+      <Field label="Points">
+        <NumberInput value={form.n} min={1} max={500000} onChange={(n) => set({ n })} />
+      </Field>
+      <Field label="Distribution">
+        <Choice value={form.dist} onChange={(dist) => set({ dist })} options={m.distributions} />
+      </Field>
+      <Field label="Node placement">
+        <Choice
+          value={form.alloc}
+          onChange={(alloc) => set({ alloc })}
+          options={[
+            ["malloc", "malloc (system heap)"],
+            ["arena", "arena (allocation order)"],
+            ["scatter", "scatter (random placement)"],
+          ]}
+        />
+      </Field>
+      <Field label="Seed">
+        <NumberInput value={form.seed} min={0} max={1e9} onChange={(seed) => set({ seed })} />
+      </Field>
+      <Button size="sm" disabled={building} onClick={buildTree}>
+        Build tree
+      </Button>
+      {b && tree && (
+        <StatTable
+          rows={[
+            ["Distinct points", b.points.toLocaleString()],
+            ["Skip levels", tree.levels],
+            ["Nodes (all levels)", `${tree.id.length.toLocaleString()} × ${tree.node_bytes} B`],
+            ["Level-0 depth, mean / max", `${b.mean_depth0.toFixed(1)} / ${b.max_depth0}`],
+          ]}
+        />
+      )}
+    </>
+  );
+}

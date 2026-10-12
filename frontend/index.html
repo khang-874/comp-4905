@@ -4,42 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Skip quadtree cache explorer</title>
-    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <aside id="sidebar"></aside>
-    <main>
-      <nav id="tabs">
-        <button data-tab="explore" class="active">Explore a trace</button>
-        <button data-tab="curves">Miss curves</button>
-        <span id="status"></span>
-      </nav>
-      <section id="explore" class="tab">
-        <div class="panel" id="panel-3d">
-          <header>
-            <h2>Structure</h2>
-            <p>Skip levels stacked bottom (level 0) to top. Nodes are coloured by misses in the current trace; the orange line is the selected operation.</p>
-          </header>
-          <div id="view-3d" class="fill"></div>
-        </div>
-        <div class="panel" id="panel-at">
-          <header>
-            <h2>Address over time</h2>
-            <p id="at-sub"></p>
-          </header>
-          <div id="view-at" class="fill"></div>
-        </div>
-        <div class="panel" id="panel-mm">
-          <header>
-            <h2>Memory map</h2>
-            <p id="mm-sub"></p>
-          </header>
-          <div id="view-mm" class="fill"></div>
-        </div>
-      </section>
-      <section id="curves" class="tab" hidden></section>
-    </main>
-    <div id="tooltip" hidden></div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

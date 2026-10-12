@@ -1,0 +1,75 @@
+import { useEffect, useState } from "react";
+import { CursorTooltip } from "@/components/CursorTooltip";
+import { ErrorText } from "@/components/StatTable";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CurvesTab } from "@/features/curves/CurvesTab";
+import { ExploreTab } from "@/features/explore/ExploreTab";
+import { Sidebar, SidebarFrame } from "@/features/explore/sidebar/Sidebar";
+import { useStore } from "@/state/store";
+
+const TABS = [
+  ["explore", "Explore a trace"],
+  ["curves", "Miss curves"],
+] as const;
+
+const tabFromHash = () => (location.hash === "#curves" ? "curves" : "explore");
+
+// The tab is kept in the URL hash, so a reload or a shared link opens the same one.
+function useHashTab() {
+  const [tab, setTab] = useState(tabFromHash);
+  useEffect(() => {
+    const onChange = () => setTab(tabFromHash());
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  return [tab, (t: string) => (location.hash = t)] as const;
+}
+
+export function App() {
+  const machine = useStore((s) => s.machine);
+  const machineError = useStore((s) => s.machineError);
+  const status = useStore((s) => s.status);
+  const init = useStore((s) => s.init);
+  const [tab, setTab] = useHashTab();
+  useEffect(() => void init(), [init]);
+
+  if (!machine)
+    return (
+      <div className="grid h-full grid-cols-[330px_1fr]">
+        <SidebarFrame>
+          <ErrorText>{machineError}</ErrorText>
+        </SidebarFrame>
+      </div>
+    );
+
+  // Both tabs stay mounted, so the camera and loaded results survive a switch.
+  const content = "min-h-0 flex-1 px-3 pb-3 data-[state=inactive]:hidden";
+  return (
+    <div className="grid h-full grid-cols-[330px_1fr]">
+      <Sidebar />
+      <Tabs value={tab} onValueChange={setTab} className="h-screen min-w-0 gap-0">
+        <div className="flex items-center px-3 pt-2">
+          <TabsList variant="line" className="h-8 p-0">
+            {TABS.map(([value, text]) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="rounded-b-none px-3 text-muted-foreground after:hidden data-[state=active]:bg-card! data-[state=active]:font-semibold data-[state=active]:text-foreground"
+              >
+                {text}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <span className="ml-auto text-xs text-muted-foreground">{status}</span>
+        </div>
+        <TabsContent value="explore" forceMount className={content}>
+          <ExploreTab />
+        </TabsContent>
+        <TabsContent value="curves" forceMount className={content}>
+          <CurvesTab active={tab === "curves"} />
+        </TabsContent>
+      </Tabs>
+      <CursorTooltip />
+    </div>
+  );
+}
