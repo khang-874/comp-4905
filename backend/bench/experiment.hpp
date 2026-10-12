@@ -1,0 +1,125 @@
+#pragma once
+// One experiment = build a tree, run a batch of operations, measure it.
+// Shared by the bench CLI and the server so both produce the same numbers
+// and the same result-file format (docs/api.md, "Result files").
+
+#include <algorithm>
+#include <cstdint>
+#include <random>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "cache_sim.hpp"
+#include "machine.hpp"
+#include "sqt/skip_quadtree.hpp"
+#include "sqt/workload.hpp"
+
+namespace sqt {
+
+struct RunConfig {
+  std::size_t n = 100000;
+  std::string dist = "uniform";   // distribution name, or "csv"
+  std::string csv;                // path, when dist == "csv"
+  std::string alloc = "malloc";
+  std::string op = "locate";      // locate | insert | erase | range | nn
+  std::string query_mode = "uniform";  // uniform | data
+  std::size_t queries = 100000;   // operations in a hardware run
+  std::size_t sim_queries = 20000;  // operations in a simulated run
+  std::uint64_t seed = 1;
+  double eps = 0.1;
+  double range_frac = 0.01;       // side of a range query, as a fraction of the domain
+};
+
+struct CacheModel {
+  std::string name;
+  std::vector<CacheLevelConfig> levels;
+};
+
+// Validates names in cfg. Returns an empty string when it is usable.
+std::string validate(const RunConfig& cfg);
+
+template <int D>
+std::vector<Point<D>> make_points(const RunConfig& cfg) {
+  return cfg.dist == "csv" ? load_points_csv<D>(cfg.csv) : generate_points<D>(cfg.dist, cfg.n, cfg.seed);
+}
+
+// The operands of the batch: query points, points to insert, or points to erase.
+template <int D>
+std::vector<Point<D>> make_operands(const RunConfig& cfg, const std::vector<Point<D>>& pts, std::size_t count) {
+  if (cfg.op == "insert") return generate_points<D>(cfg.dist == "csv" ? "uniform" : cfg.dist, count, cfg.seed + 1000);
+  if (cfg.op == "erase") {
+    // Distinct stored points, so every erase succeeds.
+    std::vector<Point<D>> victims = pts;
+    std::mt19937_64 rng(cfg.seed + 2000);
+    std::shuffle(victims.begin(), victims.end(), rng);
+    victims.resize(std::min(count, victims.size()));
+    return victims;
+  }
+  return generate_queries<D>(cfg.query_mode, pts, count, cfg.seed + 3000);
+}
+
+// Runs one operation; the return value feeds a checksum so the work cannot
+// be optimized away.
+template <class Tree, std::size_t D>
+inline std::uint64_t run_one(Tree& tree, const RunConfig& cfg, const Point<D>& p) {
+  switch (cfg.op[0]) {
+    case 'l': return tree.contains(p);
+    case 'i': return tree.insert(p);
+    case 'e': return tree.erase(p);
+    case 'r': return tree.approx_range(box_around<D>(p, cfg.range_frac), cfg.eps);
+    default: {
+      auto r = tree.approx_nn(p, cfg.eps);
+      return r ? (*r)[0] : 0;
+    }
+  }
+}
+
+nlohmann::json to_json(const MachineInfo& m);
+nlohmann::json to_json(const RunConfig& cfg);
+nlohmann::json to_json(const CacheLevelConfig& c);
+
+// Shape of the tree: levels, nodes, depth of level 0.
+template <int D, class Tracer>
+nlohmann::json tree_stats(const SkipQuadtree<D, Tracer>& tree) {
+  using Node = typename SkipQuadtree<D, Tracer>::Node;
+  std::size_t leaves = 0, depth_sum = 0, max_depth = 0;
+  std::vector<std::pair<const Node*, std::size_t>> stack{{tree.root(0), 0}};
+  while (!stack.empty()) {
+    auto [n, depth] = stack.back();
+    stack.pop_back();
+    if (n->leaf()) {
+      ++leaves;
+      depth_sum += depth;
+      max_depth = std::max(max_depth, depth);
+    }
+    for (const Node* c : n->child)
+      if (c) stack.push_back({c, depth + 1});
+  }
+  return {{"points", tree.size()},
+          {"levels", tree.levels()},
+          {"nodes", tree.node_count()},
+          {"node_bytes", sizeof(Node)},
+          {"max_depth0", max_depth},
+          {"mean_depth0", leaves ? static_cast<double>(depth_sum) / static_cast<double>(leaves) : 0.0}};
+}
+
+// Traces sim_queries operations and replays them through every model. The
+// first fifth of the operations warms the cache and is not counted.
+nlohmann::json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models);
+
+// Runs `queries` operations on the uninstrumented tree under hardware
+// counters, `repeats` times on a fresh tree. pin_cpu < 0 leaves affinity alone.
+nlohmann::json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu);
+
+// The model of this machine plus one ideal-cache model per (B, M) pair.
+std::vector<CacheModel> default_models(const MachineInfo& m, const std::vector<std::uint64_t>& blocks,
+                                       const std::vector<std::uint64_t>& sizes);
+
+// Wraps runs into a result document and, if dir is non-empty, writes it to
+// dir/<host>-<timestamp>.json. Returns the document; sets *path when written.
+nlohmann::json make_result(const MachineInfo& m, const std::string& label, nlohmann::json runs);
+std::string save_result(const nlohmann::json& doc, const std::string& dir);
+
+}  // namespace sqt

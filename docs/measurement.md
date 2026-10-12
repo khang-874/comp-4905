@@ -1,0 +1,97 @@
+# What is measured, and how far to trust it
+
+There are three kinds of numbers. They answer different questions and should not be mixed in one claim.
+
+## 1. Simulated misses
+
+The traced tree records every node field it reads or writes: address, size, node, skip level. The simulator
+(`backend/sim`) replays that list through a cache model.
+
+- **Ideal cache (B, M)**: one fully associative LRU cache of M bytes in blocks of B bytes. This is the model
+  used in cache-oblivious analysis; "misses" here are the block transfers the theory counts.
+- **Machine model**: the L1/L2/L3 sizes, line size and associativity read from this machine's sysfs, each
+  level LRU. A miss at one level is looked up at the next.
+
+What it includes: accesses to tree nodes only. What it leaves out: the stack, the query array, the allocator's
+own metadata, instruction fetches, hardware prefetching, other processes.
+
+An access that spans two blocks counts once, with the worse outcome.
+
+Per-operation figures from `sqt_bench` and the Miss curves tab discard the first fifth of the operations as
+warm-up. The Explore tab does not: its cache starts empty, so the first operations miss more.
+
+**Check against cachegrind.** On 2026-10-12, for point location with n = 100,000 uniform points and the arena
+allocator, on the i3-1005G1:
+
+| | Simulator (machine model) | cachegrind |
+|---|---|---|
+| L1 data read misses per operation | 20.75 | 20.96 |
+| Last-level data read misses per operation | 4.79 | 4.91 |
+
+The cachegrind figure is the difference between two runs of the untraced binary, with 20,000 and with 0
+queries, divided by 20,000. To repeat it:
+
+```
+valgrind --tool=cachegrind --cachegrind-out-file=/dev/null \
+  build/sqt_bench --n 100000 --alloc arena --mode hw --queries 20000 --repeats 1 --pin -1 --out ''
+# again with --queries 0, subtract the "D1 misses ... rd" figures, divide by 20000
+build/sqt_bench --n 100000 --alloc arena --mode sim --sim-queries 20000 --out ''
+```
+
+Only this one configuration has been compared.
+
+## 2. Hardware counters
+
+`backend/hw/perf_counters.cpp` opens kernel events for the measuring thread with `perf_event_open` and counts
+only while the batch of operations runs, on the untraced tree (`NullTracer`). Tree construction is excluded.
+Events: cycles, instructions, L1d loads, L1d load misses, last-level-cache load misses, dTLB load misses. They
+are the kernel's generic events, so the same list works on Intel and AMD, but what each maps to is decided by
+the kernel for each CPU.
+
+- Each configuration is repeated (`--repeats`, default 5) on a freshly built tree and the median is kept; the
+  result file also keeps every repeat.
+- `sqt_bench` pins itself to one core (`--pin`, default 0). Sweeps started from the website are not pinned.
+- `min_running` in the result file is the smallest fraction of time an event was actually counting. Below 1
+  the kernel was multiplexing events and the value is an extrapolation.
+- If the kernel refuses an event the counter is reported as `null` ("n/a"), not zero. Counting user-space
+  events for your own process needs `kernel.perf_event_paranoid` at 2 or lower.
+
+**These do not equal the simulated misses.** On the same configuration as the table above, the measured L1d
+load misses were about 40 per operation against 21 simulated, while measured last-level misses (about 8) were
+closer to the simulated 4.8. The counter sees everything the thread does and counts what the hardware decides
+to count, including effects the simulator leaves out. The cause of the L1 gap has not been investigated. Use
+hardware counters to compare variants with each other on one machine, and the simulator to reason about
+block transfers.
+
+**Huge pages.** With transparent huge pages set to `always`, a large single allocation is backed by 2 MiB
+pages and its TLB misses nearly vanish, which made the `scatter` allocator look faster at one million points
+than at one hundred thousand. Arena and scatter chunks therefore opt out with `madvise(MADV_NOHUGEPAGE)`. The
+`malloc` allocator is left to the system. The machine's setting is recorded as `thp` in every result file.
+
+## 3. Time
+
+`ns_per_op` is wall-clock time for the batch divided by the number of operations, median over repeats. It is
+the only number that reflects everything, and the noisiest. Close other programs, use `sqt_bench` rather than
+the website for anything that will be reported, and compare like with like (same machine, same build).
+
+## Not implemented yet: per-access hardware samples
+
+`perf mem` samples individual loads with the data address and the cache level that served them, which would
+give a real-hardware counterpart of the Address over time view. The CPU supports it (`mem-loads` is listed
+under `/sys/bus/event_source/devices/cpu/events`), but `perf` is not installed and no importer has been
+written. To prepare:
+
+```
+sudo pacman -S perf libpfm
+sudo sysctl kernel.perf_event_paranoid=1     # perf mem needs 1 or lower for complete data
+```
+
+The importer would run `perf mem record` on `sqt_bench`, read `perf script`, and join sample addresses to
+nodes; `sqt_bench` would need an option to dump node addresses.
+
+## Comparing machines
+
+Result files carry the host, CPU, cache hierarchy, kernel, compiler and huge-page mode. The simulated
+ideal-cache numbers depend only on the code and the seed, so they should be identical across machines given
+the same allocator behaviour (`arena` and `scatter` are deterministic; `malloc` depends on the C library).
+The machine-model and hardware numbers are expected to differ.

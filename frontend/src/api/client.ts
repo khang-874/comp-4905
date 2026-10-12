@@ -1,0 +1,179 @@
+// Typed client for the C++ backend. Mirrors docs/api.md; the rest of the
+// frontend talks to the server only through this file.
+
+export interface CacheLevel {
+  name: string;
+  block: number;
+  size: number;
+  assoc: number;
+}
+
+export interface Machine {
+  host: string;
+  cpu: string;
+  kernel: string;
+  compiler: string;
+  cores: number;
+  thp: string;
+  caches: CacheLevel[];
+  caches_detected: boolean;
+  distributions: string[];
+  allocators: string[];
+  operations: string[];
+  max_events: number;
+}
+
+export interface RunConfig {
+  n: number;
+  dist: string;
+  alloc: string;
+  op: string;
+  query_mode: string;
+  queries: number;
+  sim_queries: number;
+  seed: number;
+  eps: number;
+  range_frac: number;
+}
+
+export interface TreeStats {
+  points: number;
+  levels: number;
+  nodes: number;
+  node_bytes: number;
+  max_depth0: number;
+  mean_depth0: number;
+}
+
+export interface BuildInfo extends TreeStats {
+  config: RunConfig;
+  build_ms: number;
+  tree_version: number;
+}
+
+// One entry per node, column-oriented. Coordinates are in [0, 1).
+export interface TreeDump {
+  tree_version: number;
+  levels: number;
+  node_bytes: number;
+  coord_bits: number;
+  id: number[];
+  level: number[];
+  k: number[]; // log2 of the cell side on the 2^coord_bits grid; 0 = leaf
+  x: number[];
+  y: number[];
+  addr: number[];
+  parent: number[]; // node id or -1
+  down: number[]; // node id or -1
+}
+
+export interface OpInfo {
+  type: string;
+  point: [number, number];
+  first: number; // index of the first event
+  count: number;
+  found?: boolean;
+  changed?: boolean;
+  reported?: number;
+  box?: [number, number, number, number];
+  nearest?: [number, number] | null;
+}
+
+export interface Events {
+  addr: number[];
+  node: number[];
+  op: number[];
+  size: number[];
+  level: number[];
+  access: number[]; // 0 read, 1 write, 2 alloc, 3 free
+}
+
+export interface OpResponse {
+  ops: OpInfo[];
+  requested: number;
+  tree_version: number;
+  tree: TreeStats;
+  events: Events;
+}
+
+export interface SimResponse {
+  levels: CacheLevel[];
+  memory: number; // value of `served` meaning "missed every cache level"
+  served: number[]; // per event; 255 = not an access
+  accesses: number;
+  misses: number[]; // per cache level
+  op_misses: number[];
+  op_accesses: number[];
+  by_skip_level: { level: number; accesses: number; misses: number }[];
+  by_node: { id: number[]; accesses: number[]; misses: number[] };
+}
+
+export type SimRequest = { model: "machine" } | { model: "ideal"; B: number; M: number };
+
+export interface SimModelResult {
+  name: string;
+  levels: CacheLevel[];
+  miss_per_op: number[];
+  access_per_op: number;
+}
+
+export interface HwCounter {
+  per_op: number;
+  runs: number[];
+  min_running: number;
+}
+
+export interface Run {
+  config: RunConfig;
+  sim?: { tree: TreeStats; ops: number; warmup_ops: number; models: SimModelResult[] };
+  hw?: {
+    ops: number;
+    repeats: number;
+    ns_per_op: number;
+    counters: Record<string, HwCounter | null>;
+    error?: string;
+  };
+}
+
+export interface ResultDoc {
+  schema: number;
+  label: string;
+  created: string;
+  machine: Machine;
+  runs: Run[];
+  file?: string;
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Cannot reach the backend. Start it with `make serve`.");
+  }
+  const text = await res.text();
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`Backend returned ${res.status} without JSON. Is it running?`);
+  }
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  return data as T;
+}
+
+export const api = {
+  machine: () => call<Machine>("GET", "/api/machine"),
+  build: (cfg: Partial<RunConfig>) => call<BuildInfo>("POST", "/api/build", cfg),
+  tree: () => call<TreeDump>("GET", "/api/tree"),
+  op: (req: Partial<RunConfig> & { count?: number; op_seed?: number; point?: [number, number] }) =>
+    call<OpResponse>("POST", "/api/op", req),
+  simulate: (req: SimRequest) => call<SimResponse>("POST", "/api/simulate", req),
+  sweep: (req: Record<string, unknown>) => call<ResultDoc>("POST", "/api/sweep", req),
+  resultFiles: () => call<{ files: string[] }>("GET", "/api/results"),
+  resultFile: (name: string) => call<ResultDoc>("GET", `/api/results/${encodeURIComponent(name)}`),
+};

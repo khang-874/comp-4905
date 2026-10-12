@@ -1,0 +1,112 @@
+# HTTP API and result files
+
+All bodies are JSON. Errors are `{"error": "..."}` with status 400 (bad request) or 500. The server holds one
+tree at a time (the session) and handles one request at a time. Coordinates in requests and responses are in
+[0, 1); internally they are scaled to the 2^32 grid.
+
+`frontend/src/api/client.ts` has the same shapes as TypeScript types. Change both together.
+
+## Common fields
+
+Run configuration, used by build, op and sweep. All optional.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `n` | 100000 | number of points generated (duplicates are dropped by the tree), at most 2,000,000 |
+| `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested` |
+| `alloc` | `malloc` | `malloc`, `arena`, `scatter` |
+| `op` | `locate` | `locate`, `insert`, `erase`, `range`, `nn` |
+| `query_mode` | `uniform` | `uniform` (anywhere) or `data` (at stored points) |
+| `seed` | 1 | seed for points, promotion coin flips and scatter order |
+| `eps` | 0.1 | approximation factor for `range` and `nn` |
+| `range_frac` | 0.01 | side of a range query as a fraction of the domain |
+| `queries` | 100000 | operations in a hardware run |
+| `sim_queries` | 20000 | operations in a simulated run |
+
+Cache level: `{"name": "L1", "block": 64, "size": 49152, "assoc": 12}`; `assoc` 0 means fully associative.
+
+## Endpoints
+
+### `GET /api/machine`
+Host, CPU, kernel, compiler, cores, `thp`, detected `caches` (closest first), `caches_detected`, and the lists
+of valid `distributions`, `allocators`, `operations`, plus `max_events`.
+
+### `POST /api/build`
+Body: run configuration. Replaces the session tree. Returns `points`, `levels`, `nodes`, `node_bytes`,
+`max_depth0`, `mean_depth0`, `build_ms`, `config`, `tree_version`.
+
+### `GET /api/tree`
+Every node, as parallel arrays: `id`, `level` (skip level), `k` (log2 of the cell side on the grid; 0 is a
+leaf), `x`, `y` (cell origin), `addr` (memory address), `parent`, `down` (node ids, -1 for none). Also
+`levels`, `node_bytes`, `coord_bits`, `tree_version`.
+
+### `POST /api/op`
+Runs operations on the session tree with tracing on, replacing the previous trace. Body: run configuration
+fields plus either `point: [x, y]` for a single operation or `count` (1 to 100000) and `op_seed`. Tracing stops
+early once the trace exceeds `max_events`.
+
+Returns:
+- `ops`: one entry per operation: `type`, `point`, `first` (index of its first event), `count` (events), and
+  the result: `found` (locate), `changed` (insert, erase), `reported` and `box` (range), `nearest` (nn);
+- `requested`: operations asked for (compare with `ops.length`);
+- `events`: parallel arrays `addr`, `node`, `op`, `size`, `level`, `access` (0 read, 1 write, 2 allocate,
+  3 free);
+- `tree_version` (changes after insert or erase; refetch `/api/tree`) and `tree` statistics.
+
+### `POST /api/simulate`
+Replays the current trace through a cache model, starting from an empty cache. Body is one of:
+- `{"model": "machine"}`
+- `{"model": "ideal", "B": 64, "M": 32768}`
+- `{"model": "hierarchy", "levels": [cache level, ...]}`
+
+Returns `levels`, `memory` (= number of levels), `served` (per event: index of the first level that held the
+data, `memory` if none did, 255 for a free), `accesses`, `misses` (per level), and first-level misses grouped
+three ways: `op_misses` / `op_accesses` (per operation), `by_skip_level`, `by_node` (`id`, `accesses`,
+`misses`).
+
+### `POST /api/sweep`
+Runs fresh experiments for every combination of `ns`, `dists`, `allocs` (arrays; default to the single values
+in the run configuration). Further fields: `Bs`, `Ms` (ideal-cache block and cache sizes), `hardware` (also
+measure counters), `repeats` (default 3), `label`, `save` (write to the results directory). Returns a result
+document; `file` is set when saved.
+
+### `GET /api/results`, `GET /api/results/<name>.json`
+List and read saved result documents.
+
+## Result files
+
+Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json`.
+
+```
+{
+  "schema": 1,
+  "label": "...",
+  "created": "2026-10-12T15:41:40",
+  "machine": { host, cpu, kernel, compiler, cores, thp, caches, caches_detected },
+  "runs": [
+    {
+      "config": { run configuration },
+      "sim": {
+        "tree": { points, levels, nodes, node_bytes, max_depth0, mean_depth0 },
+        "ops": 20000, "warmup_ops": 4000,
+        "models": [
+          { "name": "machine", "levels": [...], "miss_per_op": [L1, L2, L3], "access_per_op": 64.1 },
+          { "name": "ideal B=64 M=32768", "levels": [...], "miss_per_op": [x], "access_per_op": 64.1 }
+        ]
+      },
+      "hw": {
+        "ops": 200000, "repeats": 5, "pinned_cpu": 0,
+        "ns_per_op": 741.0, "ns_per_op_runs": [...],
+        "counters": {
+          "L1d-load-misses": { "per_op": 40.5, "runs": [...], "min_running": 1.0 },
+          "dTLB-load-misses": null
+        },
+        "error": "only when no counter could be opened"
+      }
+    }
+  ]
+}
+```
+
+`sim` or `hw` is absent when that mode was not run. A `null` counter was unavailable. `docs/measurement.md`
+explains every number.

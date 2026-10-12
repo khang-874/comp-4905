@@ -1,0 +1,52 @@
+# The data structure
+
+Source: Eppstein, Goodrich, Sun, "The Skip Quadtree: A Simple Dynamic Data Structure for Multidimensional
+Data", IJCGA 18(1-2):131-160, 2008. Preprint: arXiv cs/0507049.
+
+## Definitions used in the code
+
+- **Cell**: an aligned square (cube in 3D) of side 2^k. The root cell is the whole domain.
+- **Interesting cell**: a cell with points in at least two of its quadrants, or the root.
+- **Compressed quadtree**: the tree of interesting cells and points. A chain of cells with a single non-empty
+  quadrant is skipped, so the tree has O(n) nodes whatever the point distribution.
+- **Skip quadtree**: compressed quadtrees Q_0, Q_1, ... where Q_0 holds all points and each point of Q_(i-1) is
+  kept in Q_i with probability 1/2. Every interesting cell of Q_i is also interesting in Q_(i-1), and the two
+  copies are linked by a `down` pointer.
+- **Search**: start at the root of the top level, descend to the smallest interesting cell containing the
+  query, follow `down`, and continue from the same cell one level lower. Expected O(log n) nodes.
+
+## Invariants (checked by `check_invariants`)
+
+1. The root of every level is the whole domain and has no parent.
+2. Every non-root internal node has at least two children.
+3. A child lies in the quadrant of its parent that its slot index names, and is strictly smaller.
+4. `parent` and `child` pointers agree; `nchild` equals the number of non-null children.
+5. Level 0 nodes have no `down`; every node of level i > 0 has `down` pointing to a node of level i-1 with the
+   same cell. For leaves this means the same point.
+6. The number of leaves in level 0 equals `size()`.
+
+## Choices specific to this implementation
+
+- **Integer coordinates.** Points are on a 2^32 grid per axis. A point is a cell with k = 0, so leaves and
+  internal nodes share one node type and all geometry is exact. A consequence: the depth of any level is at
+  most 32, so the worst case of an uncompressed quadtree is bounded here. `Coord` in `point.hpp` can be widened
+  to 64 bits to study deeper trees.
+- **One node type, 64 bytes in 2D**: origin (8), k / level / child count / id (8), parent (8), down (8), four
+  children (32). Leaves waste the child slots; this is the straightforward baseline, not a tuned one.
+- **Insert** links a new interesting cell to its copy one level down by walking up from the point's leaf in
+  that lower level.
+- **Erase** works top level first, so no `down` pointer ever refers to a freed node.
+
+## Differences from the paper
+
+- **Approximate range query.** The paper finds "critical" cells and uses the skip levels to jump between them,
+  giving O(log n + eps^(1-d)) plus output. Here the skip levels are used only to find the smallest interesting
+  cell containing the query box; below it the search walks level 0 directly. Results satisfy the same
+  guarantee (every point in the box is reported, nothing outside the box grown by eps times its longest side),
+  but the access pattern and the cost on deep trees differ from the paper's algorithm.
+- **Approximate nearest neighbour.** The skip levels locate the query and supply a first candidate; a
+  best-first search over level 0 then stops once no cell can beat the candidate by a factor of 1 + eps. The
+  returned point is within (1 + eps) of the true nearest distance, but this is not the paper's procedure.
+
+Point location, insertion and deletion follow the paper. If the project needs the paper's exact query
+algorithms as the baseline, these two functions are the ones to replace.

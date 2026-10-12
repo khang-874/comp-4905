@@ -1,0 +1,6 @@
+build/
+node_modules/
+frontend/dist/
+perf.data*
+cachegrind.out.*
+.vscode/

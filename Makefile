@@ -1,0 +1,41 @@
+# One command per task. `make help` lists them.
+BUILD ?= build
+PORT  ?= 8080
+HOST  ?= 127.0.0.1
+
+.PHONY: help build test serve web web-build bench fmt clean
+
+help:
+	@echo "make build      compile the C++ backend into $(BUILD)/"
+	@echo "make test       build, then run the C++ tests and the frontend type check"
+	@echo "make web-build  build the frontend into frontend/dist"
+	@echo "make serve      build everything and serve the site on http://$(HOST):$(PORT)"
+	@echo "make web        frontend dev server with hot reload (needs 'make serve' running)"
+	@echo "make bench      run the default sweep and write a file to results/ (ARGS='...' to change it)"
+	@echo "make fmt        format the C++ sources"
+
+build:
+	cmake -S backend -B $(BUILD) -G Ninja -DCMAKE_BUILD_TYPE=Release
+	cmake --build $(BUILD)
+
+test: build
+	ctest --test-dir $(BUILD) --output-on-failure
+	cd frontend && npm install --silent && npm run typecheck
+
+web-build:
+	cd frontend && npm install --silent && npm run build
+
+serve: build web-build
+	$(BUILD)/sqt_server --host $(HOST) --port $(PORT) --static frontend/dist --results results
+
+web:
+	cd frontend && npm install --silent && npm run dev
+
+bench: build
+	$(BUILD)/sqt_bench --n 1000,10000,100000,1000000 --dist uniform,clustered,nested --alloc malloc,arena,scatter $(ARGS)
+
+fmt:
+	clang-format -i $$(find backend -name '*.hpp' -o -name '*.cpp')
+
+clean:
+	rm -rf $(BUILD) frontend/dist

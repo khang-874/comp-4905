@@ -1,0 +1,133 @@
+// Randomized tests: every operation is compared with a brute-force point set.
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "sqt/skip_quadtree.hpp"
+#include "sqt/workload.hpp"
+
+using namespace sqt;
+
+static int failures = 0;
+
+#define CHECK(cond, ...)                                  \
+  do {                                                    \
+    if (!(cond)) {                                        \
+      std::printf("FAIL %s:%d: ", __FILE__, __LINE__);    \
+      std::printf(__VA_ARGS__);                           \
+      std::printf("\n");                                  \
+      if (++failures > 20) std::exit(1);                  \
+    }                                                     \
+  } while (0)
+
+template <int D, class Tracer>
+static void run(const std::string& dist, const std::string& alloc_name, std::size_t n, std::uint64_t seed) {
+  using Tree = SkipQuadtree<D, Tracer>;
+  auto alloc = make_allocator(alloc_name, sizeof(typename Tree::Node), 4 * n, seed);
+  Tracer tracer;
+  Tree tree(*alloc, tracer, seed);
+  std::set<Point<D>> ref;
+  std::mt19937_64 rng(seed * 7919);
+  std::string err;
+  const char* tag = dist.c_str();
+
+  auto pts = generate_points<D>(dist, n, seed);
+  CHECK(pts.size() == n, "%s: generator returned %zu points", tag, pts.size());
+  for (const auto& p : pts) CHECK(tree.insert(p) == ref.insert(p).second, "%s: insert disagrees", tag);
+  CHECK(tree.size() == ref.size(), "%s: size %zu vs %zu", tag, tree.size(), ref.size());
+  CHECK(tree.check_invariants(&err), "%s: after insert: %s", tag, err.c_str());
+
+  for (const auto& p : pts) CHECK(tree.contains(p), "%s: stored point not found", tag);
+  for (const auto& q : generate_queries<D>("uniform", pts, 2000, seed + 1))
+    CHECK(tree.contains(q) == (ref.count(q) > 0), "%s: contains disagrees", tag);
+
+  std::vector<Point<D>> all(ref.begin(), ref.end());
+  for (double eps : {0.0, 0.1, 0.5}) {
+    for (int i = 0; i < 60; ++i) {
+      // Mix boxes around stored points with boxes anywhere, at several sizes.
+      Point<D> c = i % 2 ? all[rng() % all.size()] : generate_queries<D>("uniform", pts, 1, rng())[0];
+      double frac = std::pow(10.0, -static_cast<double>(i % 5));
+      Box<D> r = box_around<D>(c, frac);
+      Box<D> outer = r;
+      std::int64_t side = r.hi[0] - r.lo[0] + 1;
+      for (int d = 0; d < D; ++d) {
+        outer.lo[d] -= static_cast<std::int64_t>(eps * static_cast<double>(side));
+        outer.hi[d] += static_cast<std::int64_t>(eps * static_cast<double>(side));
+      }
+      std::vector<Point<D>> got;
+      std::size_t cnt = tree.approx_range(r, eps, &got);
+      CHECK(cnt == got.size(), "%s: range count mismatch", tag);
+      std::set<Point<D>> gs(got.begin(), got.end());
+      CHECK(gs.size() == got.size(), "%s: range reported a point twice", tag);
+      std::size_t inside = 0;
+      for (const auto& p : all) {
+        if (box_contains(r, p)) {
+          ++inside;
+          CHECK(gs.count(p), "%s: range missed a point (eps %.1f)", tag, eps);
+        }
+      }
+      for (const auto& p : got) CHECK(box_contains(outer, p), "%s: range reported a far point (eps %.1f)", tag, eps);
+      if (eps == 0.0) CHECK(cnt == inside, "%s: exact range count %zu vs %zu", tag, cnt, inside);
+    }
+    for (int i = 0; i < 200; ++i) {
+      Point<D> q = i % 2 ? all[rng() % all.size()] : generate_queries<D>("uniform", pts, 1, rng())[0];
+      auto got = tree.approx_nn(q, eps);
+      CHECK(got.has_value(), "%s: nn returned nothing", tag);
+      double best = std::numeric_limits<double>::infinity();
+      for (const auto& p : all) best = std::min(best, dist2(q, p));
+      if (got) {
+        CHECK(ref.count(*got), "%s: nn returned a point not in the set", tag);
+        CHECK(dist2(q, *got) <= best * (1 + eps) * (1 + eps) * (1 + 1e-9), "%s: nn too far (eps %.1f)", tag, eps);
+      }
+    }
+  }
+
+  // Erase a random half, then everything.
+  std::shuffle(all.begin(), all.end(), rng);
+  for (std::size_t i = 0; i < all.size() / 2; ++i) {
+    CHECK(tree.erase(all[i]), "%s: erase of stored point failed", tag);
+    ref.erase(all[i]);
+    CHECK(!tree.erase(all[i]), "%s: double erase succeeded", tag);
+  }
+  CHECK(tree.size() == ref.size(), "%s: size after erase", tag);
+  CHECK(tree.check_invariants(&err), "%s: after erase: %s", tag, err.c_str());
+  for (std::size_t i = 0; i < all.size(); ++i)
+    CHECK(tree.contains(all[i]) == (i >= all.size() / 2), "%s: contains after erase", tag);
+
+  // Interleave inserts and erases.
+  for (int i = 0; i < 5000; ++i) {
+    Point<D> p = all[rng() % all.size()];
+    if (rng() & 1)
+      CHECK(tree.insert(p) == ref.insert(p).second, "%s: mixed insert", tag);
+    else
+      CHECK(tree.erase(p) == (ref.erase(p) > 0), "%s: mixed erase", tag);
+  }
+  CHECK(tree.size() == ref.size(), "%s: size after mixed ops", tag);
+  CHECK(tree.check_invariants(&err), "%s: after mixed ops: %s", tag, err.c_str());
+
+  for (const auto& p : std::vector<Point<D>>(ref.begin(), ref.end())) CHECK(tree.erase(p), "%s: final erase", tag);
+  CHECK(tree.size() == 0 && tree.levels() == 1 && tree.node_count() == 1, "%s: tree not empty at the end", tag);
+  CHECK(tree.check_invariants(&err), "%s: empty tree: %s", tag, err.c_str());
+  CHECK(!tree.approx_nn(Point<D>{}, 0.0).has_value(), "%s: nn on empty tree", tag);
+}
+
+int main() {
+  static_assert(sizeof(SkipQuadtree<2>::Node) == 64, "2D node should be one cache line");
+  for (const auto& dist : distribution_names()) {
+    for (const char* alloc : {"malloc", "arena", "scatter"}) run<2, NullTracer>(dist, alloc, 3000, 42);
+    run<2, RecordingTracer>(dist, "arena", 1500, 7);
+    run<3, NullTracer>(dist, "malloc", 2000, 11);
+    for (std::uint64_t seed = 1; seed <= 5; ++seed) run<2, NullTracer>(dist, "malloc", 200, seed);
+  }
+  if (failures) {
+    std::printf("%d failure(s)\n", failures);
+    return 1;
+  }
+  std::printf("all tests passed\n");
+  return 0;
+}

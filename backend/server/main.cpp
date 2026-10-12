@@ -1,0 +1,377 @@
+// HTTP backend for the visualizer. Holds one tree (the "session") in memory
+// and exposes it as JSON; see docs/api.md.
+//
+//   sqt_server [--host 127.0.0.1] [--port 8080] [--static frontend/dist] [--results results]
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <httplib.h>
+#include <nlohmann/json.hpp>
+
+#include "experiment.hpp"
+
+using namespace sqt;
+using nlohmann::json;
+
+namespace {
+
+constexpr int D = 2;
+using Tree = SkipQuadtree<D, RecordingTracer>;
+
+// Largest trace returned to the browser in one response.
+constexpr std::size_t kMaxEvents = 400000;
+constexpr std::size_t kMaxPoints = 2000000;
+constexpr double kUnit = 1.0 / 4294967296.0;  // grid coordinate -> [0, 1)
+
+struct Session {
+  RunConfig cfg;
+  std::vector<Point<D>> pts;
+  std::unique_ptr<NodeAllocator> alloc;
+  RecordingTracer tracer;
+  std::unique_ptr<Tree> tree;
+  // Per traced operation: what was asked and what came back.
+  json op_info = json::array();
+  std::uint64_t tree_version = 0;
+};
+
+struct BadRequest : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+Point<D> point_from(const json& j) {
+  if (!j.is_array() || j.size() != D) throw BadRequest("point must be an array of 2 numbers in [0, 1)");
+  Point<D> p;
+  for (int d = 0; d < D; ++d) p[static_cast<std::size_t>(d)] = to_coord(j[static_cast<std::size_t>(d)].get<double>());
+  return p;
+}
+
+json point_json(const Point<D>& p) {
+  json a = json::array();
+  for (Coord c : p) a.push_back(static_cast<double>(c) * kUnit);
+  return a;
+}
+
+RunConfig config_from(const json& j, RunConfig cfg = {}) {
+  cfg.n = j.value("n", cfg.n);
+  cfg.dist = j.value("dist", cfg.dist);
+  cfg.alloc = j.value("alloc", cfg.alloc);
+  cfg.op = j.value("op", cfg.op);
+  cfg.query_mode = j.value("query_mode", cfg.query_mode);
+  cfg.queries = j.value("queries", cfg.queries);
+  cfg.sim_queries = j.value("sim_queries", cfg.sim_queries);
+  cfg.seed = j.value("seed", cfg.seed);
+  cfg.eps = j.value("eps", cfg.eps);
+  cfg.range_frac = j.value("range_frac", cfg.range_frac);
+  if (cfg.n > kMaxPoints) throw BadRequest("n is too large");
+  if (std::string err = validate(cfg); !err.empty()) throw BadRequest(err);
+  return cfg;
+}
+
+std::vector<CacheLevelConfig> levels_from(const json& j, const MachineInfo& machine) {
+  std::string model = j.value("model", "machine");
+  if (model == "machine") return machine.caches;
+  if (model == "ideal") {
+    std::uint64_t b = j.value("B", std::uint64_t{64}), m = j.value("M", std::uint64_t{32768});
+    if (b == 0 || m < b) throw BadRequest("need 0 < B <= M");
+    return ideal_cache(b, m);
+  }
+  if (model == "hierarchy") {
+    std::vector<CacheLevelConfig> levels;
+    for (const auto& l : j.at("levels")) {
+      CacheLevelConfig c{l.value("name", "L" + std::to_string(levels.size() + 1)), l.at("block").get<std::uint64_t>(),
+                         l.at("size").get<std::uint64_t>(), l.value("assoc", 0u)};
+      if (c.block == 0 || c.size < c.block) throw BadRequest("need 0 < block <= size for every level");
+      levels.push_back(c);
+    }
+    if (levels.empty() || levels.size() > 8) throw BadRequest("need 1 to 8 cache levels");
+    return levels;
+  }
+  throw BadRequest("unknown model: " + model);
+}
+
+json build_session(Session& s, const json& body) {
+  RunConfig cfg = config_from(body);
+  auto t0 = std::chrono::steady_clock::now();
+  s.tree.reset();
+  s.tracer.clear();
+  s.op_info = json::array();
+  s.cfg = cfg;
+  s.pts = make_points<D>(cfg);
+  s.alloc = make_allocator(cfg.alloc, sizeof(Tree::Node), 4 * s.pts.size() + 4096, cfg.seed);
+  s.tracer.enabled = false;
+  s.tree = std::make_unique<Tree>(*s.alloc, s.tracer, cfg.seed);
+  for (const auto& p : s.pts) s.tree->insert(p);
+  ++s.tree_version;
+  double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  json out = tree_stats(*s.tree);
+  out["config"] = to_json(cfg);
+  out["build_ms"] = ms;
+  out["tree_version"] = s.tree_version;
+  return out;
+}
+
+// Column-oriented dump of every node. Coordinates are in [0, 1).
+json tree_json(const Session& s) {
+  json id = json::array(), level = json::array(), k = json::array(), x = json::array(), y = json::array(),
+       addr = json::array(), parent = json::array(), down = json::array();
+  s.tree->for_each_node([&](const Tree::Node& n) {
+    id.push_back(n.id);
+    level.push_back(n.level);
+    k.push_back(n.k);
+    x.push_back(static_cast<double>(n.origin[0]) * kUnit);
+    y.push_back(static_cast<double>(n.origin[1]) * kUnit);
+    addr.push_back(reinterpret_cast<std::uint64_t>(&n));
+    parent.push_back(n.parent ? static_cast<std::int64_t>(n.parent->id) : -1);
+    down.push_back(n.down ? static_cast<std::int64_t>(n.down->id) : -1);
+  });
+  return {{"tree_version", s.tree_version}, {"levels", s.tree->levels()},
+          {"node_bytes", sizeof(Tree::Node)}, {"coord_bits", kCoordBits},
+          {"id", id}, {"level", level}, {"k", k}, {"x", x}, {"y", y},
+          {"addr", addr}, {"parent", parent}, {"down", down}};
+}
+
+json run_ops(Session& s, const json& body) {
+  RunConfig cfg = config_from(body, s.cfg);
+  std::size_t count = std::clamp<std::size_t>(body.value("count", std::size_t{1}), 1, 100000);
+  std::vector<Point<D>> operands;
+  if (body.contains("point")) {
+    operands.push_back(point_from(body["point"]));
+  } else {
+    cfg.seed = body.value("op_seed", cfg.seed);
+    operands = make_operands<D>(cfg, s.pts, count);
+  }
+
+  s.tracer.clear();
+  s.op_info = json::array();
+  s.tracer.enabled = true;
+  bool mutated = false;
+  for (const auto& p : operands) {
+    json info = {{"type", cfg.op}, {"point", point_json(p)}};
+    switch (cfg.op[0]) {
+      case 'l': info["found"] = s.tree->contains(p); break;
+      case 'i':
+        if ((info["changed"] = s.tree->insert(p))) s.pts.push_back(p), mutated = true;
+        break;
+      case 'e':
+        if ((info["changed"] = s.tree->erase(p))) mutated = true;
+        break;
+      case 'r': {
+        Box<D> b = box_around<D>(p, cfg.range_frac);
+        info["reported"] = s.tree->approx_range(b, cfg.eps);
+        info["box"] = {static_cast<double>(b.lo[0]) * kUnit, static_cast<double>(b.lo[1]) * kUnit,
+                       static_cast<double>(b.hi[0]) * kUnit, static_cast<double>(b.hi[1]) * kUnit};
+        break;
+      }
+      default: {
+        auto r = s.tree->approx_nn(p, cfg.eps);
+        info["nearest"] = r ? point_json(*r) : json(nullptr);
+      }
+    }
+    const OpRecord& rec = s.tracer.ops.back();
+    info["first"] = rec.first;
+    info["count"] = rec.count;
+    s.op_info.push_back(std::move(info));
+    if (s.tracer.events.size() >= kMaxEvents) break;
+  }
+  s.tracer.enabled = false;
+  if (mutated) {
+    ++s.tree_version;
+    if (cfg.op == "erase") {
+      // Keep the point list in step with the tree for later "data" queries.
+      std::set<Point<D>> gone(operands.begin(), operands.end());
+      std::erase_if(s.pts, [&](const Point<D>& p) { return gone.count(p) > 0; });
+    }
+  }
+
+  const auto& ev = s.tracer.events;
+  json addr = json::array(), node = json::array(), op = json::array(), size = json::array(), level = json::array(),
+       access = json::array();
+  for (const Event& e : ev) {
+    addr.push_back(e.addr);
+    node.push_back(e.node);
+    op.push_back(e.op);
+    size.push_back(e.size);
+    level.push_back(e.level);
+    access.push_back(e.access);
+  }
+  return {{"ops", s.op_info}, {"requested", operands.size()}, {"tree_version", s.tree_version},
+          {"tree", tree_stats(*s.tree)},
+          {"events", {{"addr", addr}, {"node", node}, {"op", op}, {"size", size}, {"level", level}, {"access", access}}}};
+}
+
+// Replays the current trace through a cache model.
+json simulate_session(const Session& s, const json& body, const MachineInfo& machine) {
+  auto levels = levels_from(body, machine);
+  SimResult r = simulate(s.tracer.events, levels);
+  const auto& ev = s.tracer.events;
+  std::size_t nlev = levels.size();
+
+  json lv = json::array();
+  for (const auto& l : levels) lv.push_back(to_json(l));
+
+  // Misses of the first cache level, grouped three ways.
+  std::vector<std::uint64_t> op_miss(s.tracer.ops.size(), 0), op_acc(s.tracer.ops.size(), 0);
+  std::map<int, std::pair<std::uint64_t, std::uint64_t>> by_level;       // skip level -> accesses, misses
+  std::unordered_map<std::uint32_t, std::pair<std::uint32_t, std::uint32_t>> by_node;  // node -> accesses, misses
+  for (std::size_t i = 0; i < ev.size(); ++i) {
+    if (r.served[i] == kNotAnAccess) continue;
+    bool miss = r.served[i] > 0;
+    ++op_acc[ev[i].op];
+    op_miss[ev[i].op] += miss;
+    auto& l = by_level[ev[i].level];
+    ++l.first;
+    l.second += miss;
+    auto& n = by_node[ev[i].node];
+    ++n.first;
+    n.second += miss;
+  }
+  json jl = json::array();
+  for (const auto& [lvl, v] : by_level) jl.push_back({{"level", lvl}, {"accesses", v.first}, {"misses", v.second}});
+  json nid = json::array(), nacc = json::array(), nmiss = json::array();
+  for (const auto& [id, v] : by_node) {
+    nid.push_back(id);
+    nacc.push_back(v.first);
+    nmiss.push_back(v.second);
+  }
+  return {{"levels", lv}, {"memory", nlev}, {"served", r.served}, {"accesses", r.accesses},
+          {"misses", r.misses}, {"op_misses", op_miss}, {"op_accesses", op_acc},
+          {"by_skip_level", jl}, {"by_node", {{"id", nid}, {"accesses", nacc}, {"misses", nmiss}}}};
+}
+
+// A grid of fresh experiments, optionally with hardware counters.
+json sweep(const json& body, const MachineInfo& machine, const std::string& results_dir) {
+  RunConfig base = config_from(body);
+  auto ns = body.value("ns", std::vector<std::size_t>{1000, 10000, 100000});
+  auto dists = body.value("dists", std::vector<std::string>{base.dist});
+  auto allocs = body.value("allocs", std::vector<std::string>{base.alloc});
+  auto blocks = body.value("Bs", std::vector<std::uint64_t>{64});
+  auto sizes = body.value("Ms", std::vector<std::uint64_t>{32768});
+  bool hardware = body.value("hardware", false);
+  if (ns.size() * dists.size() * allocs.size() > 200) throw BadRequest("too many runs in one sweep");
+  auto models = default_models(machine, blocks, sizes);
+
+  json runs = json::array();
+  for (const auto& dist : dists)
+    for (const auto& alloc : allocs)
+      for (std::size_t n : ns) {
+        json overrides = {{"n", n}, {"dist", dist}, {"alloc", alloc}};
+        RunConfig cfg = config_from(overrides, base);
+        json run = {{"config", to_json(cfg)}, {"sim", run_simulated(cfg, models)}};
+        if (hardware) run["hw"] = run_hardware(cfg, body.value("repeats", 3), -1);
+        runs.push_back(std::move(run));
+      }
+  json doc = make_result(machine, body.value("label", ""), std::move(runs));
+  if (body.value("save", false) && !results_dir.empty()) doc["file"] = save_result(doc, results_dir);
+  return doc;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::map<std::string, std::string> opt{
+      {"host", "127.0.0.1"}, {"port", "8080"}, {"static", "frontend/dist"}, {"results", "results"}};
+  for (int i = 1; i + 1 < argc; i += 2) {
+    std::string a = argv[i];
+    if (a.rfind("--", 0) != 0 || !opt.count(a.substr(2))) {
+      std::fprintf(stderr, "usage: sqt_server [--host H] [--port P] [--static DIR] [--results DIR]\n");
+      return 2;
+    }
+    opt[a.substr(2)] = argv[i + 1];
+  }
+
+  const MachineInfo machine = detect_machine();
+  Session session;
+  std::mutex mu;  // one request at a time touches the session or runs an experiment
+  httplib::Server srv;
+
+  // Wraps a handler: locks, parses the JSON body, maps errors to HTTP codes.
+  auto api = [&](auto fn) {
+    return [&, fn](const httplib::Request& req, httplib::Response& res) {
+      std::lock_guard<std::mutex> lock(mu);
+      try {
+        json body = req.body.empty() ? json::object() : json::parse(req.body);
+        res.set_content(fn(body, req).dump(), "application/json");
+      } catch (const BadRequest& e) {
+        res.status = 400;
+        res.set_content(json{{"error", e.what()}}.dump(), "application/json");
+      } catch (const json::exception& e) {
+        res.status = 400;
+        res.set_content(json{{"error", std::string("bad JSON: ") + e.what()}}.dump(), "application/json");
+      } catch (const std::exception& e) {
+        res.status = 500;
+        res.set_content(json{{"error", e.what()}}.dump(), "application/json");
+      }
+    };
+  };
+  auto need_tree = [&] {
+    if (!session.tree) throw BadRequest("no tree yet: POST /api/build first");
+  };
+
+  srv.Get("/api/machine", api([&](const json&, const httplib::Request&) {
+    json j = to_json(machine);
+    j["distributions"] = distribution_names();
+    j["allocators"] = {"malloc", "arena", "scatter"};
+    j["operations"] = {"locate", "insert", "erase", "range", "nn"};
+    j["max_events"] = kMaxEvents;
+    return j;
+  }));
+  srv.Post("/api/build", api([&](const json& b, const httplib::Request&) { return build_session(session, b); }));
+  srv.Get("/api/tree", api([&](const json&, const httplib::Request&) {
+    need_tree();
+    return tree_json(session);
+  }));
+  srv.Post("/api/op", api([&](const json& b, const httplib::Request&) {
+    need_tree();
+    return run_ops(session, b);
+  }));
+  srv.Post("/api/simulate", api([&](const json& b, const httplib::Request&) {
+    need_tree();
+    return simulate_session(session, b, machine);
+  }));
+  srv.Post("/api/sweep", api([&](const json& b, const httplib::Request&) { return sweep(b, machine, opt["results"]); }));
+
+  // Saved result files, from this or any other machine.
+  srv.Get("/api/results", api([&](const json&, const httplib::Request&) {
+    json files = json::array();
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(opt["results"], ec))
+      if (e.path().extension() == ".json") files.push_back(e.path().filename().string());
+    std::sort(files.begin(), files.end());
+    return json{{"files", files}};
+  }));
+  srv.Get(R"(/api/results/([A-Za-z0-9_.\-]+\.json))", api([&](const json&, const httplib::Request& req) {
+    std::string name = req.matches[1];
+    if (name.find("..") != std::string::npos) throw BadRequest("bad file name");
+    std::ifstream in(opt["results"] + "/" + name);
+    if (!in) throw BadRequest("no such result file");
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return json::parse(ss.str());
+  }));
+
+  if (std::filesystem::is_directory(opt["static"])) srv.set_mount_point("/", opt["static"]);
+
+  std::printf("machine: %s (%s)\n", machine.cpu.c_str(), machine.host.c_str());
+  for (const auto& c : machine.caches)
+    std::printf("  %s %llu KiB, %u-way, %llu-byte lines\n", c.name.c_str(),
+                static_cast<unsigned long long>(c.size >> 10), c.assoc, static_cast<unsigned long long>(c.block));
+  std::printf("listening on http://%s:%s\n", opt["host"].c_str(), opt["port"].c_str());
+  std::fflush(stdout);
+  if (!srv.listen(opt["host"], std::stoi(opt["port"]))) {
+    std::fprintf(stderr, "could not listen on %s:%s\n", opt["host"].c_str(), opt["port"].c_str());
+    return 1;
+  }
+  return 0;
+}
