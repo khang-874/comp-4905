@@ -12,7 +12,7 @@ import {
   type TreeDump,
 } from "@/api/client";
 
-export type SideView = "diagram" | "list" | "hidden";
+export type SideView = "diagram" | "list";
 
 export interface BuildForm {
   n: number;
@@ -52,6 +52,7 @@ export interface State {
   hoverRow: number;
   selectedRow: number; // -1 = none
   sideView: SideView;
+  sideOpen: boolean; // the Structure view's tree panel is expanded
 
   status: string;
   error: string;
@@ -75,6 +76,7 @@ export interface State {
   setHoverRow(row: number): void;
   setSelectedRow(row: number): void;
   setSideView(view: SideView): void;
+  setSideOpen(open: boolean): void;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -105,6 +107,7 @@ export const useStore = create<State>()((set, get) => ({
   hoverRow: -1,
   selectedRow: -1,
   sideView: "diagram",
+  sideOpen: true,
 
   status: "",
   error: "",
@@ -196,6 +199,7 @@ export const useStore = create<State>()((set, get) => ({
   setHoverRow: (hoverRow) => set({ hoverRow }),
   setSelectedRow: (selectedRow) => set({ selectedRow }),
   setSideView: (sideView) => set({ sideView }),
+  setSideOpen: (sideOpen) => set({ sideOpen }),
 }));
 
 // Absolute index of the stepped event, or -1.
