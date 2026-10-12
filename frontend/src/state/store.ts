@@ -12,6 +12,8 @@ import {
   type TreeDump,
 } from "@/api/client";
 
+export type SideView = "diagram" | "list" | "hidden";
+
 export interface BuildForm {
   n: number;
   dist: string;
@@ -41,6 +43,15 @@ export interface State {
   selectedOp: number;
   // Event shown by the step slider, relative to the selected operation; -1 = whole operation.
   step: number;
+  // Build replay in the Structure view: nodes shown so far, and whether it is running.
+  replayStep: number;
+  playing: boolean;
+  speed: number; // multiplier on the base replay rate
+  // Level shown in the Structure view; null follows the replay.
+  viewLevel: number | null;
+  hoverRow: number;
+  selectedRow: number; // -1 = none
+  sideView: SideView;
 
   status: string;
   error: string;
@@ -60,6 +71,10 @@ export interface State {
   simulate(): Promise<void>;
   selectOp(index: number): void;
   setStep(step: number): void;
+  setReplay(patch: Partial<Pick<State, "replayStep" | "playing" | "speed" | "viewLevel">>): void;
+  setHoverRow(row: number): void;
+  setSelectedRow(row: number): void;
+  setSideView(view: SideView): void;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -83,6 +98,13 @@ export const useStore = create<State>()((set, get) => ({
   simRequest: { model: "machine" },
   selectedOp: 0,
   step: -1,
+  replayStep: 0,
+  playing: false,
+  speed: 1,
+  viewLevel: null,
+  hoverRow: -1,
+  selectedRow: -1,
+  sideView: "diagram",
 
   status: "",
   error: "",
@@ -121,7 +143,15 @@ export const useStore = create<State>()((set, get) => ({
     try {
       const build = await api.build(get().buildForm);
       set({ build, trace: null, sim: null, selectedOp: 0, step: -1 });
-      set({ ...withRows(await api.tree()), status: "" });
+      set({
+        ...withRows(await api.tree()),
+        status: "",
+        replayStep: 0,
+        playing: true,
+        viewLevel: null,
+        hoverRow: -1,
+        selectedRow: -1,
+      });
       await get().run();
     } catch (e) {
       set({ error: message(e), status: "" });
@@ -162,6 +192,10 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   setStep: (step) => set({ step }),
+  setReplay: (patch) => set(patch),
+  setHoverRow: (hoverRow) => set({ hoverRow }),
+  setSelectedRow: (selectedRow) => set({ selectedRow }),
+  setSideView: (sideView) => set({ sideView }),
 }));
 
 // Absolute index of the stepped event, or -1.

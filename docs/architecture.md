@@ -57,7 +57,8 @@ Explore-tab request. Components subscribe with selectors and re-render only when
 | Component | Shows |
 |---|---|
 | `features/explore/sidebar/` | build, operations, cache model and inspection controls with their statistics |
-| `features/explore/structure3d/` | 3D: one plane per skip level, cells as squares, misses as colour, the selected operation as a path |
+| `features/explore/structure/` | Structure view: one skip level at a time as a flat quadtree on a canvas, a build replay (sparsest level first), a strip of level pictures, the quadtree of the shown level as a node diagram or list (dropdown); misses as colour, the selected operation as a path |
+| `features/explore/structure3d/` | The earlier 3D view (one plane per skip level). Not mounted; kept for future 3D point-cloud work |
 | `features/explore/AddressTime.tsx` | every access: time against memory position, coloured by the cache level that served it |
 | `features/explore/MemoryMap.tsx` | every cache block holding part of the tree, in address order |
 | `features/curves/` | sweeps and saved result files as line charts against n |
@@ -68,7 +69,7 @@ Two rules keep large traces fast:
   effect; the 3D view fills one `LineSegments` and one `Points` buffer per skip level and recolours them in
   place when the simulation changes. The 3D canvas renders on demand, not every frame.
 - Work over events or nodes is a pure function in a `.ts` file beside its component (`addressTime.ts`,
-  `memoryMap.ts`, `structure3d/geometry.ts`, `curves/metrics.ts`), memoised on its real inputs and covered by
+  `memoryMap.ts`, `structure/layout.ts`, `curves/metrics.ts`), memoised on its real inputs and covered by
   a Vitest test.
 
 `src/lib/colors.ts` holds the chart, canvas and 3D colours; `src/index.css` maps the same palette onto the

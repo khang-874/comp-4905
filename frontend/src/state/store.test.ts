@@ -70,6 +70,22 @@ describe("store", () => {
     expect(currentEvent(useStore.getState())).toBe(-1);
   });
 
+  it("a build restarts the replay at the top level", async () => {
+    await useStore.getState().buildTree();
+    useStore.getState().setReplay({ replayStep: 5, playing: false, viewLevel: 1 });
+    useStore.getState().setSelectedRow(1);
+    await useStore.getState().buildTree();
+    const s = useStore.getState();
+    expect([s.replayStep, s.playing, s.viewLevel, s.selectedRow]).toEqual([0, true, null, -1]);
+  });
+
+  it("a build keeps the chosen side view", async () => {
+    await useStore.getState().buildTree();
+    useStore.getState().setSideView("list");
+    await useStore.getState().buildTree();
+    expect(useStore.getState().sideView).toBe("list");
+  });
+
   it("selectOp clamps to the traced operations and clears the step", async () => {
     await useStore.getState().buildTree();
     useStore.getState().setStep(2);

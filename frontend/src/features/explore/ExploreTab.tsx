@@ -3,7 +3,7 @@ import { useDefaultLayout, type GroupImperativeHandle } from "react-resizable-pa
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { AddressTime } from "./AddressTime";
 import { MemoryMap } from "./MemoryMap";
-import { Structure3d } from "./structure3d/Structure3d";
+import { Structure2d } from "./structure/Structure2d";
 
 const COLS = { structure: 54, right: 46 };
 const ROWS = { address: 50, map: 50 };
@@ -23,7 +23,7 @@ export function ExploreTab() {
       onLayoutChanged={cols.onLayoutChanged}
     >
       <ResizablePanel id="structure" defaultSize={`${COLS.structure}`} minSize="25">
-        <Structure3d className="h-full" />
+        <Structure2d className="h-full" />
       </ResizablePanel>
       <ResizableHandle
         className="mx-1"
