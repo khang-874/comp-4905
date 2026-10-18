@@ -31,7 +31,13 @@ Data", IJCGA 18(1-2):131-160, 2008. Preprint: arXiv cs/0507049.
   internal nodes share one node type and all geometry is exact. A consequence: the depth of any level is at
   most 32, so the worst case of an uncompressed quadtree is bounded here. `Coord` in `point.hpp` can be widened
   to 64 bits to study deeper trees.
-- **One node type, 64 bytes in 2D**: origin (8), k / level / child count / id (8), parent (8), down (8), four
+- **A cell is stored by its lowest corner, not its centre.** The paper identifies a square by its centre c and
+  half side s, with x inside iff -s <= x_i - c_i < s. Here a cell is `(corner, k)`: `corner` is the corner with
+  the smallest coordinate on every axis and the side is 2^k, so `s = 2^(k-1)` and `c = corner + s`. Same squares,
+  same quarters (the paper's sign of x_i - c_i is bit k-1 of x_i here), but containment, quadrant and the
+  smallest common cell become bit operations (`cell_contains`, `quadrant`, `enclosing_k` in `point.hpp`). The
+  field is called `corner`, not `origin`, so it is not mistaken for the paper's centre.
+- **One node type, 64 bytes in 2D**: corner (8), k / level / child count / id (8), parent (8), down (8), four
   children (32). Leaves waste the child slots; this is the straightforward baseline, not a tuned one.
 - **Insert** links a new interesting cell to its copy one level down by walking up from the point's leaf in
   that lower level.

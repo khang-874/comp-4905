@@ -34,6 +34,15 @@ Two instantiations of the tree matter:
 - `SkipQuadtree<2, NullTracer>` has no tracing code at all after inlining. Used for hardware counters and
   timing.
 
+The `NullTracer` claim is an optimisation, not a language guarantee. The tracer is a template parameter so the
+compiler can see that `NullTracer::touch` is empty, inline it and drop it together with the address arithmetic
+in `rd`/`wr`. Checked once by compiling `contains()` with GCC 16.2.1 at `-O2` (the Release flags): the
+`NullTracer` version had 95 instructions and no calls other than the stack-protector check; the
+`RecordingTracer` version had 968 and called `operator new`, `memcpy` and `operator delete` from the vector.
+Only `contains()` was inspected. A Debug build (`-O0`), another compiler or another version may keep the calls,
+which is one more reason hardware numbers come only from Release builds. Re-check this after a compiler upgrade
+or a change to `tracer.hpp`.
+
 The allocator is chosen at run time through the `NodeAllocator` interface, because node placement is the main
 thing a cache-aware variant changes:
 

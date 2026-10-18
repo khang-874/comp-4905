@@ -37,7 +37,7 @@ Body: run configuration. Replaces the session tree. Returns `points`, `levels`, 
 
 ### `GET /api/tree`
 Every node, as parallel arrays: `id`, `level` (skip level), `k` (log2 of the cell side on the grid; 0 is a
-leaf), `x`, `y` (cell origin), `addr` (memory address), `parent`, `down` (node ids, -1 for none). Also
+leaf), `x`, `y` (cell corner), `addr` (memory address), `parent`, `down` (node ids, -1 for none). Also
 `levels`, `node_bytes`, `coord_bits`, `tree_version`.
 
 ### `POST /api/op`

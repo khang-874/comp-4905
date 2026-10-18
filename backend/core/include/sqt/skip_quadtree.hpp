@@ -41,7 +41,7 @@ class SkipQuadtree {
 
   // 64 bytes for D == 2: one cache line when the allocator aligns it.
   struct Node {
-    Point<D> origin;
+    Point<D> corner;
     std::uint8_t k;        // log2 of the cell side; 0 for a leaf
     std::uint8_t level;    // skip level
     std::uint16_t nchild;  // non-null children
@@ -180,7 +180,7 @@ class SkipQuadtree {
       rd_head(next);
       s = next;
     }
-    Point<D> best = s->origin;
+    Point<D> best = s->corner;
     double best2 = dist2(q, best);
     const double f = (1 + eps) * (1 + eps);
 
@@ -196,13 +196,13 @@ class SkipQuadtree {
         if (!c) continue;
         rd_head(c);
         if (c->leaf()) {
-          double dd = dist2(q, c->origin);
+          double dd = dist2(q, c->corner);
           if (dd < best2) {
             best2 = dd;
-            best = c->origin;
+            best = c->corner;
           }
         } else {
-          double dd = dist2(q, cell_box(c->origin, c->k));
+          double dd = dist2(q, cell_box(c->corner, c->k));
           if (dd * f < best2) pq.push({dd, c});
         }
       }
@@ -243,7 +243,7 @@ class SkipQuadtree {
         ++total;
         if (n->level != lvl) return fail("level field");
         if (lvl == 0 ? n->down != nullptr : n->down == nullptr) return fail("down link presence");
-        if (n->down && (n->down->origin != n->origin || n->down->k != n->k || n->down->level != lvl - 1))
+        if (n->down && (n->down->corner != n->corner || n->down->k != n->k || n->down->level != lvl - 1))
           return fail("down link target");
         if (n->leaf()) {
           if (n->nchild != 0) return fail("leaf with children");
@@ -257,7 +257,7 @@ class SkipQuadtree {
           ++cnt;
           if (c->parent != n) return fail("parent pointer");
           if (c->k >= n->k) return fail("child not smaller than parent");
-          if (!cell_contains(n->origin, n->k, c->origin) || quadrant(c->origin, n->k) != q)
+          if (!cell_contains(n->corner, n->k, c->corner) || quadrant(c->corner, n->k) != q)
             return fail("child in wrong quadrant");
           stack.push_back(c);
         }
@@ -280,7 +280,7 @@ class SkipQuadtree {
     tr_->touch(reinterpret_cast<const char*>(n) + off, static_cast<std::uint32_t>(bytes), n->id, n->level,
                Access::Write);
   }
-  // origin, k, level, nchild, id
+  // corner, k, level, nchild, id
   void rd_head(const Node* n) const { rd(n, 0, offsetof(Node, parent)); }
   Node* get_child(const Node* n, int q) const {
     rd(n, offsetof(Node, child) + static_cast<std::size_t>(q) * sizeof(Node*), sizeof(Node*));
@@ -303,9 +303,9 @@ class SkipQuadtree {
     return n->down;
   }
 
-  Node* new_node(const Point<D>& origin, int k, int level) {
+  Node* new_node(const Point<D>& corner, int k, int level) {
     Node* n = new (alloc_->alloc(sizeof(Node))) Node{};
-    n->origin = origin;
+    n->corner = corner;
     n->k = static_cast<std::uint8_t>(k);
     n->level = static_cast<std::uint8_t>(level);
     n->id = next_id_++;
@@ -339,7 +339,7 @@ class SkipQuadtree {
       Node* c = get_child(n, q);
       if (!c) return n;
       rd_head(c);
-      if (c->leaf() || !cell_contains(c->origin, c->k, a) || !cell_contains(c->origin, c->k, b)) return n;
+      if (c->leaf() || !cell_contains(c->corner, c->k, a) || !cell_contains(c->corner, c->k, b)) return n;
       n = c;
     }
   }
@@ -362,7 +362,7 @@ class SkipQuadtree {
     Node* c = get_child(n, quadrant(p, n->k));
     if (!c) return nullptr;
     rd_head(c);
-    return c->leaf() && c->origin == p ? c : nullptr;
+    return c->leaf() && c->corner == p ? c : nullptr;
   }
 
   // --- update ----------------------------------------------------------------
@@ -388,10 +388,10 @@ class SkipQuadtree {
     // The quadrant is occupied by something that does not contain p: a new
     // interesting cell appears between n and that occupant.
     rd_head(c);
-    int k = enclosing_k(c->origin, p);
+    int k = enclosing_k(c->corner, p);
     Node* m = new_node(align(p, k), k, lvl);
     m->parent = n;
-    m->child[static_cast<std::size_t>(quadrant(c->origin, k))] = c;
+    m->child[static_cast<std::size_t>(quadrant(c->corner, k))] = c;
     m->child[static_cast<std::size_t>(quadrant(p, k))] = leaf;
     m->nchild = 2;
     leaf->parent = m;
@@ -417,7 +417,7 @@ class SkipQuadtree {
     for (int i = 0; i < kFanout && !only; ++i) only = get_child(n, i);
     Node* par = get_parent(n);
     rd_head(par);
-    set_child(par, quadrant(n->origin, par->k), only);
+    set_child(par, quadrant(n->corner, par->k), only);
     set_parent(only, par);
     free_node(n);
   }
@@ -425,7 +425,7 @@ class SkipQuadtree {
   // --- range -------------------------------------------------------------------
   void report(Node* leaf, std::size_t& count, std::vector<Point<D>>* out) const {
     ++count;
-    if (out) out->push_back(leaf->origin);
+    if (out) out->push_back(leaf->corner);
   }
   void report_all(Node* n, std::size_t& count, std::vector<Point<D>>* out) const {
     for (int q = 0; q < kFanout; ++q) {
@@ -444,7 +444,7 @@ class SkipQuadtree {
     for (int q = 0; q < kFanout; ++q) {
       Box<D> qb;
       for (int d = 0; d < D; ++d) {
-        qb.lo[d] = static_cast<std::int64_t>(n->origin[d]) + ((q >> d) & 1) * half;
+        qb.lo[d] = static_cast<std::int64_t>(n->corner[d]) + ((q >> d) & 1) * half;
         qb.hi[d] = qb.lo[d] + half - 1;
       }
       if (box_disjoint(qb, r)) continue;
@@ -452,10 +452,10 @@ class SkipQuadtree {
       if (!c) continue;
       rd_head(c);
       if (c->leaf()) {
-        if (box_contains(r, c->origin)) report(c, count, out);
+        if (box_contains(r, c->corner)) report(c, count, out);
         continue;
       }
-      Box<D> cb = cell_box(c->origin, c->k);
+      Box<D> cb = cell_box(c->corner, c->k);
       if (box_disjoint(cb, r)) continue;
       if (box_inside(outer, cb))
         report_all(c, count, out);

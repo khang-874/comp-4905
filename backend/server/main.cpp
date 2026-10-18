@@ -130,8 +130,8 @@ json tree_json(const Session& s) {
     id.push_back(n.id);
     level.push_back(n.level);
     k.push_back(n.k);
-    x.push_back(static_cast<double>(n.origin[0]) * kUnit);
-    y.push_back(static_cast<double>(n.origin[1]) * kUnit);
+    x.push_back(static_cast<double>(n.corner[0]) * kUnit);
+    y.push_back(static_cast<double>(n.corner[1]) * kUnit);
     addr.push_back(reinterpret_cast<std::uint64_t>(&n));
     parent.push_back(n.parent ? static_cast<std::int64_t>(n.parent->id) : -1);
     down.push_back(n.down ? static_cast<std::int64_t>(n.down->id) : -1);

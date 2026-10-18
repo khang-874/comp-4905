@@ -2,7 +2,7 @@
 // Integer grid geometry shared by every tree variant.
 //
 // Points live on a 2^32 grid per axis. A quadtree cell is an aligned cube
-// {origin, k} of side 2^k, so a point is exactly a cell with k == 0 and the
+// {corner, k} of side 2^k, so a point is exactly a cell with k == 0 and the
 // whole domain is the cell with k == kCoordBits.
 
 #include <algorithm>
@@ -27,15 +27,21 @@ struct Box {
   std::array<std::int64_t, D> lo, hi;
 };
 
+// Cells are aligned, so the low k bits of a coordinate inside the cell vary freely and the bits above k are the
+// same as in the corner. XOR marks the bits where corner and p differ; shifting right by k drops the free low
+// bits; anything left means p differs from the cell in a bit that matters. Example, k = 3, corner = 16
+// (0001'0000): p = 21 (0001'0101) -> (16 ^ 21) >> 3 = 0, inside; p = 24 (0001'1000) -> (16 ^ 24) >> 3 = 1, outside.
+// Every axis must pass. A shift by 32 or more is undefined, hence the root case.
 template <std::size_t D>
-inline bool cell_contains(const Point<D>& origin, int k, const Point<D>& p) {
+inline bool cell_contains(const Point<D>& corner, int k, const Point<D>& p) {
   if (k >= kCoordBits) return true;
   for (std::size_t d = 0; d < D; ++d)
-    if ((origin[d] ^ p[d]) >> k) return false;
+    if ((corner[d] ^ p[d]) >> k) return false;
   return true;
 }
 
-// Index of the child quadrant of a cell of side 2^k (k >= 1) that holds p.
+// Index of the child quadrant of a cell of side 2^k (k >= 1) that holds p. Bit k-1 of each coordinate says
+// whether p is in the lower or upper half on that axis; axis d contributes bit d of the index.
 template <std::size_t D>
 inline int quadrant(const Point<D>& p, int k) {
   int q = 0;
@@ -43,7 +49,9 @@ inline int quadrant(const Point<D>& p, int k) {
   return q;
 }
 
-// log2 side of the smallest aligned cell containing both points (0 if equal).
+// log2 side of the smallest aligned cell containing both points (0 if equal). The points share a cell of side
+// 2^k exactly when they agree on every bit from k upwards, so k is the position just above the highest bit where
+// they differ: the bit width of the OR of the per-axis XORs.
 template <std::size_t D>
 inline int enclosing_k(const Point<D>& a, const Point<D>& b) {
   Coord x = 0;
@@ -51,6 +59,7 @@ inline int enclosing_k(const Point<D>& a, const Point<D>& b) {
   return std::bit_width(x);
 }
 
+// Origin of the cell of side 2^k containing p: clear the low k bits of every coordinate.
 template <std::size_t D>
 inline Point<D> align(const Point<D>& p, int k) {
   Point<D> o{};
@@ -60,10 +69,10 @@ inline Point<D> align(const Point<D>& p, int k) {
 }
 
 template <std::size_t D>
-inline Box<D> cell_box(const Point<D>& origin, int k) {
+inline Box<D> cell_box(const Point<D>& corner, int k) {
   Box<D> b;
   for (std::size_t d = 0; d < D; ++d) {
-    b.lo[d] = origin[d];
+    b.lo[d] = corner[d];
     b.hi[d] = b.lo[d] + (std::int64_t{1} << k) - 1;
   }
   return b;
