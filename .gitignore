@@ -4,3 +4,4 @@ frontend/dist/
 perf.data*
 cachegrind.out.*
 .vscode/
+.cache/

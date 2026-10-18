@@ -23,6 +23,7 @@ export function TreeLevels() {
   const tree = useStore((s) => s.tree);
   const nodeRow = useStore((s) => s.nodeRow);
   const sim = useStore((s) => s.sim);
+  const pointSize = useStore((s) => s.pointSize);
   const invalidate = useThree((s) => s.invalidate);
 
   const built = useMemo(() => {
@@ -66,7 +67,7 @@ export function TreeLevels() {
             <lineBasicMaterial vertexColors />
           </lineSegments>
           <points geometry={m.leaves} visible={built.drawLeaves}>
-            <pointsMaterial vertexColors size={3} sizeAttenuation={false} />
+            <pointsMaterial vertexColors size={pointSize} sizeAttenuation={false} />
           </points>
         </group>
       ))}

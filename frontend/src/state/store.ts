@@ -47,6 +47,8 @@ export interface State {
   replayStep: number;
   playing: boolean;
   speed: number; // multiplier on the base replay rate
+  showOpPath: boolean; // draw the selected operation's visit path in the Structure views
+  pointSize: number; // diameter in pixels of the points drawn in the Structure views
   // Level shown in the Structure view; null follows the replay.
   viewLevel: number | null;
   hoverRow: number;
@@ -73,6 +75,8 @@ export interface State {
   selectOp(index: number): void;
   setStep(step: number): void;
   setReplay(patch: Partial<Pick<State, "replayStep" | "playing" | "speed" | "viewLevel">>): void;
+  setPointSize(size: number): void;
+  setShowOpPath(show: boolean): void;
   setHoverRow(row: number): void;
   setSelectedRow(row: number): void;
   setSideView(view: SideView): void;
@@ -103,6 +107,8 @@ export const useStore = create<State>()((set, get) => ({
   replayStep: 0,
   playing: false,
   speed: 1,
+  pointSize: 5,
+  showOpPath: true,
   viewLevel: null,
   hoverRow: -1,
   selectedRow: -1,
@@ -196,6 +202,8 @@ export const useStore = create<State>()((set, get) => ({
 
   setStep: (step) => set({ step }),
   setReplay: (patch) => set(patch),
+  setPointSize: (pointSize) => set({ pointSize }),
+  setShowOpPath: (showOpPath) => set({ showOpPath }),
   setHoverRow: (hoverRow) => set({ hoverRow }),
   setSelectedRow: (selectedRow) => set({ selectedRow }),
   setSideView: (sideView) => set({ sideView }),

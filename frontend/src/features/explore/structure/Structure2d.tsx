@@ -36,6 +36,8 @@ export function Structure2d({ className }: { className?: string }) {
   const setSelectedRow = useStore((s) => s.setSelectedRow);
 
   const [box, { w, h }] = useElementSize<HTMLDivElement>();
+  const pointSize = useStore((s) => s.pointSize);
+  const showOpPath = useStore((s) => s.showOpPath);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<View>(HOME);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -118,10 +120,11 @@ export function Structure2d({ className }: { className?: string }) {
         fresh: building ? Math.max(1, Math.round(baseRate(total) * speed * 0.15)) : 0,
         hover: hoverRow >= 0 && tree.level[hoverRow] === level ? hoverRow : -1,
         selected: selectedRow >= 0 && tree.level[selectedRow] === level ? selectedRow : -1,
-        opRows: playing ? [] : opRows,
+        opRows: playing || !showOpPath ? [] : opRows,
         opPoint: op && !playing ? op.point : null,
         opBox: op?.box && !playing ? op.box : null,
         currentRow: evRow >= 0 && tree.level[evRow] === level && !playing ? evRow : -1,
+        pointSize,
       },
       view,
     );
@@ -139,17 +142,19 @@ export function Structure2d({ className }: { className?: string }) {
     selectedRow,
     op,
     opRows,
+    showOpPath,
     cur,
     trace,
     nodeRow,
     view,
+    pointSize,
   ]);
 
   const hit = (ev: MouseEvent<HTMLCanvasElement>) => {
     if (!tree || !size) return -1;
     const r = ev.currentTarget.getBoundingClientRect();
     const [u, v] = toUnit(view, ev.clientX - r.left, ev.clientY - r.top, size);
-    return hitNode(tree, rows, count, u, v, 4 / (size * view.k));
+    return hitNode(tree, rows, count, u, v, Math.max(4, pointSize / 2 + 2) / (size * view.k));
   };
 
   const onPointerDown = (ev: PointerEvent<HTMLCanvasElement>) => {

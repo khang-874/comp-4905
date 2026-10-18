@@ -17,6 +17,7 @@ export interface LevelStyle {
   opPoint: [number, number] | null;
   opBox: [number, number, number, number] | null;
   currentRow: number;
+  pointSize: number; // diameter in pixels of a leaf
 }
 
 // Log-scaled blue ramp by miss count, as the other views use. Rows the trace never touched are absent.
@@ -53,7 +54,8 @@ export function drawLevel(
   ctx.strokeRect(tx + 0.5, ty + 0.5, s - 1, s - 1);
 
   const colour = (row: number) => st.hot?.get(row) ?? (st.plain || !st.hot ? INK_2 : IDLE);
-  const leafPx = count > 100000 ? 1 : 2;
+  const leafPx = st.pointSize;
+  const ring = leafPx / 2 + 3;
   const fromFresh = count - st.fresh;
   // Unit-space rectangle on screen, to skip what cannot be seen.
   const u0 = -tx / s,
@@ -84,7 +86,7 @@ export function drawLevel(
     ctx.lineWidth = width;
     if (c.size === 0) {
       ctx.beginPath();
-      ctx.arc(c.x * s + tx, c.y * s + ty, 5, 0, Math.PI * 2);
+      ctx.arc(c.x * s + tx, c.y * s + ty, ring, 0, Math.PI * 2);
       ctx.stroke();
     } else ctx.strokeRect(c.x * s + tx, c.y * s + ty, c.size * s, c.size * s);
   };
@@ -114,7 +116,7 @@ export function drawLevel(
   if (st.opPoint) {
     ctx.fillStyle = PATH;
     ctx.beginPath();
-    ctx.arc(st.opPoint[0] * s + tx, st.opPoint[1] * s + ty, 3.5, 0, Math.PI * 2);
+    ctx.arc(st.opPoint[0] * s + tx, st.opPoint[1] * s + ty, Math.max(3.5, leafPx / 2 + 1), 0, Math.PI * 2);
     ctx.fill();
   }
   mark(st.currentRow, 3);

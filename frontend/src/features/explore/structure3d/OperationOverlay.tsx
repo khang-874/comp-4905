@@ -15,6 +15,8 @@ export function OperationOverlay() {
   const selectedOp = useStore((s) => s.selectedOp);
   const step = useStore((s) => s.step);
   const cur = useStore(currentEvent);
+  const pointSize = useStore((s) => s.pointSize);
+  const showOpPath = useStore((s) => s.showOpPath);
   const op = trace?.ops[selectedOp];
 
   const gap = tree ? levelGap(tree.levels) : 0;
@@ -58,9 +60,9 @@ export function OperationOverlay() {
         gapSize={0.01}
       />
       {box && <Line points={box} color={PATH} lineWidth={1} />}
-      {path.length > 1 && <Line points={path} color={PATH} lineWidth={1} />}
-      <points geometry={dots}>
-        <pointsMaterial color={PATH} size={6} sizeAttenuation={false} />
+      {showOpPath && path.length > 1 && <Line points={path} color={PATH} lineWidth={1} />}
+      <points geometry={dots} visible={showOpPath}>
+        <pointsMaterial color={PATH} size={pointSize + 3} sizeAttenuation={false} />
       </points>
       {row !== undefined && (
         <mesh position={nodePosition(tree, row, gap)}>
