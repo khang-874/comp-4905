@@ -127,14 +127,14 @@ json tree_json(const Session& s) {
   json id = json::array(), level = json::array(), k = json::array(), x = json::array(), y = json::array(),
        addr = json::array(), parent = json::array(), down = json::array();
   s.tree->for_each_node([&](const Tree::Node& n) {
-    id.push_back(n.id);
-    level.push_back(n.level);
-    k.push_back(n.k);
-    x.push_back(static_cast<double>(n.corner[0]) * kUnit);
-    y.push_back(static_cast<double>(n.corner[1]) * kUnit);
+    id.push_back(n.raw_id());
+    level.push_back(n.raw_level());
+    k.push_back(n.raw_k());
+    x.push_back(static_cast<double>(n.raw_corner()[0]) * kUnit);
+    y.push_back(static_cast<double>(n.raw_corner()[1]) * kUnit);
     addr.push_back(reinterpret_cast<std::uint64_t>(&n));
-    parent.push_back(n.parent ? static_cast<std::int64_t>(n.parent->id) : -1);
-    down.push_back(n.down ? static_cast<std::int64_t>(n.down->id) : -1);
+    parent.push_back(n.raw_parent() ? static_cast<std::int64_t>(n.raw_parent()->raw_id()) : -1);
+    down.push_back(n.raw_down() ? static_cast<std::int64_t>(n.raw_down()->raw_id()) : -1);
   });
   return {{"tree_version", s.tree_version}, {"levels", s.tree->levels()},
           {"node_bytes", sizeof(Tree::Node)}, {"coord_bits", kCoordBits},

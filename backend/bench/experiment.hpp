@@ -89,12 +89,12 @@ nlohmann::json tree_stats(const SkipQuadtree<D, Tracer>& tree) {
   while (!stack.empty()) {
     auto [n, depth] = stack.back();
     stack.pop_back();
-    if (n->leaf()) {
+    if (n->raw_leaf()) {
       ++leaves;
       depth_sum += depth;
       max_depth = std::max(max_depth, depth);
     }
-    for (const Node* c : n->child)
+    for (const Node* c : n->raw_children())
       if (c) stack.push_back({c, depth + 1});
   }
   return {{"points", tree.size()},

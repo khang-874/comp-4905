@@ -53,9 +53,11 @@ results/                   benchmark result files, one per run, from any machine
 
 - After any change to `skip_quadtree.hpp`, `make test` must pass. The tests compare every operation with a
   brute-force set on all distributions and call `check_invariants()`; extend them when adding an operation.
-- Every node field read or written on a traced path goes through the `rd`/`wr` helpers (or `get_*`/`set_*`).
-  An untraced dereference makes the simulator undercount silently. `for_each_node` and `check_invariants` are
-  deliberately untraced and must stay off operation paths.
+- `Node` fields are private; operation code reaches them only through `Mem` (`head`, `child`, `parent`, `down`,
+  `set_*`, `add_nchild`), which reports each access to the tracer, so an untraced read does not compile. Two
+  escape hatches are untraced on purpose: `Mem::known(n)` for a node whose head this operation already read, and
+  the public `Node::raw_*` getters for `for_each_node`, `check_invariants` and dumps. Keep both off operation paths
+  unless the read is really covered by an earlier traced one.
 - The code is generic in the dimension `D`; only `D = 2` is wired into bench, server and frontend. Keep new
   code free of 2D assumptions (the tests also run `D = 3`).
 - Coordinates are integers on a 2^32 grid; a point is a cell of side 1. See `docs/paper-notes.md`.
