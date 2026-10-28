@@ -19,7 +19,6 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <new>
 #include <optional>
 #include <queue>
 #include <random>
@@ -371,22 +370,31 @@ class SkipQuadtree {
     return h < kMaxLevels - 1 ? h : kMaxLevels - 1;
   }
 
-  // Inserts p under n, the smallest interesting cell of level lvl containing
-  // p. leaf_below is p's leaf in level lvl - 1. Returns p's new leaf.
+  // Inserts p into one level. n is the deepest stored cell of level lvl containing p, found by locate_all.
+  // leaf_below is p's leaf one level down (nullptr at level 0). Returns p's new leaf.
+  //
+  // If p's slot in n holds something p is not inside, a new cell m is spliced in to separate them. Example, n = root
+  // (k = 4), p = (5,5), occupant N1 (k = 2, covers 0..3): m = (k = 3, covers 0..7) is placed between them.
+  //
+  //   before: n -q0-> N1          after: n -q0-> m -q0-> N1
+  //                                                -q3-> leaf(5,5)
   Node* insert_at(Node* n, const Point<D>& p, int lvl, Node* leaf_below) {
     int q = quadrant(p, n->k);
     Node* c = get_child(n, q);
+    // Writes to a new node are not traced: its Alloc event already covers all its bytes.
     Node* leaf = new_node(p, 0, lvl);
     leaf->down = leaf_below;
+    // Empty slot: hang the leaf under n.
     if (!c) {
       leaf->parent = n;
       set_child(n, q, leaf);
-      wr(n, offsetof(Node, k), 8);
+      wr(n, offsetof(Node, k), 8);  // nchild
       ++n->nchild;
       return leaf;
     }
-    // The quadrant is occupied by something that does not contain p: a new
-    // interesting cell appears between n and that occupant.
+    // Occupied slot: the occupant c does not contain p (else descend would have entered it). They share n's
+    // quadrant, so m, the smallest cell holding both, becomes a new interesting cell between n and c. The cells
+    // between m and n have one non-empty quadrant and stay compressed away.
     rd_head(c);
     int k = enclosing_k(c->corner, p);
     Node* m = new_node(align(p, k), k, lvl);
@@ -396,9 +404,9 @@ class SkipQuadtree {
     m->nchild = 2;
     leaf->parent = m;
     set_parent(c, m);
-    set_child(n, q, m);
+    set_child(n, q, m);  // replaces c, so n->nchild is unchanged
     if (lvl > 0) {
-      // The same cell one level down is an ancestor of p's leaf there.
+      // The same cell one level down is an ancestor of p's leaf there; climb until the side is k.
       Node* d = get_parent(leaf_below);
       rd_head(d);
       while (d->k < k) {
