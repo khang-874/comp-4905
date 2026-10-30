@@ -4,6 +4,7 @@
 //
 // Every combination of n, dist, alloc and op is one run. See --help.
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -24,16 +25,37 @@ static std::vector<std::string> split(const std::string& s) {
   return out;
 }
 
+// Reports a bad option value and exits; the server answers the same mistakes with HTTP 400.
+[[noreturn]] static void bad_value(const std::string& name, const std::string& value) {
+  std::fprintf(stderr, "--%s: not a valid value: '%s'\n", name.c_str(), value.c_str());
+  std::exit(2);
+}
+
+// The whole string must be a number of type T (no trailing text, no '-' for unsigned types).
+template <class T>
+static T parse_num(const std::string& name, const std::string& s) {
+  T v{};
+  const char* end = s.data() + s.size();
+  auto [ptr, ec] = std::from_chars(s.data(), end, v);
+  if (ec != std::errc() || ptr != end) bad_value(name, s);
+  return v;
+}
+
 // Accepts 64, 32K, 4M, 1G.
-static std::uint64_t parse_bytes(const std::string& s) {
-  char* end = nullptr;
-  double v = std::strtod(s.c_str(), &end);
-  switch (*end) {
-    case 'k': case 'K': v *= 1024; break;
-    case 'm': case 'M': v *= 1024 * 1024; break;
-    case 'g': case 'G': v *= 1024.0 * 1024 * 1024; break;
+static std::uint64_t parse_bytes(const std::string& name, const std::string& s) {
+  std::string digits = s;
+  double unit = 1;
+  if (!digits.empty()) {
+    switch (digits.back()) {
+      case 'k': case 'K': unit = 1024; break;
+      case 'm': case 'M': unit = 1024.0 * 1024; break;
+      case 'g': case 'G': unit = 1024.0 * 1024 * 1024; break;
+    }
+    if (unit != 1) digits.pop_back();
   }
-  return static_cast<std::uint64_t>(v);
+  double v = parse_num<double>(name, digits);
+  if (!(v >= 0)) bad_value(name, s);
+  return static_cast<std::uint64_t>(v * unit);
 }
 
 static void usage() {
@@ -83,8 +105,19 @@ int main(int argc, char** argv) {
 
   MachineInfo machine = detect_machine();
   std::vector<std::uint64_t> blocks, sizes;
-  for (const auto& s : split(opt["B"])) blocks.push_back(parse_bytes(s));
-  for (const auto& s : split(opt["M"])) sizes.push_back(parse_bytes(s));
+  for (const auto& s : split(opt["B"])) blocks.push_back(parse_bytes("B", s));
+  for (const auto& s : split(opt["M"])) sizes.push_back(parse_bytes("M", s));
+  std::vector<std::size_t> ns;
+  for (const auto& s : split(opt["n"])) ns.push_back(parse_num<std::size_t>("n", s));
+  // Parsed once, before any run starts, so a typo fails at once and not halfway through a sweep.
+  const auto queries = parse_num<std::size_t>("queries", opt["queries"]);
+  const auto sim_queries = parse_num<std::size_t>("sim-queries", opt["sim-queries"]);
+  const auto warmup_frac = parse_num<double>("warmup-frac", opt["warmup-frac"]);
+  const auto seed = parse_num<std::uint64_t>("seed", opt["seed"]);
+  const auto eps = parse_num<double>("eps", opt["eps"]);
+  const auto range_frac = parse_num<double>("range-frac", opt["range-frac"]);
+  const auto repeats = parse_num<int>("repeats", opt["repeats"]);
+  const auto pin = parse_num<int>("pin", opt["pin"]);
   auto models = default_models(machine, blocks, sizes);
   bool do_sim = opt["mode"] != "hw", do_hw = opt["mode"] != "sim";
   auto dists = opt["csv"].empty() ? split(opt["dist"]) : std::vector<std::string>{"csv"};
@@ -93,20 +126,20 @@ int main(int argc, char** argv) {
   for (const auto& dist : dists)
     for (const auto& alloc : split(opt["alloc"]))
       for (const auto& op : split(opt["op"]))
-        for (const auto& ns : split(opt["n"])) {
+        for (std::size_t n : ns) {
           RunConfig cfg;
-          cfg.n = std::stoull(ns);
+          cfg.n = n;
           cfg.dist = dist;
           cfg.csv = opt["csv"];
           cfg.alloc = alloc;
           cfg.op = op;
           cfg.query_mode = opt["query-mode"];
-          cfg.queries = std::stoull(opt["queries"]);
-          cfg.sim_queries = std::stoull(opt["sim-queries"]);
-          cfg.warmup_frac = std::stod(opt["warmup-frac"]);
-          cfg.seed = std::stoull(opt["seed"]);
-          cfg.eps = std::stod(opt["eps"]);
-          cfg.range_frac = std::stod(opt["range-frac"]);
+          cfg.queries = queries;
+          cfg.sim_queries = sim_queries;
+          cfg.warmup_frac = warmup_frac;
+          cfg.seed = seed;
+          cfg.eps = eps;
+          cfg.range_frac = range_frac;
           if (std::string err = validate(cfg); !err.empty()) {
             std::fprintf(stderr, "%s\n", err.c_str());
             return 2;
@@ -124,7 +157,7 @@ int main(int argc, char** argv) {
             std::fflush(stdout);
           }
           if (do_hw) {
-            run["hw"] = run_hardware(cfg, std::stoi(opt["repeats"]), std::stoi(opt["pin"]));
+            run["hw"] = run_hardware(cfg, repeats, pin);
             std::printf("  hw %.0f ns/op", run["hw"]["ns_per_op"].get<double>());
             for (const char* c : {"L1d-load-misses", "LLC-load-misses", "dTLB-load-misses"}) {
               const auto& v = run["hw"]["counters"][c];
