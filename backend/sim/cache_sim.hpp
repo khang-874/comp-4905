@@ -46,14 +46,14 @@ struct SimResult {
   // Per event: index of the first cache level that held the data, or
   // levels.size() if it came from memory. kNotAnAccess for Free events.
   std::vector<std::uint8_t> served;
-  // misses[i]: events that missed cache level i.
+  // misses[i]: blocks that missed cache level i. An event that spans two missing blocks adds 2.
   std::vector<std::uint64_t> misses;
   std::uint64_t accesses = 0;
 };
 
 // Replays the trace through the hierarchy (levels[0] is closest to the CPU).
-// An event that spans several blocks counts once, with its worst outcome.
-// Only events with index >= count_from are added to misses and accesses, so a
+// An event that spans several blocks counts every block that misses in misses[]; served[] keeps the worst
+// outcome of the event. Only events with index >= count_from are added to misses and accesses, so a
 // prefix of the trace can serve as warm-up.
 SimResult simulate(const std::vector<Event>& events, const std::vector<CacheLevelConfig>& levels,
                    std::size_t count_from = 0);

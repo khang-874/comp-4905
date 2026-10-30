@@ -80,12 +80,13 @@ SimResult simulate(const std::vector<Event>& events, const std::vector<CacheLeve
       while (lvl < caches.size() && !caches[lvl].access(a)) ++lvl;
       // Levels below the one that hit still see the block as recently used.
       worst = std::max(worst, lvl);
+      // Every missing block is a block transfer, as on the hardware.
+      if (e >= count_from) {
+        for (std::uint8_t i = 0; i < lvl; ++i) ++res.misses[i];
+      }
     }
     res.served[e] = worst;
-    if (e >= count_from) {
-      ++res.accesses;
-      for (std::uint8_t i = 0; i < worst; ++i) ++res.misses[i];
-    }
+    if (e >= count_from) ++res.accesses;
   }
   return res;
 }

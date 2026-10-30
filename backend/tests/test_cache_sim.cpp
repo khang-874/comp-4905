@@ -39,10 +39,16 @@ int main() {
     CHECK(simulate(t, ideal_cache(64, 4096)).misses[0] == 4);
     CHECK(simulate(t, ideal_cache(256, 4096)).misses[0] == 1);
   }
-  {  // An access straddling two blocks counts once, as a miss.
+  {  // An access straddling two blocks is one access but two block misses; the repeat hits both.
     std::vector<Event> t{ev(60, 8), ev(60, 8)};
     auto r = simulate(t, ideal_cache(64, 4096));
-    CHECK(r.accesses == 2 && r.misses[0] == 1);
+    CHECK(r.accesses == 2 && r.misses[0] == 2);
+    CHECK(r.served[0] == 1 && r.served[1] == 0);
+  }
+  {  // Only one of the two blocks is cached: one miss.
+    std::vector<Event> t{ev(0), ev(60, 8)};
+    auto r = simulate(t, ideal_cache(64, 4096));
+    CHECK(r.misses[0] == 2);
   }
   {  // Direct mapped, 2 sets: blocks 0 and 2 conflict, block 1 does not.
     std::vector<CacheLevelConfig> dm{{"L1", 64, 128, 1}};

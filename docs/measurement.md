@@ -15,7 +15,10 @@ The traced tree records every node field it reads or writes: address, size, node
 What it includes: accesses to tree nodes only. What it leaves out: the stack, the query array, the allocator's
 own metadata, instruction fetches, hardware prefetching, other processes.
 
-An access that spans two blocks counts once, with the worse outcome.
+An access that spans two blocks is one access, and every block that misses counts as a miss, as a block transfer
+does on the hardware. (Before 2026-10-30 it counted once, with the worse outcome; results from before that
+date undercount for layouts where nodes straddle blocks, such as `malloc`.) The Explore tab colours each
+access by its worst block.
 
 Per-operation figures from `sqt_bench` and the Miss curves tab discard the first fifth of the operations as
 warm-up. The Explore tab does not: its cache starts empty, so the first operations miss more.
