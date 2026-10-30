@@ -80,6 +80,8 @@ json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) 
 
   std::size_t ops = tracer.ops.size();
   std::size_t warm_ops = ops / 5;
+  // First event of the first counted operation. warm_ops < ops holds whenever ops > 0; the guard only keeps
+  // tracer.ops[warm_ops] from reading past the end when there are no operations.
   std::size_t count_from = warm_ops < ops ? tracer.ops[warm_ops].first : 0;
   double counted = static_cast<double>(ops - warm_ops);
 
