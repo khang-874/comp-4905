@@ -26,25 +26,32 @@ counted. A fixed fraction is a guess: to choose it, check that the misses per op
 end of the warm-up, especially for large trees and large caches. The Explore tab does not discard any: its cache
 starts empty, so the first operations miss more.
 
-**Check against cachegrind.** On 2026-10-12, for point location with n = 100,000 uniform points and the arena
-allocator, on the i3-1005G1:
+**Check against cachegrind.** On 2026-10-30, for point location with n = 100,000 uniform points and the arena
+allocator, on the i3-1005G1 (read misses only; the simulator ran with the default warm-up of 0.2):
 
 | | Simulator (machine model) | cachegrind |
 |---|---|---|
 | L1 data read misses per operation | 20.75 | 20.96 |
-| Last-level data read misses per operation | 4.79 | 4.91 |
+| Last-level data read misses per operation | 4.79 | 4.75 |
 
-The cachegrind figure is the difference between two runs of the untraced binary, with 20,000 and with 0
-queries, divided by 20,000. To repeat it:
+The two sides must count the same operations. The simulator drops the first 4,000 of 20,000 queries as warm-up, so
+the cachegrind figure is the difference between runs of the untraced binary with 20,000 and with 4,000 queries,
+divided by 16,000. The queries come from one sequential generator, so the first 4,000 are the same in both runs.
+Comparing the simulator with the 0-query difference instead (all queries counted) gives a last-level figure that is
+too far apart (5.71 against 4.92 with `--warmup-frac 0`): the simulator starts with an empty cache, while in
+cachegrind the build has already filled it. To repeat it:
 
 ```
-valgrind --tool=cachegrind --cachegrind-out-file=/dev/null \
-  build/sqt_bench --n 100000 --alloc arena --mode hw --queries 20000 --repeats 1 --pin -1 --out ''
-# again with --queries 0, subtract the "D1 misses ... rd" figures, divide by 20000
+for q in 4000 20000; do
+  valgrind --tool=cachegrind --cache-sim=yes --cachegrind-out-file=/dev/null \
+    build/sqt_bench --n 100000 --alloc arena --mode hw --queries $q --repeats 1 --pin -1 --out ''
+done
+# subtract the "D1  misses ... rd" and "LLd misses ... rd" figures of the two runs, divide by 16000
 build/sqt_bench --n 100000 --alloc arena --mode sim --sim-queries 20000 --out ''
 ```
 
-Only this one configuration has been compared.
+`--cache-sim=yes` is needed: recent valgrind versions leave the cache simulation off by default. Only this one
+configuration has been compared.
 
 ## 2. Hardware counters
 
