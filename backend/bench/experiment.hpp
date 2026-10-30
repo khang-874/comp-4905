@@ -27,6 +27,7 @@ struct RunConfig {
   std::string query_mode = "uniform";  // uniform | data
   std::size_t queries = 100000;   // operations in a hardware run
   std::size_t sim_queries = 20000;  // operations in a simulated run
+  double warmup_frac = 0.2;       // fraction of the simulated operations that only warm the cache
   std::uint64_t seed = 1;
   double eps = 0.1;
   double range_frac = 0.01;       // side of a range query, as a fraction of the domain
@@ -106,7 +107,7 @@ nlohmann::json tree_stats(const SkipQuadtree<D, Tracer>& tree) {
 }
 
 // Traces sim_queries operations and replays them through every model. The
-// first fifth of the operations warms the cache and is not counted.
+// first warmup_frac of the operations warms the cache and is not counted.
 nlohmann::json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models);
 
 // Runs `queries` operations on the uninstrumented tree under hardware

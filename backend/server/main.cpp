@@ -71,6 +71,7 @@ RunConfig config_from(const json& j, RunConfig cfg = {}) {
   cfg.query_mode = j.value("query_mode", cfg.query_mode);
   cfg.queries = j.value("queries", cfg.queries);
   cfg.sim_queries = j.value("sim_queries", cfg.sim_queries);
+  cfg.warmup_frac = j.value("warmup_frac", cfg.warmup_frac);
   cfg.seed = j.value("seed", cfg.seed);
   cfg.eps = j.value("eps", cfg.eps);
   cfg.range_frac = j.value("range_frac", cfg.range_frac);

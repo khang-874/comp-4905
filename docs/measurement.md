@@ -20,8 +20,11 @@ does on the hardware. (Before 2026-10-30 it counted once, with the worse outcome
 date undercount for layouts where nodes straddle blocks, such as `malloc`.) The Explore tab colours each
 access by its worst block.
 
-Per-operation figures from `sqt_bench` and the Miss curves tab discard the first fifth of the operations as
-warm-up. The Explore tab does not: its cache starts empty, so the first operations miss more.
+Per-operation figures from `sqt_bench` and the Miss curves tab discard the first `warmup_frac` of the operations
+(default 0.2, one fifth; `--warmup-frac` in `sqt_bench`) as warm-up. They still warm the cache, they are just not
+counted. A fixed fraction is a guess: to choose it, check that the misses per operation have stopped falling by the
+end of the warm-up, especially for large trees and large caches. The Explore tab does not discard any: its cache
+starts empty, so the first operations miss more.
 
 **Check against cachegrind.** On 2026-10-12, for point location with n = 100,000 uniform points and the arena
 allocator, on the i3-1005G1:

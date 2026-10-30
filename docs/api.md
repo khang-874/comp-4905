@@ -22,6 +22,7 @@ Run configuration, used by build, op and sweep. All optional.
 | `range_frac` | 0.01 | side of a range query as a fraction of the domain |
 | `queries` | 100000 | operations in a hardware run |
 | `sim_queries` | 20000 | operations in a simulated run |
+| `warmup_frac` | 0.2 | share of the simulated operations (from the start) that only warm the cache; at least 0, below 1 |
 
 Cache level: `{"name": "L1", "block": 64, "size": 49152, "assoc": 12}`; `assoc` 0 means fully associative.
 

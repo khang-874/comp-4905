@@ -48,6 +48,7 @@ static void usage() {
       "  --mode M          sim | hw | both                   (default both)\n"
       "  --queries N       operations per hardware run       (default 200000)\n"
       "  --sim-queries N   operations per simulated run      (default 20000)\n"
+      "  --warmup-frac X   share of them that only warms up  (default 0.2)\n"
       "  --repeats N       hardware repetitions, median kept (default 5)\n"
       "  --pin CPU         pin hardware runs to CPU, -1 off  (default 0)\n"
       "  --B LIST          ideal-cache block sizes           (default 64,4K)\n"
@@ -63,7 +64,7 @@ int main(int argc, char** argv) {
   std::map<std::string, std::string> opt{
       {"n", "10000,100000"}, {"dist", "uniform"}, {"csv", ""},          {"alloc", "malloc"},
       {"op", "locate"},      {"query-mode", "uniform"}, {"mode", "both"}, {"queries", "200000"},
-      {"sim-queries", "20000"}, {"repeats", "5"}, {"pin", "0"},         {"B", "64,4K"},
+      {"sim-queries", "20000"}, {"warmup-frac", "0.2"}, {"repeats", "5"}, {"pin", "0"},         {"B", "64,4K"},
       {"M", "32K,1M"},       {"eps", "0.1"},      {"range-frac", "0.01"}, {"seed", "1"},
       {"label", ""},         {"out", "results"}};
   for (int i = 1; i < argc; ++i) {
@@ -102,6 +103,7 @@ int main(int argc, char** argv) {
           cfg.query_mode = opt["query-mode"];
           cfg.queries = std::stoull(opt["queries"]);
           cfg.sim_queries = std::stoull(opt["sim-queries"]);
+          cfg.warmup_frac = std::stod(opt["warmup-frac"]);
           cfg.seed = std::stoull(opt["seed"]);
           cfg.eps = std::stod(opt["eps"]);
           cfg.range_frac = std::stod(opt["range-frac"]);

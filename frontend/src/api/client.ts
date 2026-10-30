@@ -31,6 +31,7 @@ export interface RunConfig {
   query_mode: string;
   queries: number;
   sim_queries: number;
+  warmup_frac?: number;
   seed: number;
   eps: number;
   range_frac: number;

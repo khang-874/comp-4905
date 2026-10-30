@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -39,6 +40,7 @@ std::string validate(const RunConfig& cfg) {
   if (cfg.dist != "csv" && std::find(dists.begin(), dists.end(), cfg.dist) == dists.end())
     return "unknown distribution: " + cfg.dist;
   if (cfg.dist == "csv" && cfg.csv.empty()) return "dist csv needs a file";
+  if (!(cfg.warmup_frac >= 0 && cfg.warmup_frac < 1)) return "warmup_frac must be at least 0 and below 1";
   if (cfg.alloc != "malloc" && cfg.alloc != "arena" && cfg.alloc != "scatter") return "unknown allocator: " + cfg.alloc;
   for (const char* op : {"locate", "insert", "erase", "range", "nn"})
     if (cfg.op == op) return "";
@@ -60,7 +62,7 @@ json to_json(const MachineInfo& m) {
 json to_json(const RunConfig& cfg) {
   return {{"n", cfg.n},           {"dist", cfg.dist},     {"alloc", cfg.alloc},
           {"op", cfg.op},         {"query_mode", cfg.query_mode}, {"queries", cfg.queries},
-          {"sim_queries", cfg.sim_queries}, {"seed", cfg.seed}, {"eps", cfg.eps},
+          {"sim_queries", cfg.sim_queries}, {"warmup_frac", cfg.warmup_frac}, {"seed", cfg.seed}, {"eps", cfg.eps},
           {"range_frac", cfg.range_frac}};
 }
 
@@ -79,7 +81,8 @@ json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) 
   tracer.enabled = false;
 
   std::size_t ops = tracer.ops.size();
-  std::size_t warm_ops = ops / 5;
+  // The small term keeps a product like 0.29 * 100 = 28.999... from rounding down to 28.
+  std::size_t warm_ops = static_cast<std::size_t>(std::floor(static_cast<double>(ops) * cfg.warmup_frac + 1e-9));
   // First event of the first counted operation. warm_ops < ops holds whenever ops > 0; the guard only keeps
   // tracer.ops[warm_ops] from reading past the end when there are no operations.
   std::size_t count_from = warm_ops < ops ? tracer.ops[warm_ops].first : 0;
