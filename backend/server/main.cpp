@@ -354,6 +354,7 @@ int main(int argc, char** argv) {
   srv.Get(R"(/api/results/([A-Za-z0-9_.\-]+\.json))", api([&](const json&, const httplib::Request& req) {
     std::string name = req.matches[1];
     if (name.find("..") != std::string::npos) throw BadRequest("bad file name");
+    std::ifstream in(opt["results"] + "/" + name);
     if (!in) throw BadRequest("no such result file");
     std::stringstream ss;
     ss << in.rdbuf();
