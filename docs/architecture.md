@@ -66,10 +66,10 @@ Explore-tab request. Components subscribe with selectors and re-render only when
 | Component | Shows |
 |---|---|
 | `features/explore/sidebar/` | build, operations, cache model and inspection controls with their statistics |
-| `features/explore/structure/` | Structure view: one skip level at a time as a flat quadtree on a canvas, a build replay (sparsest level first), a strip of level pictures, the quadtree of the shown level as a node diagram or list (dropdown); misses as colour, the selected operation as a path |
+| `features/explore/structure/` | Structure view (hidden by default; the toolbar button next to the right-panel button shows it): one skip level at a time as a flat quadtree on a canvas, a build replay (sparsest level first), a strip of level pictures, the quadtree of the shown level as a node diagram or list (dropdown); misses as colour, the selected operation as a path |
 | `features/explore/structure3d/` | The earlier 3D view (one plane per skip level). Not mounted; kept for future 3D point-cloud work |
 | `features/explore/AddressTime.tsx` | every access: time against memory position, coloured by the cache level that served it |
-| `features/explore/MemoryMap.tsx` | every cache block holding part of the tree, in address order |
+| `features/explore/MemoryMap.tsx` | heat map of every cache block holding part of the tree, in address order, coloured by misses; scroll to zoom, drag to pan, double-click to fit. Above Address over time in the right column |
 | `features/curves/` | sweeps and saved result files as line charts against n |
 
 Two rules keep large traces fast:
@@ -80,6 +80,22 @@ Two rules keep large traces fast:
 - Work over events or nodes is a pure function in a `.ts` file beside its component (`addressTime.ts`,
   `memoryMap.ts`, `structure/layout.ts`, `curves/metrics.ts`), memoised on its real inputs and covered by
   a Vitest test.
+
+**Memory map.** The blocks that hold the tree are numbered in address order (gaps in the address space are
+skipped) and placed on a grid of fixed width W blocks: block j is at column `j mod W`, row `j div W`. W is a power
+of two chosen from the number of blocks and the panel's shape (`rowWidth`), and it does not change while zooming,
+so zooming only scales the picture and nothing moves relative to anything else. An earlier version re-wrapped the
+rows to fit the panel at every zoom step, which made the picture swim.
+
+- Below one pixel per block, a square of t × t blocks shares one cell (t is a power of two, so cells stay between
+  1 and 2 px) and the cell's colour is the **sum** of the misses in it. A sum shows where the cost is; an average
+  would hide one hot block among many cold ones.
+- From one pixel per block up there is one cell per block, and cells only grow as you zoom in, up to 32 px. The
+  merged tiles are small enough to read as texture, so the cell size dropping back when a tile splits is not seen.
+  The first version merged at 6 px and the resets were noticeable.
+- Only the tiles on screen are drawn, so a large tree stays fast. Merged counts are recomputed only when t changes.
+- W could be set to the number of cache sets, so that a column is a set and a hot column shows conflict misses;
+  not done yet.
 
 `src/lib/colors.ts` holds the chart, canvas and 3D colours; `src/index.css` maps the same palette onto the
 shadcn theme variables.
