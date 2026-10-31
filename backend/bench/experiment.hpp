@@ -5,11 +5,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <nlohmann/json.hpp>
 #include <random>
 #include <string>
 #include <vector>
-
-#include <nlohmann/json.hpp>
 
 #include "cache_sim.hpp"
 #include "machine.hpp"
@@ -20,17 +19,17 @@ namespace sqt {
 
 struct RunConfig {
   std::size_t n = 100000;
-  std::string dist = "uniform";   // distribution name, or "csv"
-  std::string csv;                // path, when dist == "csv"
+  std::string dist = "uniform";  // distribution name, or "csv"
+  std::string csv;               // path, when dist == "csv"
   std::string alloc = "malloc";
-  std::string op = "locate";      // locate | insert | erase | range | nn
+  std::string op = "locate";           // locate | insert | erase | range | nn
   std::string query_mode = "uniform";  // uniform | data
-  std::size_t queries = 100000;   // operations in a hardware run
-  std::size_t sim_queries = 20000;  // operations in a simulated run
-  double warmup_frac = 0.2;       // fraction of the simulated operations that only warm the cache
+  std::size_t queries = 100000;        // operations in a hardware run
+  std::size_t sim_queries = 20000;     // operations in a simulated run
+  double warmup_frac = 0.2;            // fraction of the simulated operations that only warm the cache
   std::uint64_t seed = 1;
   double eps = 0.1;
-  double range_frac = 0.01;       // side of a range query, as a fraction of the domain
+  double range_frac = 0.01;  // side of a range query, as a fraction of the domain
 };
 
 struct CacheModel {
@@ -66,10 +65,14 @@ std::vector<Point<D>> make_operands(const RunConfig& cfg, const std::vector<Poin
 template <class Tree, std::size_t D>
 inline std::uint64_t run_one(Tree& tree, const RunConfig& cfg, const Point<D>& p) {
   switch (cfg.op[0]) {
-    case 'l': return tree.contains(p);
-    case 'i': return tree.insert(p);
-    case 'e': return tree.erase(p);
-    case 'r': return tree.approx_range(box_around<D>(p, cfg.range_frac), cfg.eps);
+    case 'l':
+      return tree.contains(p);
+    case 'i':
+      return tree.insert(p);
+    case 'e':
+      return tree.erase(p);
+    case 'r':
+      return tree.approx_range(box_around<D>(p, cfg.range_frac), cfg.eps);
     default: {
       auto r = tree.approx_nn(p, cfg.eps);
       return r ? (*r)[0] : 0;

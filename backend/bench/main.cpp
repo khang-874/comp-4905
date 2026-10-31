@@ -47,9 +47,18 @@ static std::uint64_t parse_bytes(const std::string& name, const std::string& s) 
   double unit = 1;
   if (!digits.empty()) {
     switch (digits.back()) {
-      case 'k': case 'K': unit = 1024; break;
-      case 'm': case 'M': unit = 1024.0 * 1024; break;
-      case 'g': case 'G': unit = 1024.0 * 1024 * 1024; break;
+      case 'k':
+      case 'K':
+        unit = 1024;
+        break;
+      case 'm':
+      case 'M':
+        unit = 1024.0 * 1024;
+        break;
+      case 'g':
+      case 'G':
+        unit = 1024.0 * 1024 * 1024;
+        break;
     }
     if (unit != 1) digits.pop_back();
   }
@@ -83,12 +92,13 @@ static void usage() {
 }
 
 int main(int argc, char** argv) {
-  std::map<std::string, std::string> opt{
-      {"n", "10000,100000"}, {"dist", "uniform"}, {"csv", ""},          {"alloc", "malloc"},
-      {"op", "locate"},      {"query-mode", "uniform"}, {"mode", "both"}, {"queries", "200000"},
-      {"sim-queries", "20000"}, {"warmup-frac", "0.2"}, {"repeats", "5"}, {"pin", "0"},         {"B", "64,4K"},
-      {"M", "32K,1M"},       {"eps", "0.1"},      {"range-frac", "0.01"}, {"seed", "1"},
-      {"label", ""},         {"out", "results"}};
+  std::map<std::string, std::string> opt{{"n", "10000,100000"},  {"dist", "uniform"},   {"csv", ""},
+                                         {"alloc", "malloc"},    {"op", "locate"},      {"query-mode", "uniform"},
+                                         {"mode", "both"},       {"queries", "200000"}, {"sim-queries", "20000"},
+                                         {"warmup-frac", "0.2"}, {"repeats", "5"},      {"pin", "0"},
+                                         {"B", "64,4K"},         {"M", "32K,1M"},       {"eps", "0.1"},
+                                         {"range-frac", "0.01"}, {"seed", "1"},         {"label", ""},
+                                         {"out", "results"}};
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--help" || a == "-h") {

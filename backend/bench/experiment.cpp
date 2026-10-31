@@ -54,15 +54,21 @@ json to_json(const CacheLevelConfig& c) {
 json to_json(const MachineInfo& m) {
   json caches = json::array();
   for (const auto& c : m.caches) caches.push_back(to_json(c));
-  return {{"host", m.host},     {"cpu", m.cpu},       {"kernel", m.kernel},
-          {"compiler", m.compiler}, {"cores", m.cores}, {"thp", m.thp}, {"caches", caches},
-          {"caches_detected", m.caches_detected}};
+  return {{"host", m.host},   {"cpu", m.cpu}, {"kernel", m.kernel}, {"compiler", m.compiler},
+          {"cores", m.cores}, {"thp", m.thp}, {"caches", caches},   {"caches_detected", m.caches_detected}};
 }
 
 json to_json(const RunConfig& cfg) {
-  return {{"n", cfg.n},           {"dist", cfg.dist},     {"alloc", cfg.alloc},
-          {"op", cfg.op},         {"query_mode", cfg.query_mode}, {"queries", cfg.queries},
-          {"sim_queries", cfg.sim_queries}, {"warmup_frac", cfg.warmup_frac}, {"seed", cfg.seed}, {"eps", cfg.eps},
+  return {{"n", cfg.n},
+          {"dist", cfg.dist},
+          {"alloc", cfg.alloc},
+          {"op", cfg.op},
+          {"query_mode", cfg.query_mode},
+          {"queries", cfg.queries},
+          {"sim_queries", cfg.sim_queries},
+          {"warmup_frac", cfg.warmup_frac},
+          {"seed", cfg.seed},
+          {"eps", cfg.eps},
           {"range_frac", cfg.range_frac}};
 }
 
@@ -157,9 +163,9 @@ json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
                       {"runs", values[i]},
                       {"min_running", *std::min_element(running[i].begin(), running[i].end())}};
   }
-  json out = {{"ops", operands.size()},  {"repeats", std::max(repeats, 1)}, {"ns_per_op", median(ns)},
-              {"ns_per_op_runs", ns},    {"counters", cj},                  {"pinned_cpu", pin_cpu},
-              {"checksum", checksum}};
+  json out = {
+      {"ops", operands.size()}, {"repeats", std::max(repeats, 1)}, {"ns_per_op", median(ns)}, {"ns_per_op_runs", ns},
+      {"counters", cj},         {"pinned_cpu", pin_cpu},           {"checksum", checksum}};
   if (!counters.any_available()) out["error"] = counters.error();
   return out;
 }

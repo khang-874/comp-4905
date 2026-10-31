@@ -3,6 +3,8 @@
 //
 //   sqt_server [--host 127.0.0.1] [--port 8080] [--static frontend/dist] [--results results]
 
+#include <httplib.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -11,14 +13,12 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <nlohmann/json.hpp>
 #include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
-
-#include <httplib.h>
-#include <nlohmann/json.hpp>
 
 #include "experiment.hpp"
 
@@ -137,10 +137,18 @@ json tree_json(const Session& s) {
     parent.push_back(n.raw_parent() ? static_cast<std::int64_t>(n.raw_parent()->raw_id()) : -1);
     down.push_back(n.raw_down() ? static_cast<std::int64_t>(n.raw_down()->raw_id()) : -1);
   });
-  return {{"tree_version", s.tree_version}, {"levels", s.tree->levels()},
-          {"node_bytes", sizeof(Tree::Node)}, {"coord_bits", kCoordBits},
-          {"id", id}, {"level", level}, {"k", k}, {"x", x}, {"y", y},
-          {"addr", addr}, {"parent", parent}, {"down", down}};
+  return {{"tree_version", s.tree_version},
+          {"levels", s.tree->levels()},
+          {"node_bytes", sizeof(Tree::Node)},
+          {"coord_bits", kCoordBits},
+          {"id", id},
+          {"level", level},
+          {"k", k},
+          {"x", x},
+          {"y", y},
+          {"addr", addr},
+          {"parent", parent},
+          {"down", down}};
 }
 
 json run_ops(Session& s, const json& body) {
@@ -161,7 +169,9 @@ json run_ops(Session& s, const json& body) {
   for (const auto& p : operands) {
     json info = {{"type", cfg.op}, {"point", point_json(p)}};
     switch (cfg.op[0]) {
-      case 'l': info["found"] = s.tree->contains(p); break;
+      case 'l':
+        info["found"] = s.tree->contains(p);
+        break;
       case 'i':
         if ((info["changed"] = s.tree->insert(p))) s.pts.push_back(p), mutated = true;
         break;
@@ -207,9 +217,12 @@ json run_ops(Session& s, const json& body) {
     level.push_back(e.level);
     access.push_back(e.access);
   }
-  return {{"ops", s.op_info}, {"requested", operands.size()}, {"tree_version", s.tree_version},
-          {"tree", tree_stats(*s.tree)},
-          {"events", {{"addr", addr}, {"node", node}, {"op", op}, {"size", size}, {"level", level}, {"access", access}}}};
+  return {
+      {"ops", s.op_info},
+      {"requested", operands.size()},
+      {"tree_version", s.tree_version},
+      {"tree", tree_stats(*s.tree)},
+      {"events", {{"addr", addr}, {"node", node}, {"op", op}, {"size", size}, {"level", level}, {"access", access}}}};
 }
 
 // Replays the current trace through a cache model.
@@ -224,7 +237,7 @@ json simulate_session(const Session& s, const json& body, const MachineInfo& mac
 
   // Misses of the first cache level, grouped three ways.
   std::vector<std::uint64_t> op_miss(s.tracer.ops.size(), 0), op_acc(s.tracer.ops.size(), 0);
-  std::map<int, std::pair<std::uint64_t, std::uint64_t>> by_level;       // skip level -> accesses, misses
+  std::map<int, std::pair<std::uint64_t, std::uint64_t>> by_level;                     // skip level -> accesses, misses
   std::unordered_map<std::uint32_t, std::pair<std::uint32_t, std::uint32_t>> by_node;  // node -> accesses, misses
   for (std::size_t i = 0; i < ev.size(); ++i) {
     if (r.served[i] == kNotAnAccess) continue;
@@ -246,9 +259,15 @@ json simulate_session(const Session& s, const json& body, const MachineInfo& mac
     nacc.push_back(v.first);
     nmiss.push_back(v.second);
   }
-  return {{"levels", lv}, {"memory", nlev}, {"served", r.served}, {"accesses", r.accesses},
-          {"misses", r.misses}, {"op_misses", op_miss}, {"op_accesses", op_acc},
-          {"by_skip_level", jl}, {"by_node", {{"id", nid}, {"accesses", nacc}, {"misses", nmiss}}}};
+  return {{"levels", lv},
+          {"memory", nlev},
+          {"served", r.served},
+          {"accesses", r.accesses},
+          {"misses", r.misses},
+          {"op_misses", op_miss},
+          {"op_accesses", op_acc},
+          {"by_skip_level", jl},
+          {"by_node", {{"id", nid}, {"accesses", nacc}, {"misses", nmiss}}}};
 }
 
 // A grid of fresh experiments, optionally with hardware counters.
@@ -321,46 +340,47 @@ int main(int argc, char** argv) {
   };
 
   srv.Get("/api/machine", api([&](const json&, const httplib::Request&) {
-    json j = to_json(machine);
-    j["distributions"] = distribution_names();
-    j["allocators"] = {"malloc", "arena", "scatter"};
-    j["operations"] = {"locate", "insert", "erase", "range", "nn"};
-    j["max_events"] = kMaxEvents;
-    return j;
-  }));
+            json j = to_json(machine);
+            j["distributions"] = distribution_names();
+            j["allocators"] = {"malloc", "arena", "scatter"};
+            j["operations"] = {"locate", "insert", "erase", "range", "nn"};
+            j["max_events"] = kMaxEvents;
+            return j;
+          }));
   srv.Post("/api/build", api([&](const json& b, const httplib::Request&) { return build_session(session, b); }));
   srv.Get("/api/tree", api([&](const json&, const httplib::Request&) {
-    need_tree();
-    return tree_json(session);
-  }));
+            need_tree();
+            return tree_json(session);
+          }));
   srv.Post("/api/op", api([&](const json& b, const httplib::Request&) {
-    need_tree();
-    return run_ops(session, b);
-  }));
+             need_tree();
+             return run_ops(session, b);
+           }));
   srv.Post("/api/simulate", api([&](const json& b, const httplib::Request&) {
-    need_tree();
-    return simulate_session(session, b, machine);
-  }));
-  srv.Post("/api/sweep", api([&](const json& b, const httplib::Request&) { return sweep(b, machine, opt["results"]); }));
+             need_tree();
+             return simulate_session(session, b, machine);
+           }));
+  srv.Post("/api/sweep",
+           api([&](const json& b, const httplib::Request&) { return sweep(b, machine, opt["results"]); }));
 
   // Saved result files, from this or any other machine.
   srv.Get("/api/results", api([&](const json&, const httplib::Request&) {
-    json files = json::array();
-    std::error_code ec;
-    for (const auto& e : std::filesystem::directory_iterator(opt["results"], ec))
-      if (e.path().extension() == ".json") files.push_back(e.path().filename().string());
-    std::sort(files.begin(), files.end());
-    return json{{"files", files}};
-  }));
+            json files = json::array();
+            std::error_code ec;
+            for (const auto& e : std::filesystem::directory_iterator(opt["results"], ec))
+              if (e.path().extension() == ".json") files.push_back(e.path().filename().string());
+            std::sort(files.begin(), files.end());
+            return json{{"files", files}};
+          }));
   srv.Get(R"(/api/results/([A-Za-z0-9_.\-]+\.json))", api([&](const json&, const httplib::Request& req) {
-    std::string name = req.matches[1];
-    if (name.find("..") != std::string::npos) throw BadRequest("bad file name");
-    std::ifstream in(opt["results"] + "/" + name);
-    if (!in) throw BadRequest("no such result file");
-    std::stringstream ss;
-    ss << in.rdbuf();
-    return json::parse(ss.str());
-  }));
+            std::string name = req.matches[1];
+            if (name.find("..") != std::string::npos) throw BadRequest("bad file name");
+            std::ifstream in(opt["results"] + "/" + name);
+            if (!in) throw BadRequest("no such result file");
+            std::stringstream ss;
+            ss << in.rdbuf();
+            return json::parse(ss.str());
+          }));
 
   if (std::filesystem::is_directory(opt["static"])) srv.set_mount_point("/", opt["static"]);
 
