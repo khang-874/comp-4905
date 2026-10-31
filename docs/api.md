@@ -113,6 +113,13 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
         "by_kind": { "internal": { "events": ..., "misses": [...] }, "leaf": { ... } },
         "by_bytes": [ { "bytes": 16, "events": ..., "misses": [...] }, ... ],
         "distinct_nodes": 36.4, "distinct_blocks": 36.4
+      },
+      "layout": {
+        "tree": { ... }, "ops": 20000, "warmup_ops": 4000,
+        "layouts": [
+          { "order": "tower-veb", "leaf_bytes": 16, "node_bytes": 32, "bytes": 7190000, "distinct_blocks": 24.0,
+            "models": [ { "name": "machine", "levels": [...], "miss_per_op": [12.93, 7.18, 2.35] }, ... ] }
+        ]
       }
     }
   ]
@@ -120,6 +127,8 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
 ```
 
 `sim` or `hw` is absent when that mode was not run; `breakdown` is present only for `sqt_bench --mode breakdown`
+and `layout` only for `--mode layout` (misses of the recorded trace when the nodes are re-placed in each listed
+order and node size; `distinct_blocks` uses the first model's first block size)
 (figures are per counted operation; `misses[i]` is the number of accesses that missed cache level `i`, each access
 counted once even when it straddles two blocks). A `null` counter was unavailable. `docs/measurement.md`
 explains every number.

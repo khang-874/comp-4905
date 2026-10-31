@@ -77,7 +77,9 @@ static void usage() {
       "  --variant LIST    tree implementations to compare   (default baseline)\n"
       "  --op LIST         locate,insert,erase,range,nn      (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
-      "  --mode M          sim | hw | both | breakdown       (default both)\n"
+      "  --mode M          sim | hw | both | breakdown | layout (default both)\n"
+      "  --layout LIST     orders for --mode layout          (default built,bfs,dfs,veb,tower-dfs,tower-veb)\n"
+      "  --node-size LIST  N or LEAF/NODE bytes, for layout  (default 64)\n"
       "  --queries N       operations per hardware run       (default 200000)\n"
       "  --sim-queries N   operations per simulated run      (default 20000)\n"
       "  --warmup-frac X   share of them that only warms up  (default 0.2)\n"
@@ -125,6 +127,24 @@ static void print_breakdown(const nlohmann::json& b) {
               b["distinct_blocks"].get<double>());
 }
 
+// Prints a run_layouts result: one row per layout, the misses per operation of every model.
+static void print_layouts(const nlohmann::json& r) {
+  if (r.value("ops", 0) == 0 || !r.contains("layouts")) {
+    std::printf("  no operations to count\n");
+    return;
+  }
+  for (const auto& l : r["layouts"]) {
+    std::printf("\n  %-10s %3u/%-3u bytes %10.2f MB  blocks/op %6.2f", l["order"].get<std::string>().c_str(),
+                l["leaf_bytes"].get<unsigned>(), l["node_bytes"].get<unsigned>(), l["bytes"].get<double>() / 1e6,
+                l["distinct_blocks"].get<double>());
+    for (const auto& m : l["models"]) {
+      std::printf("\n      %-14s", m["name"].get<std::string>().c_str());
+      for (std::size_t i = 0; i < m["levels"].size(); ++i)
+        std::printf(" %s=%.2f", m["levels"][i]["name"].get<std::string>().c_str(), m["miss_per_op"][i].get<double>());
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   std::map<std::string, std::string> opt{{"n", "10000,100000"},
                                          {"dist", "uniform"},
@@ -134,6 +154,8 @@ int main(int argc, char** argv) {
                                          {"op", "locate"},
                                          {"query-mode", "uniform"},
                                          {"mode", "both"},
+                                         {"layout", "built,bfs,dfs,veb,tower-dfs,tower-veb"},
+                                         {"node-size", "64"},
                                          {"queries", "200000"},
                                          {"sim-queries", "20000"},
                                          {"warmup-frac", "0.2"},
@@ -177,9 +199,21 @@ int main(int argc, char** argv) {
   const auto pin = parse_num<int>("pin", opt["pin"]);
   auto models = default_models(machine, blocks, sizes);
   const std::string& mode = opt["mode"];
-  if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown") bad_value("mode", mode);
+  if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown" && mode != "layout")
+    bad_value("mode", mode);
   bool do_sim = mode == "sim" || mode == "both", do_hw = mode == "hw" || mode == "both";
-  bool do_breakdown = mode == "breakdown";
+  bool do_breakdown = mode == "breakdown", do_layout = mode == "layout";
+  std::vector<LayoutSpec> specs;
+  if (do_layout) {
+    for (const auto& size : split(opt["node-size"])) {
+      std::size_t slash = size.find('/');
+      auto leaf = static_cast<std::uint32_t>(parse_bytes("node-size", size.substr(0, slash)));
+      auto node = slash == std::string::npos
+                      ? leaf
+                      : static_cast<std::uint32_t>(parse_bytes("node-size", size.substr(slash + 1)));
+      for (const auto& order : split(opt["layout"])) specs.push_back({order, leaf, node});
+    }
+  }
   auto dists = opt["csv"].empty() ? split(opt["dist"]) : std::vector<std::string>{"csv"};
 
   nlohmann::json runs = nlohmann::json::array();
@@ -233,6 +267,16 @@ int main(int argc, char** argv) {
               run["breakdown"] = run_breakdown(cfg, models[0]);
               std::printf("  %s model\n", models[0].name.c_str());
               print_breakdown(run["breakdown"]);
+            }
+            if (do_layout) {
+              try {
+                run["layout"] = run_layouts(cfg, models, specs);
+              } catch (const std::invalid_argument& e) {
+                std::fprintf(stderr, "\n%s\n", e.what());
+                return 2;
+              }
+              std::printf("\n");
+              print_layouts(run["layout"]);
             }
             std::printf("\n");
             runs.push_back(std::move(run));

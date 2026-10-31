@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "cache_sim.hpp"
+#include "layout.hpp"
 #include "machine.hpp"
 #include "sqt/skip_quadtree.hpp"
 #include "sqt/workload.hpp"
@@ -121,6 +122,21 @@ nlohmann::json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>
 // straddles two blocks counts once here, unlike SimResult::misses. Also reports the distinct nodes and blocks one
 // operation touches. The tree must provide for_each_node with a Node that has raw_id() and raw_leaf().
 nlohmann::json run_breakdown(const RunConfig& cfg, const CacheModel& model);
+
+// One what-if layout (layout.hpp): an order, and the sizes in bytes the leaves and the other nodes would have.
+struct LayoutSpec {
+  std::string order = "built";  // a name from order_names()
+  std::uint32_t leaf_bytes = 64;
+  std::uint32_t node_bytes = 64;
+};
+
+// Builds the tree, traces sim_queries operations (as run_simulated does), and for each spec rewrites the trace as if
+// the nodes were packed in that order at those sizes, then replays it through every model. Per layout it reports
+// misses per operation for each model, the bytes the nodes would take, and the distinct blocks one operation
+// touches (blocks of the first model's first level). Read-only operations only (locate, range, nn). Throws
+// std::invalid_argument for an unknown order or an operation that changes the tree.
+nlohmann::json run_layouts(const RunConfig& cfg, const std::vector<CacheModel>& models,
+                           const std::vector<LayoutSpec>& specs);
 
 // Runs `queries` operations on the uninstrumented tree under hardware
 // counters, `repeats` times on a fresh tree. pin_cpu < 0 leaves affinity alone.

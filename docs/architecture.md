@@ -130,3 +130,14 @@ such places is known, a single registry may be worth adding.
 `sqt_bench --variant NAME` and the sweeps' `variants` list select the tree. `sqt_bench --mode breakdown` shows where
 one operation's misses come from (by skip level, by leaf or internal node, by field size) for any variant; use it to
 see what a layout change moved.
+
+### Trying a layout before building it
+
+`bench/layout.hpp` answers "what would the misses be if the nodes sat in this order, at these sizes?" without
+writing a tree for it. `experiment.cpp` copies the built tree into a `NodeTable` (id, level, leaf, parent, `down`,
+children, address), `make_order` gives the order (`built`, `bfs`, `dfs`, `veb`, `tower-dfs`, `tower-veb`), `pack`
+assigns addresses one after the other with the chosen leaf and internal node sizes, and `remap` rewrites the recorded
+trace to those addresses before the simulator replays it. `sqt_bench --mode layout --layout LIST --node-size LIST`
+runs it (`--node-size` is `N` or `LEAF/NODE`; read-only operations only). The tree is not changed, so it shows what a
+layout could gain, not that a real tree reaches it: the access pattern is the baseline's. With `built` and 64/64 it
+reproduces the baseline numbers, which is the check to run first. Tested in `tests/test_layout.cpp`.

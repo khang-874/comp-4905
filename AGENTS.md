@@ -29,7 +29,7 @@ Data", IJCGA 18(1-2), 2008 (arXiv cs/0507049). Definitions and invariants are in
 backend/core/include/sqt/  the data structure, tracer, allocators, workloads (header-only)
 backend/sim/               cache simulator
 backend/hw/                machine detection, perf_event_open counters
-backend/bench/             experiment runner (shared library) and the sqt_bench CLI
+backend/bench/             experiment runner (shared library), what-if layouts (layout.hpp), the sqt_bench CLI
 backend/server/            HTTP API, serves frontend/dist
 backend/tests/             tests
 frontend/src/api/          typed client; the only code that calls the backend
@@ -76,7 +76,8 @@ results/                   benchmark result files, one per run, from any machine
 
 See `docs/architecture.md`, "Adding a variant". In short: same public operations and tracer calls, a name checked in
 `validate` and in `run_simulated` / `run_hardware` / `run_breakdown` (`bench/experiment.cpp`), and a copy of the loop
-in the tests. Compare variants with `--mode breakdown` as well as the miss counts.
+in the tests. Compare variants with `--mode breakdown` as well as the miss counts. To estimate what a layout could
+gain before writing the tree, use `--mode layout` (`docs/architecture.md`).
 
 ## Conventions
 

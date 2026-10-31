@@ -221,6 +221,111 @@ json run_breakdown(const RunConfig& cfg, const CacheModel& model) {
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
+namespace {
+
+// The nodes of the tree, with their links and current addresses, for layout.hpp.
+template <class Tree>
+NodeTable node_table(const Tree& tree) {
+  using Node = typename Tree::Node;
+  NodeTable t;
+  std::unordered_map<const Node*, std::uint32_t> index;
+  tree.for_each_node([&](const Node& n) {
+    LayoutNode ln;
+    ln.id = n.raw_id();
+    ln.level = n.raw_level();
+    ln.leaf = n.raw_leaf();
+    ln.addr = reinterpret_cast<std::uint64_t>(&n);
+    index[&n] = static_cast<std::uint32_t>(t.nodes.size());
+    t.by_id[ln.id] = index[&n];
+    t.nodes.push_back(std::move(ln));
+  });
+  tree.for_each_node([&](const Node& n) {
+    LayoutNode& ln = t.nodes[index.at(&n)];
+    if (n.raw_parent()) ln.parent = index.at(n.raw_parent());
+    if (n.raw_down()) ln.down = index.at(n.raw_down());
+    for (const Node* c : n.raw_children())
+      if (c) ln.children.push_back(index.at(c));
+  });
+  for (int level = 0; level < tree.levels(); ++level) t.roots.push_back(index.at(tree.root(level)));
+  return t;
+}
+
+template <template <int, class> class TreeT>
+json layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, const std::vector<LayoutSpec>& specs) {
+  using Tree = TreeT<D, RecordingTracer>;
+  auto pts = make_points<D>(cfg);
+  auto alloc = make_allocator(cfg.alloc, sizeof(typename Tree::Node), 4 * pts.size() + 4 * cfg.sim_queries, cfg.seed);
+  RecordingTracer tracer;
+  tracer.enabled = false;
+  auto tree = build<Tree>(cfg, pts, *alloc, tracer);
+  NodeTable table = node_table(*tree);
+
+  auto operands = make_operands<D>(cfg, pts, cfg.sim_queries);
+  tracer.enabled = true;
+  for (const auto& p : operands) run_one(*tree, cfg, p);
+  tracer.enabled = false;
+
+  std::size_t ops = tracer.ops.size();
+  std::size_t warm_ops = warmup_ops(ops, cfg.warmup_frac);
+  if (warm_ops >= ops) return {{"ops", 0}};
+  std::size_t count_from = tracer.ops[warm_ops].first;
+  double counted = static_cast<double>(ops - warm_ops);
+  std::uint64_t block = 64;
+  if (!models.empty() && !models[0].levels.empty()) block = std::max<std::uint64_t>(models[0].levels[0].block, 1);
+
+  json out = {{"tree", tree_stats(*tree)}, {"ops", ops}, {"warmup_ops", warm_ops}, {"layouts", json::array()}};
+  for (const LayoutSpec& spec : specs) {
+    Order order{};
+    parse_order(spec.order, &order);
+    auto addr = pack(table, make_order(table, order), spec.leaf_bytes, spec.node_bytes);
+    std::vector<Event> events = remap(tracer.events, table, addr, spec.leaf_bytes, spec.node_bytes);
+
+    json ms = json::array();
+    for (const CacheModel& model : models) {
+      SimResult r = simulate(events, model.levels, count_from);
+      json levels = json::array(), miss = json::array();
+      for (std::size_t i = 0; i < model.levels.size(); ++i) {
+        levels.push_back(to_json(model.levels[i]));
+        miss.push_back(static_cast<double>(r.misses[i]) / counted);
+      }
+      ms.push_back({{"name", model.name}, {"levels", levels}, {"miss_per_op", miss}});
+    }
+
+    double distinct = 0;
+    for (std::size_t o = warm_ops; o < ops; ++o) {
+      std::unordered_set<std::uint64_t> blocks;
+      for (std::size_t e = tracer.ops[o].first; e < tracer.ops[o].first + tracer.ops[o].count; ++e) {
+        const Event& ev = events[e];
+        if (ev.access == static_cast<std::uint8_t>(Access::Free)) continue;
+        for (std::uint64_t b = ev.addr / block; b <= (ev.addr + std::max<std::uint16_t>(ev.size, 1) - 1) / block; ++b)
+          blocks.insert(b);
+      }
+      distinct += static_cast<double>(blocks.size());
+    }
+    out["layouts"].push_back({{"order", spec.order},
+                              {"leaf_bytes", spec.leaf_bytes},
+                              {"node_bytes", spec.node_bytes},
+                              {"bytes", packed_bytes(table, spec.leaf_bytes, spec.node_bytes)},
+                              {"models", ms},
+                              {"distinct_blocks", distinct / counted}});
+  }
+  return out;
+}
+
+}  // namespace
+
+json run_layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, const std::vector<LayoutSpec>& specs) {
+  if (cfg.op == "insert" || cfg.op == "erase")
+    throw std::invalid_argument("layouts need a read-only operation (locate, range or nn), not " + cfg.op);
+  for (const LayoutSpec& spec : specs) {
+    Order order{};
+    if (!parse_order(spec.order, &order)) throw std::invalid_argument("unknown layout order: " + spec.order);
+    if (spec.leaf_bytes < 8 || spec.node_bytes < 8) throw std::invalid_argument("node sizes must be at least 8 bytes");
+  }
+  if (cfg.variant == "baseline") return layouts<SkipQuadtree>(cfg, models, specs);
+  throw std::invalid_argument("unknown variant: " + cfg.variant);
+}
+
 json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) {
   if (cfg.variant == "baseline") return simulated<SkipQuadtree>(cfg, models);
   throw std::invalid_argument("unknown variant: " + cfg.variant);

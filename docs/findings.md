@@ -82,3 +82,45 @@ cost. Queries at stored points are the representative case for clustered data.
    cache, which could cut last-level misses even before any ordering.
 3. **Order inside a level** (depth-first, van Emde Boas) should help the child steps. The relayout experiment
    measures how much.
+
+## What-if layouts: ordering and node size (hypotheses 2 and 3)
+
+Measured 2026-10-31, same setup as above (n = 100,000 uniform, `arena`, `locate`, seed 1, 20,000 operations with the
+first fifth warm-up). The recorded trace of the baseline tree is rewritten as if the nodes were packed in a given
+order (`--mode layout`, see `docs/architecture.md`); nothing was rebuilt, so the access pattern is the baseline's.
+`built` at 64/64 reproduces the baseline (L1 20.75, last level 4.78).
+
+```
+build/sqt_bench --n 100000 --alloc arena --mode layout --B 64,256,1K,4K --M 1M --node-size 64 --out ''
+build/sqt_bench --n 100000 --alloc arena --mode layout --B 64,256,1K,4K --M 1M --node-size 16/32 --out ''
+```
+
+Ideal-cache misses per operation, M = 1 MiB (the ideal rows with M = 32 KiB are in the full output):
+
+| nodes | order | MB | B = 64 | B = 256 | B = 1K | B = 4K | machine L1 | machine L3 |
+|---|---|---|---|---|---|---|---|---|
+| 64/64 | built | 20.8 | 9.65 | 8.59 | 9.02 | 10.56 | 20.75 | 4.78 |
+| 64/64 | bfs | 20.8 | 9.65 | 9.85 | 9.89 | 9.97 | 20.65 | 4.71 |
+| 64/64 | dfs | 20.8 | 9.65 | 9.36 | 7.81 | 6.42 | 20.70 | 4.75 |
+| 64/64 | veb | 20.8 | 9.65 | 9.23 | 7.51 | 6.90 | 20.66 | 4.75 |
+| 64/64 | tower-dfs | 20.8 | 9.65 | 6.17 | 4.94 | 4.43 | 20.73 | 4.79 |
+| 64/64 | tower-veb | 20.8 | 9.65 | 6.42 | 5.00 | 3.97 | 20.70 | 4.75 |
+| 16/32 | built | 7.2 | 6.80 | 6.44 | 7.59 | 9.24 | 17.17 | 2.54 |
+| 16/32 | bfs | 7.2 | 7.26 | 6.77 | 6.70 | 6.68 | 20.34 | 2.26 |
+| 16/32 | dfs | 7.2 | 7.07 | 5.64 | 4.49 | 4.06 | 18.58 | 2.50 |
+| 16/32 | veb | 7.2 | 7.39 | 5.43 | 4.62 | 4.41 | 18.81 | 2.55 |
+| 16/32 | tower-dfs | 7.2 | 5.19 | 3.70 | 3.16 | 2.93 | 13.49 | 2.25 |
+| 16/32 | tower-veb | 7.2 | 5.23 | 3.63 | 3.06 | 2.61 | 12.93 | 2.35 |
+
+- With 64-byte nodes at B = 64 no order changes anything (9.65 for all), as expected: one node, one block.
+- Grouping the copies of a cell across skip levels (tower orders) is the largest single effect once blocks are
+  larger than a node: at 64/64 and B = 4K, 10.56 falls to 3.97 to 4.43. Plain depth-first and van Emde Boas order
+  help less (6.4 to 6.9); breadth-first does not help. This supports hypothesis 1 (the `down` hop).
+- Smaller nodes (16-byte leaves, 32-byte internal) cut the footprint from 20.8 to 7.2 MB and the machine's
+  last-level misses from 4.78 to about 2.3, without any ordering. Together with a tower order, L1 misses fall from
+  20.75 to 12.9 to 13.5.
+- At small node sizes the order can hurt: `bfs` at 16/32 raises machine L1 misses (20.34 against 17.17 for the
+  allocation order), so the order has to be chosen, not assumed.
+- Limits: the sizes are assumed, not designed (does a 16-byte leaf hold what a leaf needs? see the node layouts in
+  `skip_quadtree.hpp`); the tower orders assume the tree does not change, so they say nothing about updates; one
+  seed and one n.
