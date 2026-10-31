@@ -8,14 +8,19 @@ run, what came out, and what it does and does not show. Hypotheses are marked as
 Measured 2026-10-31 on the i3-1005G1 (L1d 48 KiB 12-way, L2 512 KiB 8-way, L3 4 MiB 16-way, 64-byte lines),
 with the baseline tree (one 64-byte node type), the `arena` allocator, seed 1, the machine cache model, 20,000
 `locate` operations of which the first fifth is warm-up (16,000 counted). Compiled with plain `g++ -O2`, not
-the CMake Release build; the totals agree with `sqt_bench` (20.75 L1 and 4.79 last-level misses per operation
-at n = 100,000).
+the CMake Release build; the totals agree with `sqt_bench --mode sim` (20.75 L1 and 4.79 last-level misses per
+operation at n = 100,000).
 
-The numbers come from a throwaway program, not yet in the repository. It built the tree untraced, traced the
-locates, replayed the trace with `simulate`, and split each event's outcome by the skip level and the node kind
-(leaf or internal) of the node it touched, and by the number of bytes touched. It is to be folded into the
-benchmark code when the experiment runner is made generic over tree types (Phase 1 of the plan), so that it
-runs on every variant.
+The numbers first came from a throwaway program and were reproduced with `sqt_bench --mode breakdown`, which
+now does the same for any variant:
+
+```
+build/sqt_bench --n 100000 --alloc arena --mode breakdown --out ''
+```
+
+It builds the tree untraced, traces the locates, replays the trace with `simulate`, and splits each access's
+outcome by the skip level and node kind (leaf or internal) of the node it touched, and by the number of bytes
+touched. Misses are counted per access here, not per block (the two agree for 64-byte-aligned nodes).
 
 ### What one locate touches (uniform points, uniform queries)
 

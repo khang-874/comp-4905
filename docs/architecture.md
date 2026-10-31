@@ -106,16 +106,27 @@ address). In `make serve` the backend serves the built files itself.
 ## Adding a variant
 
 A new tree (for example one with a van Emde Boas style layout) should be comparable without touching the
-simulator or the views:
+simulator or the views. There is no registry of variants yet: with one tree class it would be more machinery than
+use, so each place that needs to pick a tree checks the name itself. When a second tree class exists and the number of
+such places is known, a single registry may be worth adding.
 
-1. Put it in `core/include/sqt/` as a class template on `D` and `Tracer` with the same public operations:
-   `contains`, `insert`, `erase`, `approx_range`, `approx_nn`, `size`, `check_invariants`.
+1. Put the tree in `core/include/sqt/` as a class template `<int D, class Tracer>` with the public operations of
+   `SkipQuadtree`: `contains`, `insert`, `erase`, `approx_range`, `approx_nn`, `size`, `levels`, `node_count`,
+   `root(level)`, `for_each_node`, `check_invariants`, constructed as `Tree(NodeAllocator&, Tracer&, seed)`, and with
+   a nested `Node` type that has the `raw_*` getters (`raw_id`, `raw_leaf`, `raw_children`, ...). Nodes come one
+   `Node` at a time from a `NodeAllocator`; a layout with several node sizes needs this contract widened.
 2. Report every memory access on those paths with `tracer.touch(address, bytes, node_id, level, access)` and
    bracket each operation with `tracer.begin(op)` / `tracer.end()`.
-3. Add a `variant` field to `RunConfig` and make `build`/`run_one` in `bench/experiment.*` choose the type.
-   `experiment.cpp` is currently written against `SkipQuadtree` directly; turning its two run functions into
-   templates over the tree type is the intended first step.
-4. Run the existing tests against the new type (the test's `run` function is already a template over the
-   tracer; add the tree type).
-5. Expose the choice in `/api/build` and the sidebar. The tree dump (`/api/tree`) assumes one address per node;
-   a layout that packs several logical nodes into a block should report each logical node with its own address.
+3. Give it a name and add a branch for it in each place that picks a tree by `RunConfig::variant`:
+   `validate`, `run_simulated`, `run_hardware` and `run_breakdown` in `bench/experiment.cpp`. Each branch is one
+   line, e.g. `if (cfg.variant == "name") return simulated<NewTree>(cfg, models);`; those functions are templates
+   over the tree class template.
+4. Add a copy of the loop in `main` of `tests/test_skip_quadtree.cpp` with the new template in place of
+   `SkipQuadtree`, so it faces the same randomized checks against the brute-force set.
+5. Not yet generic: the Explore tab. `/api/build` rejects any variant but `baseline`, because the tree dump
+   (`/api/tree`) assumes one address per node; a layout that packs several logical nodes into a block should report
+   each logical node with its own address. Exposing the choice in the sidebar comes with that.
+
+`sqt_bench --variant NAME` and the sweeps' `variants` list select the tree. `sqt_bench --mode breakdown` shows where
+one operation's misses come from (by skip level, by leaf or internal node, by field size) for any variant; use it to
+see what a layout change moved.

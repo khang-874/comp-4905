@@ -74,8 +74,9 @@ results/                   benchmark result files, one per run, from any machine
 
 ## Adding a tree variant
 
-See `docs/architecture.md`, "Adding a variant". In short: same public operations, same tracer calls, a name in
-`RunConfig`, and the existing tests run against it.
+See `docs/architecture.md`, "Adding a variant". In short: same public operations and tracer calls, a name checked in
+`validate` and in `run_simulated` / `run_hardware` / `run_breakdown` (`bench/experiment.cpp`), and a copy of the loop
+in the tests. Compare variants with `--mode breakdown` as well as the miss counts.
 
 ## Conventions
 

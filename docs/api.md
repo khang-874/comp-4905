@@ -15,6 +15,7 @@ Run configuration, used by build, op and sweep. All optional.
 | `n` | 100000 | number of points generated (duplicates are dropped by the tree), at most 2,000,000 |
 | `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested` |
 | `alloc` | `malloc` | `malloc`, `arena`, `scatter` |
+| `variant` | `baseline` | tree implementation; only `baseline` exists so far. `/api/build` accepts `baseline` only; `/api/sweep` takes a list as `variants` |
 | `op` | `locate` | `locate`, `insert`, `erase`, `range`, `nn` |
 | `query_mode` | `uniform` | `uniform` (anywhere) or `data` (at stored points) |
 | `seed` | 1 | seed for points, promotion coin flips and scatter order |
@@ -103,11 +104,22 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
           "dTLB-load-misses": null
         },
         "error": "only when no counter could be opened"
+      },
+      "breakdown": {
+        "variant": "baseline", "model": "machine", "cache_levels": ["L1", "L2", "L3"],
+        "ops": 16000, "skip_levels": 19, "nodes": 324941, "node_bytes": 64,
+        "total": { "events": 82.2, "misses": [20.75, 12.47, 4.79] },
+        "by_skip_level": [ { "level": 0, "events": 5.18, "misses": [...] }, ... ],
+        "by_kind": { "internal": { "events": ..., "misses": [...] }, "leaf": { ... } },
+        "by_bytes": [ { "bytes": 16, "events": ..., "misses": [...] }, ... ],
+        "distinct_nodes": 36.4, "distinct_blocks": 36.4
       }
     }
   ]
 }
 ```
 
-`sim` or `hw` is absent when that mode was not run. A `null` counter was unavailable. `docs/measurement.md`
+`sim` or `hw` is absent when that mode was not run; `breakdown` is present only for `sqt_bench --mode breakdown`
+(figures are per counted operation; `misses[i]` is the number of accesses that missed cache level `i`, each access
+counted once even when it straddles two blocks). A `null` counter was unavailable. `docs/measurement.md`
 explains every number.
