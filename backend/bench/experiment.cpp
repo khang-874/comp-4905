@@ -8,6 +8,10 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <stdexcept>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "perf_counters.hpp"
 
@@ -25,10 +29,16 @@ double median(std::vector<double> v) {
   return v.size() % 2 ? v[v.size() / 2] : 0.5 * (v[v.size() / 2 - 1] + v[v.size() / 2]);
 }
 
-template <class Tracer>
-std::unique_ptr<SkipQuadtree<D, Tracer>> build(const RunConfig& cfg, const std::vector<Point<D>>& pts,
-                                               NodeAllocator& alloc, Tracer& tracer) {
-  auto tree = std::make_unique<SkipQuadtree<D, Tracer>>(alloc, tracer, cfg.seed);
+// Operations at the start of a simulated run that only warm the cache. The small term keeps a product like
+// 0.29 * 100 = 28.999... from rounding down to 28.
+std::size_t warmup_ops(std::size_t ops, double frac) {
+  return static_cast<std::size_t>(std::floor(static_cast<double>(ops) * frac + 1e-9));
+}
+
+template <class Tree, class Tracer>
+std::unique_ptr<Tree> build(const RunConfig& cfg, const std::vector<Point<D>>& pts, NodeAllocator& alloc,
+                            Tracer& tracer) {
+  auto tree = std::make_unique<Tree>(alloc, tracer, cfg.seed);
   for (const auto& p : pts) tree->insert(p);
   return tree;
 }
@@ -42,6 +52,7 @@ std::string validate(const RunConfig& cfg) {
   if (cfg.dist == "csv" && cfg.csv.empty()) return "dist csv needs a file";
   if (!(cfg.warmup_frac >= 0 && cfg.warmup_frac < 1)) return "warmup_frac must be at least 0 and below 1";
   if (cfg.alloc != "malloc" && cfg.alloc != "arena" && cfg.alloc != "scatter") return "unknown allocator: " + cfg.alloc;
+  if (cfg.variant != "baseline") return "unknown variant: " + cfg.variant;
   for (const char* op : {"locate", "insert", "erase", "range", "nn"})
     if (cfg.op == op) return "";
   return "unknown operation: " + cfg.op;
@@ -62,6 +73,7 @@ json to_json(const RunConfig& cfg) {
   return {{"n", cfg.n},
           {"dist", cfg.dist},
           {"alloc", cfg.alloc},
+          {"variant", cfg.variant},
           {"op", cfg.op},
           {"query_mode", cfg.query_mode},
           {"queries", cfg.queries},
@@ -72,13 +84,16 @@ json to_json(const RunConfig& cfg) {
           {"range_frac", cfg.range_frac}};
 }
 
-json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) {
-  using Tree = SkipQuadtree<D, RecordingTracer>;
+namespace {
+
+template <template <int, class> class TreeT>
+json simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) {
+  using Tree = TreeT<D, RecordingTracer>;
   auto pts = make_points<D>(cfg);
-  auto alloc = make_allocator(cfg.alloc, sizeof(Tree::Node), 4 * pts.size() + 4 * cfg.sim_queries, cfg.seed);
+  auto alloc = make_allocator(cfg.alloc, sizeof(typename Tree::Node), 4 * pts.size() + 4 * cfg.sim_queries, cfg.seed);
   RecordingTracer tracer;
   tracer.enabled = false;
-  auto tree = build(cfg, pts, *alloc, tracer);
+  auto tree = build<Tree>(cfg, pts, *alloc, tracer);
   json stats = tree_stats(*tree);
 
   auto operands = make_operands<D>(cfg, pts, cfg.sim_queries);
@@ -87,8 +102,7 @@ json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) 
   tracer.enabled = false;
 
   std::size_t ops = tracer.ops.size();
-  // The small term keeps a product like 0.29 * 100 = 28.999... from rounding down to 28.
-  std::size_t warm_ops = static_cast<std::size_t>(std::floor(static_cast<double>(ops) * cfg.warmup_frac + 1e-9));
+  std::size_t warm_ops = warmup_ops(ops, cfg.warmup_frac);
   // First event of the first counted operation. warm_ops < ops holds whenever ops > 0; the guard only keeps
   // tracer.ops[warm_ops] from reading past the end when there are no operations.
   std::size_t count_from = warm_ops < ops ? tracer.ops[warm_ops].first : 0;
@@ -110,8 +124,113 @@ json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) 
   return out;
 }
 
-json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
-  using Tree = SkipQuadtree<D, NullTracer>;
+}  // namespace
+
+namespace {
+
+struct Share {
+  double events = 0;
+  std::vector<double> missed;  // missed[i]: events that missed cache level i
+};
+
+template <template <int, class> class TreeT>
+json breakdown(const RunConfig& cfg, const CacheModel& model) {
+  using Tree = TreeT<D, RecordingTracer>;
+  auto pts = make_points<D>(cfg);
+  auto alloc = make_allocator(cfg.alloc, sizeof(typename Tree::Node), 4 * pts.size() + 4 * cfg.sim_queries, cfg.seed);
+  RecordingTracer tracer;
+  tracer.enabled = false;
+  auto tree = build<Tree>(cfg, pts, *alloc, tracer);
+  std::unordered_map<std::uint32_t, bool> is_leaf;
+  tree->for_each_node([&](const typename Tree::Node& n) { is_leaf[n.raw_id()] = n.raw_leaf(); });
+
+  auto operands = make_operands<D>(cfg, pts, cfg.sim_queries);
+  tracer.enabled = true;
+  for (const auto& p : operands) run_one(*tree, cfg, p);
+  tracer.enabled = false;
+
+  std::size_t ops = tracer.ops.size();
+  std::size_t warm_ops = warmup_ops(ops, cfg.warmup_frac);
+  if (warm_ops >= ops) return {{"ops", 0}};
+  SimResult r = simulate(tracer.events, model.levels, tracer.ops[warm_ops].first);
+  const std::size_t nlev = model.levels.size();
+  const double counted = static_cast<double>(ops - warm_ops);
+  const std::uint64_t block = std::max<std::uint64_t>(model.levels.empty() ? 64 : model.levels[0].block, 1);
+
+  auto fresh = [&] { return Share{0, std::vector<double>(nlev, 0.0)}; };
+  Share total = fresh(), kinds[2] = {fresh(), fresh()};
+  std::map<int, Share> by_level, by_size;
+  double distinct_nodes = 0, distinct_blocks = 0;
+  for (std::size_t o = warm_ops; o < ops; ++o) {
+    std::unordered_set<std::uint32_t> nodes;
+    std::unordered_set<std::uint64_t> blocks;
+    for (std::size_t e = tracer.ops[o].first; e < tracer.ops[o].first + tracer.ops[o].count; ++e) {
+      const Event& ev = tracer.events[e];
+      if (r.served[e] == kNotAnAccess) continue;
+      auto add = [&](Share& s) {
+        s.events += 1;
+        for (std::size_t i = 0; i < nlev && i < r.served[e]; ++i) s.missed[i] += 1;
+      };
+      add(total);
+      add(by_level.try_emplace(ev.level, fresh()).first->second);
+      add(by_size.try_emplace(ev.size, fresh()).first->second);
+      auto leaf = is_leaf.find(ev.node);
+      add(kinds[leaf != is_leaf.end() && leaf->second ? 1 : 0]);
+      nodes.insert(ev.node);
+      blocks.insert(ev.addr / block);
+    }
+    distinct_nodes += static_cast<double>(nodes.size());
+    distinct_blocks += static_cast<double>(blocks.size());
+  }
+
+  auto per_op = [&](const Share& s) {
+    json missed = json::array();
+    for (double m : s.missed) missed.push_back(m / counted);
+    return json{{"events", s.events / counted}, {"misses", missed}};
+  };
+  auto keyed = [&](const std::map<int, Share>& m, const char* key) {
+    json a = json::array();
+    for (const auto& [k, s] : m) {
+      json row = per_op(s);
+      row[key] = k;
+      a.push_back(std::move(row));
+    }
+    return a;
+  };
+  json levels = json::array();
+  for (const auto& l : model.levels) levels.push_back(l.name);
+  return {{"variant", cfg.variant},
+          {"model", model.name},
+          {"cache_levels", levels},
+          {"ops", ops - warm_ops},
+          {"total", per_op(total)},
+          {"by_skip_level", keyed(by_level, "level")},
+          {"by_kind", {{"internal", per_op(kinds[0])}, {"leaf", per_op(kinds[1])}}},
+          {"by_bytes", keyed(by_size, "bytes")},
+          {"distinct_nodes", distinct_nodes / counted},
+          {"distinct_blocks", distinct_blocks / counted},
+          {"node_bytes", sizeof(typename Tree::Node)},
+          {"nodes", tree->node_count()},
+          {"skip_levels", tree->levels()}};
+}
+
+}  // namespace
+
+json run_breakdown(const RunConfig& cfg, const CacheModel& model) {
+  if (cfg.variant == "baseline") return breakdown<SkipQuadtree>(cfg, model);
+  throw std::invalid_argument("unknown variant: " + cfg.variant);
+}
+
+json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) {
+  if (cfg.variant == "baseline") return simulated<SkipQuadtree>(cfg, models);
+  throw std::invalid_argument("unknown variant: " + cfg.variant);
+}
+
+namespace {
+
+template <template <int, class> class TreeT>
+json hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
+  using Tree = TreeT<D, NullTracer>;
   if (pin_cpu >= 0) {
     cpu_set_t set;
     CPU_ZERO(&set);
@@ -129,9 +248,9 @@ json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
   std::uint64_t checksum = 0;
 
   for (int rep = 0; rep < std::max(repeats, 1); ++rep) {
-    auto alloc = make_allocator(cfg.alloc, sizeof(Tree::Node), 4 * pts.size() + 4 * operands.size(), cfg.seed);
+    auto alloc = make_allocator(cfg.alloc, sizeof(typename Tree::Node), 4 * pts.size() + 4 * operands.size(), cfg.seed);
     NullTracer tracer;
-    auto tree = build(cfg, pts, *alloc, tracer);
+    auto tree = build<Tree>(cfg, pts, *alloc, tracer);
 
     auto t0 = std::chrono::steady_clock::now();
     counters.start();
@@ -168,6 +287,13 @@ json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
       {"counters", cj},         {"pinned_cpu", pin_cpu},           {"checksum", checksum}};
   if (!counters.any_available()) out["error"] = counters.error();
   return out;
+}
+
+}  // namespace
+
+json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
+  if (cfg.variant == "baseline") return hardware<SkipQuadtree>(cfg, repeats, pin_cpu);
+  throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
 std::vector<CacheModel> default_models(const MachineInfo& m, const std::vector<std::uint64_t>& blocks,

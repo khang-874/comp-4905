@@ -22,6 +22,7 @@ struct RunConfig {
   std::string dist = "uniform";  // distribution name, or "csv"
   std::string csv;               // path, when dist == "csv"
   std::string alloc = "malloc";
+  std::string variant = "baseline";    // "baseline" so far
   std::string op = "locate";           // locate | insert | erase | range | nn
   std::string query_mode = "uniform";  // uniform | data
   std::size_t queries = 100000;        // operations in a hardware run
@@ -84,10 +85,11 @@ nlohmann::json to_json(const MachineInfo& m);
 nlohmann::json to_json(const RunConfig& cfg);
 nlohmann::json to_json(const CacheLevelConfig& c);
 
-// Shape of the tree: levels, nodes, depth of level 0.
-template <int D, class Tracer>
-nlohmann::json tree_stats(const SkipQuadtree<D, Tracer>& tree) {
-  using Node = typename SkipQuadtree<D, Tracer>::Node;
+// Shape of the tree: levels, nodes, depth of level 0. Works for any variant that has root(level) and a Node with
+// raw_leaf() and raw_children().
+template <class Tree>
+nlohmann::json tree_stats(const Tree& tree) {
+  using Node = typename Tree::Node;
   std::size_t leaves = 0, depth_sum = 0, max_depth = 0;
   std::vector<std::pair<const Node*, std::size_t>> stack{{tree.root(0), 0}};
   while (!stack.empty()) {
@@ -112,6 +114,13 @@ nlohmann::json tree_stats(const SkipQuadtree<D, Tracer>& tree) {
 // Traces sim_queries operations and replays them through every model. The
 // first warmup_frac of the operations warms the cache and is not counted.
 nlohmann::json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models);
+
+// Traces sim_queries operations like run_simulated and splits the misses of the counted operations (after the
+// warm-up) by skip level, node kind (leaf or internal) and bytes touched, all per operation. Misses are counted
+// per access event against the first model's levels: `misses[i]` is the share that missed level i. An access that
+// straddles two blocks counts once here, unlike SimResult::misses. Also reports the distinct nodes and blocks one
+// operation touches. The tree must provide for_each_node with a Node that has raw_id() and raw_leaf().
+nlohmann::json run_breakdown(const RunConfig& cfg, const CacheModel& model);
 
 // Runs `queries` operations on the uninstrumented tree under hardware
 // counters, `repeats` times on a fresh tree. pin_cpu < 0 leaves affinity alone.

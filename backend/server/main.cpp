@@ -67,6 +67,7 @@ RunConfig config_from(const json& j, RunConfig cfg = {}) {
   cfg.n = j.value("n", cfg.n);
   cfg.dist = j.value("dist", cfg.dist);
   cfg.alloc = j.value("alloc", cfg.alloc);
+  cfg.variant = j.value("variant", cfg.variant);
   cfg.op = j.value("op", cfg.op);
   cfg.query_mode = j.value("query_mode", cfg.query_mode);
   cfg.queries = j.value("queries", cfg.queries);
@@ -104,6 +105,8 @@ std::vector<CacheLevelConfig> levels_from(const json& j, const MachineInfo& mach
 
 json build_session(Session& s, const json& body) {
   RunConfig cfg = config_from(body);
+  // The tree dump, the trace and the views are written against the baseline node; sweeps accept every variant.
+  if (cfg.variant != "baseline") throw BadRequest("the Explore tab shows the baseline only; use a sweep for variants");
   auto t0 = std::chrono::steady_clock::now();
   s.tree.reset();
   s.tracer.clear();
@@ -276,22 +279,24 @@ json sweep(const json& body, const MachineInfo& machine, const std::string& resu
   auto ns = body.value("ns", std::vector<std::size_t>{1000, 10000, 100000});
   auto dists = body.value("dists", std::vector<std::string>{base.dist});
   auto allocs = body.value("allocs", std::vector<std::string>{base.alloc});
+  auto variants = body.value("variants", std::vector<std::string>{base.variant});
   auto blocks = body.value("Bs", std::vector<std::uint64_t>{64});
   auto sizes = body.value("Ms", std::vector<std::uint64_t>{32768});
   bool hardware = body.value("hardware", false);
-  if (ns.size() * dists.size() * allocs.size() > 200) throw BadRequest("too many runs in one sweep");
+  if (ns.size() * dists.size() * allocs.size() * variants.size() > 200) throw BadRequest("too many runs in one sweep");
   auto models = default_models(machine, blocks, sizes);
 
   json runs = json::array();
   for (const auto& dist : dists)
     for (const auto& alloc : allocs)
-      for (std::size_t n : ns) {
-        json overrides = {{"n", n}, {"dist", dist}, {"alloc", alloc}};
-        RunConfig cfg = config_from(overrides, base);
-        json run = {{"config", to_json(cfg)}, {"sim", run_simulated(cfg, models)}};
-        if (hardware) run["hw"] = run_hardware(cfg, body.value("repeats", 3), -1);
-        runs.push_back(std::move(run));
-      }
+      for (const auto& variant : variants)
+        for (std::size_t n : ns) {
+          json overrides = {{"n", n}, {"dist", dist}, {"alloc", alloc}, {"variant", variant}};
+          RunConfig cfg = config_from(overrides, base);
+          json run = {{"config", to_json(cfg)}, {"sim", run_simulated(cfg, models)}};
+          if (hardware) run["hw"] = run_hardware(cfg, body.value("repeats", 3), -1);
+          runs.push_back(std::move(run));
+        }
   json doc = make_result(machine, body.value("label", ""), std::move(runs));
   if (body.value("save", false) && !results_dir.empty()) doc["file"] = save_result(doc, results_dir);
   return doc;

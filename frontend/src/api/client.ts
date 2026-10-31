@@ -27,6 +27,7 @@ export interface RunConfig {
   n: number;
   dist: string;
   alloc: string;
+  variant?: string;
   op: string;
   query_mode: string;
   queries: number;

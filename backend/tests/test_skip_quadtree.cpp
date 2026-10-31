@@ -25,16 +25,18 @@ static int failures = 0;
     }                                                     \
   } while (0)
 
-template <int D, class Tracer>
-static void run(const std::string& dist, const std::string& alloc_name, std::size_t n, std::uint64_t seed) {
-  using Tree = SkipQuadtree<D, Tracer>;
+template <template <int, class> class TreeT, int D, class Tracer>
+static void run(const std::string& variant, const std::string& dist, const std::string& alloc_name, std::size_t n,
+                std::uint64_t seed) {
+  using Tree = TreeT<D, Tracer>;
   auto alloc = make_allocator(alloc_name, sizeof(typename Tree::Node), 4 * n, seed);
   Tracer tracer;
   Tree tree(*alloc, tracer, seed);
   std::set<Point<D>> ref;
   std::mt19937_64 rng(seed * 7919);
   std::string err;
-  const char* tag = dist.c_str();
+  const std::string tag_text = variant + "/" + dist;
+  const char* tag = tag_text.c_str();
 
   auto pts = generate_points<D>(dist, n, seed);
   CHECK(pts.size() == n, "%s: generator returned %zu points", tag, pts.size());
@@ -118,11 +120,14 @@ static void run(const std::string& dist, const std::string& alloc_name, std::siz
 
 int main() {
   static_assert(sizeof(SkipQuadtree<2>::Node) == 64, "2D node should be one cache line");
+  // A new tree class gets the same loop with its own template in place of SkipQuadtree.
   for (const auto& dist : distribution_names()) {
-    for (const char* alloc : {"malloc", "arena", "scatter"}) run<2, NullTracer>(dist, alloc, 3000, 42);
-    run<2, RecordingTracer>(dist, "arena", 1500, 7);
-    run<3, NullTracer>(dist, "malloc", 2000, 11);
-    for (std::uint64_t seed = 1; seed <= 5; ++seed) run<2, NullTracer>(dist, "malloc", 200, seed);
+    for (const char* alloc : {"malloc", "arena", "scatter"})
+      run<SkipQuadtree, 2, NullTracer>("baseline", dist, alloc, 3000, 42);
+    run<SkipQuadtree, 2, RecordingTracer>("baseline", dist, "arena", 1500, 7);
+    run<SkipQuadtree, 3, NullTracer>("baseline", dist, "malloc", 2000, 11);
+    for (std::uint64_t seed = 1; seed <= 5; ++seed)
+      run<SkipQuadtree, 2, NullTracer>("baseline", dist, "malloc", 200, seed);
   }
   if (failures) {
     std::printf("%d failure(s)\n", failures);

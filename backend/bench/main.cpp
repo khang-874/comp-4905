@@ -74,9 +74,10 @@ static void usage() {
       "  --dist LIST       uniform,clustered,diagonal,nested (default uniform)\n"
       "  --csv FILE        use points from FILE instead of a distribution\n"
       "  --alloc LIST      malloc,arena,scatter              (default malloc)\n"
+      "  --variant LIST    tree implementations to compare   (default baseline)\n"
       "  --op LIST         locate,insert,erase,range,nn      (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
-      "  --mode M          sim | hw | both                   (default both)\n"
+      "  --mode M          sim | hw | both | breakdown       (default both)\n"
       "  --queries N       operations per hardware run       (default 200000)\n"
       "  --sim-queries N   operations per simulated run      (default 20000)\n"
       "  --warmup-frac X   share of them that only warms up  (default 0.2)\n"
@@ -91,13 +92,59 @@ static void usage() {
       "  --out DIR         result directory, '' to skip      (default results)\n");
 }
 
+// Prints a run_breakdown result: per operation, the events and the share that missed each cache level.
+static void print_breakdown(const nlohmann::json& b) {
+  if (b.value("ops", 0) == 0) {
+    std::printf("  no operations to count\n");
+    return;
+  }
+  const auto& names = b["cache_levels"];
+  auto header = [&](const char* first) {
+    std::printf("  %-14s %7s", first, "events");
+    for (const auto& nm : names) std::printf(" %7s", (nm.get<std::string>() + " miss").c_str());
+    std::printf("\n");
+  };
+  auto row = [&](const std::string& label, const nlohmann::json& r) {
+    std::printf("  %-14s %7.2f", label.c_str(), r["events"].get<double>());
+    for (const auto& m : r["misses"]) std::printf(" %7.2f", m.get<double>());
+    std::printf("\n");
+  };
+  std::printf("  %zu skip levels, %zu nodes of %zu bytes; %.0f counted operations; per operation:\n",
+              b["skip_levels"].get<std::size_t>(), b["nodes"].get<std::size_t>(), b["node_bytes"].get<std::size_t>(),
+              b["ops"].get<double>());
+  header("");
+  row("total", b["total"]);
+  std::printf("  by skip level (0 = all points):\n");
+  for (const auto& r : b["by_skip_level"]) row("level " + std::to_string(r["level"].get<int>()), r);
+  std::printf("  by node kind:\n");
+  row("internal", b["by_kind"]["internal"]);
+  row("leaf", b["by_kind"]["leaf"]);
+  std::printf("  by bytes touched per access:\n");
+  for (const auto& r : b["by_bytes"]) row(std::to_string(r["bytes"].get<int>()) + " bytes", r);
+  std::printf("  distinct nodes %.2f, distinct blocks %.2f per operation\n", b["distinct_nodes"].get<double>(),
+              b["distinct_blocks"].get<double>());
+}
+
 int main(int argc, char** argv) {
-  std::map<std::string, std::string> opt{{"n", "10000,100000"},  {"dist", "uniform"},   {"csv", ""},
-                                         {"alloc", "malloc"},    {"op", "locate"},      {"query-mode", "uniform"},
-                                         {"mode", "both"},       {"queries", "200000"}, {"sim-queries", "20000"},
-                                         {"warmup-frac", "0.2"}, {"repeats", "5"},      {"pin", "0"},
-                                         {"B", "64,4K"},         {"M", "32K,1M"},       {"eps", "0.1"},
-                                         {"range-frac", "0.01"}, {"seed", "1"},         {"label", ""},
+  std::map<std::string, std::string> opt{{"n", "10000,100000"},
+                                         {"dist", "uniform"},
+                                         {"csv", ""},
+                                         {"alloc", "malloc"},
+                                         {"variant", "baseline"},
+                                         {"op", "locate"},
+                                         {"query-mode", "uniform"},
+                                         {"mode", "both"},
+                                         {"queries", "200000"},
+                                         {"sim-queries", "20000"},
+                                         {"warmup-frac", "0.2"},
+                                         {"repeats", "5"},
+                                         {"pin", "0"},
+                                         {"B", "64,4K"},
+                                         {"M", "32K,1M"},
+                                         {"eps", "0.1"},
+                                         {"range-frac", "0.01"},
+                                         {"seed", "1"},
+                                         {"label", ""},
                                          {"out", "results"}};
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -129,57 +176,67 @@ int main(int argc, char** argv) {
   const auto repeats = parse_num<int>("repeats", opt["repeats"]);
   const auto pin = parse_num<int>("pin", opt["pin"]);
   auto models = default_models(machine, blocks, sizes);
-  bool do_sim = opt["mode"] != "hw", do_hw = opt["mode"] != "sim";
+  const std::string& mode = opt["mode"];
+  if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown") bad_value("mode", mode);
+  bool do_sim = mode == "sim" || mode == "both", do_hw = mode == "hw" || mode == "both";
+  bool do_breakdown = mode == "breakdown";
   auto dists = opt["csv"].empty() ? split(opt["dist"]) : std::vector<std::string>{"csv"};
 
   nlohmann::json runs = nlohmann::json::array();
   for (const auto& dist : dists)
     for (const auto& alloc : split(opt["alloc"]))
-      for (const auto& op : split(opt["op"]))
-        for (std::size_t n : ns) {
-          RunConfig cfg;
-          cfg.n = n;
-          cfg.dist = dist;
-          cfg.csv = opt["csv"];
-          cfg.alloc = alloc;
-          cfg.op = op;
-          cfg.query_mode = opt["query-mode"];
-          cfg.queries = queries;
-          cfg.sim_queries = sim_queries;
-          cfg.warmup_frac = warmup_frac;
-          cfg.seed = seed;
-          cfg.eps = eps;
-          cfg.range_frac = range_frac;
-          if (std::string err = validate(cfg); !err.empty()) {
-            std::fprintf(stderr, "%s\n", err.c_str());
-            return 2;
-          }
-          nlohmann::json run = {{"config", to_json(cfg)}};
-          std::printf("%-9s %-7s %-6s n=%-8zu", dist.c_str(), alloc.c_str(), op.c_str(), cfg.n);
-          std::fflush(stdout);
-          if (do_sim) {
-            run["sim"] = run_simulated(cfg, models);
-            const auto& m = run["sim"]["models"][0];
-            std::printf("  sim miss/op");
-            for (std::size_t i = 0; i < m["levels"].size(); ++i)
-              std::printf(" %s=%.2f", m["levels"][i]["name"].get<std::string>().c_str(),
-                          m["miss_per_op"][i].get<double>());
-            std::fflush(stdout);
-          }
-          if (do_hw) {
-            run["hw"] = run_hardware(cfg, repeats, pin);
-            std::printf("  hw %.0f ns/op", run["hw"]["ns_per_op"].get<double>());
-            for (const char* c : {"L1d-load-misses", "LLC-load-misses", "dTLB-load-misses"}) {
-              const auto& v = run["hw"]["counters"][c];
-              if (v.is_null())
-                std::printf(" %s=n/a", c);
-              else
-                std::printf(" %s=%.2f", c, v["per_op"].get<double>());
+      for (const auto& variant : split(opt["variant"]))
+        for (const auto& op : split(opt["op"]))
+          for (std::size_t n : ns) {
+            RunConfig cfg;
+            cfg.n = n;
+            cfg.dist = dist;
+            cfg.csv = opt["csv"];
+            cfg.alloc = alloc;
+            cfg.variant = variant;
+            cfg.op = op;
+            cfg.query_mode = opt["query-mode"];
+            cfg.queries = queries;
+            cfg.sim_queries = sim_queries;
+            cfg.warmup_frac = warmup_frac;
+            cfg.seed = seed;
+            cfg.eps = eps;
+            cfg.range_frac = range_frac;
+            if (std::string err = validate(cfg); !err.empty()) {
+              std::fprintf(stderr, "%s\n", err.c_str());
+              return 2;
             }
+            nlohmann::json run = {{"config", to_json(cfg)}};
+            std::printf("%-9s %-7s %-8s %-6s n=%-8zu", dist.c_str(), alloc.c_str(), variant.c_str(), op.c_str(), cfg.n);
+            std::fflush(stdout);
+            if (do_sim) {
+              run["sim"] = run_simulated(cfg, models);
+              const auto& m = run["sim"]["models"][0];
+              std::printf("  sim miss/op");
+              for (std::size_t i = 0; i < m["levels"].size(); ++i)
+                std::printf(" %s=%.2f", m["levels"][i]["name"].get<std::string>().c_str(),
+                            m["miss_per_op"][i].get<double>());
+              std::fflush(stdout);
+            }
+            if (do_hw) {
+              run["hw"] = run_hardware(cfg, repeats, pin);
+              std::printf("  hw %.0f ns/op", run["hw"]["ns_per_op"].get<double>());
+              for (const char* c : {"L1d-load-misses", "LLC-load-misses", "dTLB-load-misses"}) {
+                const auto& v = run["hw"]["counters"][c];
+                if (v.is_null())
+                  std::printf(" %s=n/a", c);
+                else
+                  std::printf(" %s=%.2f", c, v["per_op"].get<double>());
+              }
+            }
+            if (do_breakdown) {
+              run["breakdown"] = run_breakdown(cfg, models[0]);
+              std::printf("  %s model\n", models[0].name.c_str());
+              print_breakdown(run["breakdown"]);
+            }
+            std::printf("\n");
+            runs.push_back(std::move(run));
           }
-          std::printf("\n");
-          runs.push_back(std::move(run));
-        }
 
   auto doc = make_result(machine, opt["label"], std::move(runs));
   if (!opt["out"].empty()) std::printf("wrote %s\n", save_result(doc, opt["out"]).c_str());
