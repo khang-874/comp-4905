@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 #include <random>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "cache_sim.hpp"
@@ -86,30 +87,33 @@ nlohmann::json to_json(const MachineInfo& m);
 nlohmann::json to_json(const RunConfig& cfg);
 nlohmann::json to_json(const CacheLevelConfig& c);
 
-// Shape of the tree: levels, nodes, depth of level 0. Works for any variant that has root(level) and a Node with
-// raw_leaf() and raw_children().
+// Shape of the tree: levels, nodes, depth of level 0. A variant either has root(level) and a Node with raw_leaf()
+// and raw_children(), or provides depth0() returning {max depth, mean depth} of the level-0 leaves.
 template <class Tree>
 nlohmann::json tree_stats(const Tree& tree) {
   using Node = typename Tree::Node;
-  std::size_t leaves = 0, depth_sum = 0, max_depth = 0;
-  std::vector<std::pair<const Node*, std::size_t>> stack{{tree.root(0), 0}};
-  while (!stack.empty()) {
-    auto [n, depth] = stack.back();
-    stack.pop_back();
-    if (n->raw_leaf()) {
-      ++leaves;
-      depth_sum += depth;
-      max_depth = std::max(max_depth, depth);
+  std::size_t max_depth = 0;
+  double mean_depth = 0;
+  if constexpr (requires { tree.depth0(); }) {
+    std::tie(max_depth, mean_depth) = tree.depth0();
+  } else {
+    std::size_t leaves = 0, depth_sum = 0;
+    std::vector<std::pair<const Node*, std::size_t>> stack{{tree.root(0), 0}};
+    while (!stack.empty()) {
+      auto [n, depth] = stack.back();
+      stack.pop_back();
+      if (n->raw_leaf()) {
+        ++leaves;
+        depth_sum += depth;
+        max_depth = std::max(max_depth, depth);
+      }
+      for (const Node* c : n->raw_children())
+        if (c) stack.push_back({c, depth + 1});
     }
-    for (const Node* c : n->raw_children())
-      if (c) stack.push_back({c, depth + 1});
+    mean_depth = leaves ? static_cast<double>(depth_sum) / static_cast<double>(leaves) : 0.0;
   }
-  return {{"points", tree.size()},
-          {"levels", tree.levels()},
-          {"nodes", tree.node_count()},
-          {"node_bytes", sizeof(Node)},
-          {"max_depth0", max_depth},
-          {"mean_depth0", leaves ? static_cast<double>(depth_sum) / static_cast<double>(leaves) : 0.0}};
+  return {{"points", tree.size()},      {"levels", tree.levels()}, {"nodes", tree.node_count()},
+          {"node_bytes", sizeof(Node)}, {"max_depth0", max_depth}, {"mean_depth0", mean_depth}};
 }
 
 // Traces sim_queries operations and replays them through every model. The

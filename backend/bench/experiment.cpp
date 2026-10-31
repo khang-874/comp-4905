@@ -14,6 +14,7 @@
 #include <unordered_set>
 
 #include "perf_counters.hpp"
+#include "sqt/compact_quadtree.hpp"
 
 namespace sqt {
 
@@ -35,6 +36,15 @@ std::size_t warmup_ops(std::size_t ops, double frac) {
   return static_cast<std::size_t>(std::floor(static_cast<double>(ops) * frac + 1e-9));
 }
 
+// Bytes of a leaf: a tree with a separate leaf type says so, otherwise leaves are ordinary nodes.
+template <class Tree>
+constexpr std::size_t leaf_bytes() {
+  if constexpr (requires { Tree::kLeafBytes; })
+    return Tree::kLeafBytes;
+  else
+    return sizeof(typename Tree::Node);
+}
+
 template <class Tree, class Tracer>
 std::unique_ptr<Tree> build(const RunConfig& cfg, const std::vector<Point<D>>& pts, NodeAllocator& alloc,
                             Tracer& tracer) {
@@ -52,7 +62,9 @@ std::string validate(const RunConfig& cfg) {
   if (cfg.dist == "csv" && cfg.csv.empty()) return "dist csv needs a file";
   if (!(cfg.warmup_frac >= 0 && cfg.warmup_frac < 1)) return "warmup_frac must be at least 0 and below 1";
   if (cfg.alloc != "malloc" && cfg.alloc != "arena" && cfg.alloc != "scatter") return "unknown allocator: " + cfg.alloc;
-  if (cfg.variant != "baseline") return "unknown variant: " + cfg.variant;
+  if (cfg.variant != "baseline" && cfg.variant != "compact") return "unknown variant: " + cfg.variant;
+  if (cfg.variant == "compact" && cfg.alloc != "arena")
+    return "variant compact keeps its nodes in its own pools, so --alloc has no effect; use arena";
   for (const char* op : {"locate", "insert", "erase", "range", "nn"})
     if (cfg.op == op) return "";
   return "unknown operation: " + cfg.op;
@@ -142,7 +154,7 @@ json breakdown(const RunConfig& cfg, const CacheModel& model) {
   tracer.enabled = false;
   auto tree = build<Tree>(cfg, pts, *alloc, tracer);
   std::unordered_map<std::uint32_t, bool> is_leaf;
-  tree->for_each_node([&](const typename Tree::Node& n) { is_leaf[n.raw_id()] = n.raw_leaf(); });
+  tree->for_each_node([&](const auto& n) { is_leaf[n.raw_id()] = n.raw_leaf(); });
 
   auto operands = make_operands<D>(cfg, pts, cfg.sim_queries);
   tracer.enabled = true;
@@ -210,6 +222,7 @@ json breakdown(const RunConfig& cfg, const CacheModel& model) {
           {"distinct_nodes", distinct_nodes / counted},
           {"distinct_blocks", distinct_blocks / counted},
           {"node_bytes", sizeof(typename Tree::Node)},
+          {"leaf_bytes", leaf_bytes<Tree>()},
           {"nodes", tree->node_count()},
           {"skip_levels", tree->levels()}};
 }
@@ -218,6 +231,7 @@ json breakdown(const RunConfig& cfg, const CacheModel& model) {
 
 json run_breakdown(const RunConfig& cfg, const CacheModel& model) {
   if (cfg.variant == "baseline") return breakdown<SkipQuadtree>(cfg, model);
+  if (cfg.variant == "compact") return breakdown<CompactSkipQuadtree>(cfg, model);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
@@ -323,11 +337,14 @@ json run_layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, co
     if (spec.leaf_bytes < 8 || spec.node_bytes < 8) throw std::invalid_argument("node sizes must be at least 8 bytes");
   }
   if (cfg.variant == "baseline") return layouts<SkipQuadtree>(cfg, models, specs);
+  if (cfg.variant == "compact")
+    throw std::invalid_argument("layouts re-place the baseline's nodes; compact is already compact");
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
 json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) {
   if (cfg.variant == "baseline") return simulated<SkipQuadtree>(cfg, models);
+  if (cfg.variant == "compact") return simulated<CompactSkipQuadtree>(cfg, models);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
@@ -398,6 +415,7 @@ json hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
 
 json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
   if (cfg.variant == "baseline") return hardware<SkipQuadtree>(cfg, repeats, pin_cpu);
+  if (cfg.variant == "compact") return hardware<CompactSkipQuadtree>(cfg, repeats, pin_cpu);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 

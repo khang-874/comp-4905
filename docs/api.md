@@ -107,7 +107,7 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
       },
       "breakdown": {
         "variant": "baseline", "model": "machine", "cache_levels": ["L1", "L2", "L3"],
-        "ops": 16000, "skip_levels": 19, "nodes": 324941, "node_bytes": 64,
+        "ops": 16000, "skip_levels": 19, "nodes": 324941, "node_bytes": 64, "leaf_bytes": 64,
         "total": { "events": 82.2, "misses": [20.75, 12.47, 4.79] },
         "by_skip_level": [ { "level": 0, "events": 5.18, "misses": [...] }, ... ],
         "by_kind": { "internal": { "events": ..., "misses": [...] }, "leaf": { ... } },

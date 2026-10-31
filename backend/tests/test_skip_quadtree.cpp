@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "sqt/compact_quadtree.hpp"
 #include "sqt/skip_quadtree.hpp"
 #include "sqt/workload.hpp"
 
@@ -120,6 +121,8 @@ static void run(const std::string& variant, const std::string& dist, const std::
 
 int main() {
   static_assert(sizeof(SkipQuadtree<2>::Node) == 64, "2D node should be one cache line");
+  static_assert(sizeof(CompactSkipQuadtree<2>::Node) == 64, "2D internal node should be one cache line");
+  static_assert(sizeof(CompactSkipQuadtree<2>::Leaf) == 16, "2D leaf should be a quarter of a cache line");
   // A new tree class gets the same loop with its own template in place of SkipQuadtree.
   for (const auto& dist : distribution_names()) {
     for (const char* alloc : {"malloc", "arena", "scatter"})
@@ -128,6 +131,12 @@ int main() {
     run<SkipQuadtree, 3, NullTracer>("baseline", dist, "malloc", 2000, 11);
     for (std::uint64_t seed = 1; seed <= 5; ++seed)
       run<SkipQuadtree, 2, NullTracer>("baseline", dist, "malloc", 200, seed);
+    // The compact tree makes its own pools, so the allocator name does nothing.
+    run<CompactSkipQuadtree, 2, NullTracer>("compact", dist, "arena", 3000, 42);
+    run<CompactSkipQuadtree, 2, RecordingTracer>("compact", dist, "arena", 1500, 7);
+    run<CompactSkipQuadtree, 3, NullTracer>("compact", dist, "arena", 2000, 11);
+    for (std::uint64_t seed = 1; seed <= 5; ++seed)
+      run<CompactSkipQuadtree, 2, NullTracer>("compact", dist, "arena", 200, seed);
   }
   if (failures) {
     std::printf("%d failure(s)\n", failures);

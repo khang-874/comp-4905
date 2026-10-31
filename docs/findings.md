@@ -124,3 +124,57 @@ Ideal-cache misses per operation, M = 1 MiB (the ideal rows with M = 32 KiB are 
 - Limits: the sizes are assumed, not designed (does a 16-byte leaf hold what a leaf needs? see the node layouts in
   `skip_quadtree.hpp`); the tower orders assume the tree does not change, so they say nothing about updates; one
   seed and one n.
+
+## Head reads of nodes the search does not enter
+
+Measured 2026-10-31 on the same setup (n = 100,000 uniform, `arena`, `locate`, 16,000 counted operations, machine
+model). Every miss of a locate is a 16-byte head read of some node (see the first section). Each head read is
+classed by what the operation did next: it then read inside the node (child slot or `down`), it never did and the
+node is internal (the child's cell did not contain the query), or the node is a leaf.
+
+| class of head read | events / op | L1 misses / op | last-level misses / op |
+|---|---|---|---|
+| node then used | 26.16 | 13.80 | 2.61 |
+| internal, never used | 1.19 | 0.80 | 0.21 |
+| leaf | 9.68 | 6.15 | 1.98 |
+
+- A leaf is read only to compare its point with the query; an internal node that is rejected is read only to test
+  its cell. Both questions could be answered from a copy of the child's corner and size kept in the parent, without
+  loading the child. That is up to 6.95 of 20.75 L1 misses (33%) and 2.19 of 4.79 last-level misses (46%) per
+  locate. At n = 1,000,000: 9.65 of 29.21 and 4.82 of 13.28.
+- With queries at stored points the shares are about the same (7.8 of 22.22 L1, 2.98 of 6.32 last level).
+- This is an upper bound for the idea: the copies make the parent bigger, which costs misses of its own, and every
+  insert and erase must keep them in step with the child.
+
+## Compact tree, stage 1: tagged references and 16-byte leaves
+
+Measured 2026-10-31, same setup as above (`arena` names the pools; seed 1; 20,000 operations of which the first fifth
+warm up; machine cache model; plain `g++ -O2`, not the CMake Release build). `CompactSkipQuadtree` has the same shape
+as the baseline for the same seed (324,941 nodes at n = 100,000) and passes the same randomized tests.
+
+Simulated misses per operation (L1 / last level), uniform points and queries:
+
+| operation | n | baseline | compact |
+|---|---|---|---|
+| locate | 100,000 | 20.75 / 4.79 | 14.33 / 2.79 |
+| locate | 1,000,000 | 29.21 / 13.28 | 20.41 / 8.72 |
+| insert | 100,000 | 25.03 / 9.26 | 17.12 / 5.33 |
+| erase | 100,000 | 23.76 / 8.27 | 20.29 / 5.60 |
+| range | 100,000 | 46.59 / 19.52 | 36.72 / 9.81 |
+| range | 1,000,000 | 236.76 / 211.20 | 119.48 / 95.84 |
+| nn | 100,000 | 50.17 / 15.00 | 43.13 / 10.05 |
+| locate, queries at stored points | 100,000 | 22.22 / 6.32 | 15.32 / 3.59 |
+
+- The tag bit does most of the leaf saving. A locate no longer loads the leaf at the end of each skip level, only the
+  one it compares: leaf misses fall from 6.15 L1 / 1.98 last-level to 0.54 / 0.44 per locate, and distinct blocks
+  per operation from 36.4 to 27.8. This is what the earlier "head reads of nodes the search does not enter" table
+  was after, without storing anything in the parent. The 33% / 46% figures there were an upper bound for copying
+  the child's corner into the parent; the tag gets 6.15 of the 6.95 L1 misses that table counted.
+- What copies in the parent could still add is the 0.80 L1 / 0.21 last-level misses of rejected internal children and
+  the one leaf compare. Small, and it would make the internal node two cache lines. Not built.
+- Hardware counters (NullTracer, `g++ -O2`, pinned CPU 0, median of 3 to 7): locate at n = 100,000 L1d load misses
+  42.9 to 27.4, last-level 10.5 to 5.8, dTLB 5.6 to 1.9; at n = 1,000,000 L1d 67.6 to 49.4, last-level 19.4 to 12.0.
+  Time per locate changed from 1124 to 983 ns (n = 100,000) and between 1610 and 1635 to between 1364 and 1557 ns
+  (n = 1,000,000): the machine's timings varied by tens of percent between runs, so only the counters are firm.
+- Limits: the leaf's level is kept in a side table used only by the tracer and the invariant check (a real build
+  would drop it); one seed, one machine; the pools do not support `scatter` or `malloc` placement.

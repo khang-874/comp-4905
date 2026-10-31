@@ -74,7 +74,7 @@ static void usage() {
       "  --dist LIST       uniform,clustered,diagonal,nested (default uniform)\n"
       "  --csv FILE        use points from FILE instead of a distribution\n"
       "  --alloc LIST      malloc,arena,scatter              (default malloc)\n"
-      "  --variant LIST    tree implementations to compare   (default baseline)\n"
+      "  --variant LIST    baseline,compact (compact: --alloc arena) (default baseline)\n"
       "  --op LIST         locate,insert,erase,range,nn      (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
       "  --mode M          sim | hw | both | breakdown | layout (default both)\n"
@@ -111,9 +111,10 @@ static void print_breakdown(const nlohmann::json& b) {
     for (const auto& m : r["misses"]) std::printf(" %7.2f", m.get<double>());
     std::printf("\n");
   };
-  std::printf("  %zu skip levels, %zu nodes of %zu bytes; %.0f counted operations; per operation:\n",
-              b["skip_levels"].get<std::size_t>(), b["nodes"].get<std::size_t>(), b["node_bytes"].get<std::size_t>(),
-              b["ops"].get<double>());
+  std::printf(
+      "  %zu skip levels, %zu nodes (internal %zu bytes, leaf %zu bytes); %.0f counted operations; per operation:\n",
+      b["skip_levels"].get<std::size_t>(), b["nodes"].get<std::size_t>(), b["node_bytes"].get<std::size_t>(),
+      b.value("leaf_bytes", b["node_bytes"].get<std::size_t>()), b["ops"].get<double>());
   header("");
   row("total", b["total"]);
   std::printf("  by skip level (0 = all points):\n");

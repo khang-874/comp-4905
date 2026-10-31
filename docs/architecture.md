@@ -112,9 +112,11 @@ such places is known, a single registry may be worth adding.
 
 1. Put the tree in `core/include/sqt/` as a class template `<int D, class Tracer>` with the public operations of
    `SkipQuadtree`: `contains`, `insert`, `erase`, `approx_range`, `approx_nn`, `size`, `levels`, `node_count`,
-   `root(level)`, `for_each_node`, `check_invariants`, constructed as `Tree(NodeAllocator&, Tracer&, seed)`, and with
-   a nested `Node` type that has the `raw_*` getters (`raw_id`, `raw_leaf`, `raw_children`, ...). Nodes come one
-   `Node` at a time from a `NodeAllocator`; a layout with several node sizes needs this contract widened.
+   `for_each_node`, `check_invariants`, constructed as `Tree(NodeAllocator&, Tracer&, seed)`. It needs a nested
+   `Node` type (its `sizeof` is the internal node size), and either `root(level)` with `raw_*` getters on `Node`
+   (as the baseline) or a `depth0()` method (as `CompactSkipQuadtree`); `for_each_node` passes objects with
+   `raw_id`, `raw_leaf` and `raw_level`. A tree with a separate leaf type says its size in `kLeafBytes`. It may
+   manage its own memory, in which case `validate` should say which `--alloc` it accepts.
 2. Report every memory access on those paths with `tracer.touch(address, bytes, node_id, level, access)` and
    bracket each operation with `tracer.begin(op)` / `tracer.end()`.
 3. Give it a name and add a branch for it in each place that picks a tree by `RunConfig::variant`:
@@ -141,3 +143,11 @@ trace to those addresses before the simulator replays it. `sqt_bench --mode layo
 runs it (`--node-size` is `N` or `LEAF/NODE`; read-only operations only). The tree is not changed, so it shows what a
 layout could gain, not that a real tree reaches it: the access pattern is the baseline's. With `built` and 64/64 it
 reproduces the baseline numbers, which is the check to run first. Tested in `tests/test_layout.cpp`.
+
+### The compact variant
+
+`variant: "compact"` is `CompactSkipQuadtree` (`core/include/sqt/compact_quadtree.hpp`): the same algorithm, with
+32-bit references instead of pointers, a tag bit in each reference that says "leaf", 16-byte leaves (a point and two
+links) and 64-byte internal nodes, each kind in its own pool. A search therefore knows a child is a leaf without
+loading it. It manages its own memory, so `--alloc` has no effect and `validate` accepts `arena` only. It does not
+yet work with `--mode layout` or the Explore tab. See `docs/findings.md` for what it measured.
