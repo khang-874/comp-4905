@@ -1,4 +1,4 @@
-import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { Network, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CursorTooltip } from "@/components/CursorTooltip";
 import { ErrorText } from "@/components/StatTable";
@@ -36,6 +36,8 @@ export function App() {
   const [tab, setTab] = useHashTab();
   const [leftOpen, setLeftOpen] = usePersistentFlag("panel-left-open", true);
   const [rightOpen, setRightOpen] = usePersistentFlag("panel-right-open", true);
+  // The tree drawing is hidden by default; the memory map and address plots use the full width.
+  const [structureOpen, setStructureOpen] = usePersistentFlag("panel-structure-open", false);
   useEffect(() => void init(), [init]);
 
   if (!machine)
@@ -79,19 +81,38 @@ export function App() {
           </TabsList>
           <span className="ml-auto text-xs text-muted-foreground">{status}</span>
           {tab === "explore" && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={rightOpen ? "Collapse right panel" : "Expand right panel"}
-              title={rightOpen ? "Collapse right panel" : "Expand right panel"}
-              onClick={() => setRightOpen(!rightOpen)}
-            >
-              {rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
-            </Button>
+            <>
+              {/* At least one of the two stays open, so the tab is never blank. */}
+              <Button
+                variant={structureOpen ? "secondary" : "ghost"}
+                size="icon-xs"
+                aria-label={structureOpen ? "Hide tree drawing" : "Show tree drawing"}
+                title={structureOpen ? "Hide tree drawing" : "Show tree drawing"}
+                disabled={structureOpen && !rightOpen}
+                onClick={() => setStructureOpen(!structureOpen)}
+              >
+                <Network />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={rightOpen ? "Collapse right panel" : "Expand right panel"}
+                title={rightOpen ? "Collapse right panel" : "Expand right panel"}
+                disabled={rightOpen && !structureOpen}
+                onClick={() => setRightOpen(!rightOpen)}
+              >
+                {rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
+              </Button>
+            </>
           )}
         </div>
         <TabsContent value="explore" forceMount className={content}>
-          <ExploreTab rightOpen={rightOpen} onRightOpenChange={setRightOpen} />
+          <ExploreTab
+            structureOpen={structureOpen}
+            onStructureOpenChange={setStructureOpen}
+            rightOpen={rightOpen}
+            onRightOpenChange={setRightOpen}
+          />
         </TabsContent>
         <TabsContent value="curves" forceMount className={content}>
           <CurvesTab active={tab === "curves"} />

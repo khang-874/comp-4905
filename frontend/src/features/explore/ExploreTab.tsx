@@ -6,14 +6,18 @@ import { MemoryMap } from "./MemoryMap";
 import { Structure2d } from "./structure/Structure2d";
 
 const COLS = { structure: 54, right: 46 };
-const ROWS = { address: 50, map: 50 };
+const ROWS = { map: 60, address: 40 };
 
 // Dragging a divider resizes the panels; the sizes are kept in localStorage and a double-click resets them.
-// The right column collapses away entirely so the structure can use the full width.
+// Either column collapses away entirely so the other can use the full width.
 export function ExploreTab({
+  structureOpen,
+  onStructureOpenChange,
   rightOpen,
   onRightOpenChange,
 }: {
+  structureOpen: boolean;
+  onStructureOpenChange: (open: boolean) => void;
   rightOpen: boolean;
   onRightOpenChange: (open: boolean) => void;
 }) {
@@ -21,7 +25,15 @@ export function ExploreTab({
   const rows = useDefaultLayout({ id: "explore-rows" });
   const colsRef = useRef<GroupImperativeHandle>(null);
   const rowsRef = useRef<GroupImperativeHandle>(null);
+  const structureRef = useRef<PanelImperativeHandle>(null);
   const rightRef = useRef<PanelImperativeHandle>(null);
+
+  useEffect(() => {
+    const panel = structureRef.current;
+    if (!panel || panel.isCollapsed() === !structureOpen) return;
+    if (structureOpen) panel.expand();
+    else panel.collapse();
+  }, [structureOpen]);
 
   useEffect(() => {
     const panel = rightRef.current;
@@ -37,11 +49,19 @@ export function ExploreTab({
       defaultLayout={cols.defaultLayout}
       onLayoutChanged={cols.onLayoutChanged}
     >
-      <ResizablePanel id="structure" defaultSize={`${COLS.structure}`} minSize="25">
+      <ResizablePanel
+        id="structure"
+        panelRef={structureRef}
+        defaultSize={`${COLS.structure}`}
+        minSize="25"
+        collapsible
+        collapsedSize="0"
+        onResize={(size) => size.asPercentage === 0 && onStructureOpenChange(false)}
+      >
         <Structure2d className="h-full" />
       </ResizablePanel>
       <ResizableHandle
-        className={rightOpen ? "mx-1" : "hidden"}
+        className={rightOpen && structureOpen ? "mx-1" : "hidden"}
         onDoubleClick={() => colsRef.current?.setLayout({ structure: COLS.structure, right: COLS.right })}
       />
       <ResizablePanel
@@ -59,15 +79,15 @@ export function ExploreTab({
           defaultLayout={rows.defaultLayout}
           onLayoutChanged={rows.onLayoutChanged}
         >
-          <ResizablePanel id="address" defaultSize={`${ROWS.address}`} minSize="15">
-            <AddressTime className="h-full" />
+          <ResizablePanel id="map" defaultSize={`${ROWS.map}`} minSize="15">
+            <MemoryMap className="h-full" />
           </ResizablePanel>
           <ResizableHandle
             className="my-1"
-            onDoubleClick={() => rowsRef.current?.setLayout({ address: ROWS.address, map: ROWS.map })}
+            onDoubleClick={() => rowsRef.current?.setLayout({ map: ROWS.map, address: ROWS.address })}
           />
-          <ResizablePanel id="map" defaultSize={`${ROWS.map}`} minSize="15">
-            <MemoryMap className="h-full" />
+          <ResizablePanel id="address" defaultSize={`${ROWS.address}`} minSize="15">
+            <AddressTime className="h-full" />
           </ResizablePanel>
         </ResizablePanelGroup>
       </ResizablePanel>
