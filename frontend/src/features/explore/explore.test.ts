@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { OpResponse, SimResponse, TreeDump } from "@/api/client";
 import { PAD, makeScale, rankBlocks } from "./addressTime";
-import { blockCounts, blockLayout, blocksInOp, gridFit } from "./memoryMap";
+import {
+  MAX_SCALE,
+  MIN_CELL,
+  blockCounts,
+  blockLayout,
+  blocksInOp,
+  clampPan,
+  fitScale,
+  mergeTileFlags,
+  mergeTiles,
+  rowWidth,
+  tileAt,
+  tileGeometry,
+  tileSize,
+} from "./memoryMap";
 import { CELL_VERTS, buildLevels, nodePosition, opPath } from "./structure3d/geometry";
 
 // Root cell (id 1) with a leaf (id 2) on level 0, and the same root (id 3) on level 1.
@@ -79,12 +93,60 @@ describe("memoryMap", () => {
     expect(Array.from(blocksInOp(layout, trace, sim, trace.ops[0]))).toEqual([1, 1, 0, 1]);
     expect(Array.from(blocksInOp(layout, trace, sim, trace.ops[1]))).toEqual([0, 0, 0, 1]);
   });
-  it("fits the grid without scrolling when it can", () => {
-    expect(gridFit(100, 100, 4)).toEqual({ cell: 14, cols: 7, rows: 1 });
-    const g = gridFit(300, 200, 5000);
-    expect(g.rows * g.cell).toBeLessThanOrEqual(200);
-    expect(g.cols * g.rows).toBeGreaterThanOrEqual(5000);
-    expect(gridFit(10, 10, 100000).cell).toBe(2);
+  it("chooses a row width that matches the panel and is a power of two", () => {
+    expect(rowWidth(100000, 2)).toBe(512); // sqrt(200000) = 447
+    expect(rowWidth(0, 2)).toBe(1);
+    expect(rowWidth(1, 2)).toBe(2);
+    expect(rowWidth(100000, 2)).toBe(rowWidth(100000, 2.2)); // small resizes do not change it
+  });
+  it("merges squares of blocks only when their cells would be too small", () => {
+    expect(tileSize(MAX_SCALE)).toBe(1);
+    expect(tileSize(MIN_CELL)).toBe(1);
+    expect(tileSize(3)).toBe(1); // cells only grow from one pixel per block up
+    expect(tileSize(0.7)).toBe(2);
+    expect(tileSize(0.3)).toBe(4);
+    for (const s of [0.05, 0.3, 0.7, 0.99]) {
+      const cell = s * tileSize(s);
+      expect(cell).toBeGreaterThanOrEqual(MIN_CELL);
+      expect(cell).toBeLessThan(2 * MIN_CELL);
+    }
+    expect(tileGeometry(100, 10, 0.3)).toEqual({ t: 4, cell: expect.closeTo(1.2), cw: 3, ch: 3 });
+  });
+  it("fits the whole grid when zoomed out, and never beyond MAX_SCALE", () => {
+    expect(fitScale(512, 196, 800, 400)).toBeCloseTo(800 / 512);
+    expect(fitScale(2, 2, 800, 400)).toBe(MAX_SCALE);
+    expect(fitScale(512, 196, 0, 0)).toBe(MAX_SCALE);
+  });
+  it("centres content smaller than the view and keeps larger content in view", () => {
+    expect(clampPan(100, 200, 300)).toBe(-50);
+    expect(clampPan(-5, 500, 300)).toBe(0);
+    expect(clampPan(900, 500, 300)).toBe(200);
+    expect(clampPan(120, 500, 300)).toBe(120);
+  });
+  it("finds the tile under a pixel", () => {
+    const g = tileGeometry(25, 10, 10); // 10 per row, 3 rows, 10 px cells
+    expect(tileAt(g, 0, 0, 15, 5)).toBe(1);
+    expect(tileAt(g, 0, 0, 5, 25)).toBe(20);
+    expect(tileAt(g, 0, 0, 105, 5)).toBe(-1); // right of the grid
+    expect(tileAt(g, 0, 0, -1, 5)).toBe(-1);
+    expect(tileAt(g, 20, 10, 5, 5)).toBe(1 * 10 + 2); // panned by (20, 10)
+  });
+  it("merges tiles by summing, so one hot block stays visible", () => {
+    const c = blockCounts(layout, trace, sim); // accesses [1, 1, 0, 2], misses [1, 0, 0, 1]
+    const one = mergeTiles(c, 2, 1);
+    expect(Array.from(one.accesses)).toEqual([1, 1, 0, 2]);
+    const m = mergeTiles(c, 4, 2); // one row of 4 blocks -> two tiles
+    expect(Array.from(m.accesses)).toEqual([2, 2]);
+    expect(Array.from(m.misses)).toEqual([1, 1]);
+    expect(Array.from(m.touched)).toEqual([2, 1]);
+    expect(m.maxMiss).toBe(1);
+    // W = 3: row 0 holds blocks 0-2, row 1 holds block 3 -> a 2 x 1 tiling with 2-block-wide tiles
+    const p = mergeTiles(c, 3, 2);
+    expect(Array.from(p.accesses)).toEqual([4, 0]);
+    expect(Array.from(p.misses)).toEqual([2, 0]);
+    expect(Array.from(p.touched)).toEqual([3, 0]);
+    expect(Array.from(p.blocks)).toEqual([3, 1]);
+    expect(Array.from(mergeTileFlags(Uint8Array.of(0, 0, 1, 0), 3, 2))).toEqual([0, 1]);
   });
 });
 

@@ -77,15 +77,93 @@ export function blocksInOp(
   return inOp;
 }
 
-// Largest cell that fits `n` cells in w x h without scrolling, between 2 and 14 px.
-export function gridFit(w: number, h: number, n: number): { cell: number; cols: number; rows: number } {
-  let cell = Math.max(2, Math.min(14, Math.floor(Math.sqrt((w * h) / n))));
-  let cols = Math.max(1, Math.floor(w / cell));
-  let rows = Math.ceil(n / cols);
-  while (cell > 2 && rows * cell > h) {
-    cell--;
-    cols = Math.max(1, Math.floor(w / cell));
-    rows = Math.ceil(n / cols);
+// The map is a fixed grid: block j (counting only blocks that hold the tree, in address order) sits at column
+// j mod W and row j div W. W is chosen once for a tree and does not change while zooming, so zooming only scales
+// the picture and nothing moves relative to anything else.
+// Below one pixel per block, squares of blocks share a cell, so the cell stays between MIN_CELL and 2 * MIN_CELL
+// pixels. That is small enough to read as texture, so the cell size jumping back when a tile splits goes unnoticed;
+// from one pixel per block up, cells only grow as you zoom in.
+export const MIN_CELL = 1; // px
+export const MAX_SCALE = 32; // px per block when fully zoomed in
+
+// A power of two near sqrt(n * aspect), so the grid is about as wide as the panel (aspect = width / height).
+export function rowWidth(n: number, aspect: number): number {
+  if (n <= 0 || !(aspect > 0)) return 1;
+  return 2 ** Math.max(0, Math.round(Math.log2(Math.sqrt(n * aspect))));
+}
+
+// Side, in blocks, of the square tile that shares one cell: 1 once a block is MIN_CELL pixels or more, otherwise a
+// power of two.
+export function tileSize(scale: number): number {
+  return scale >= MIN_CELL ? 1 : 2 ** Math.ceil(Math.log2(MIN_CELL / scale));
+}
+
+export interface TileGeometry {
+  t: number; // tile side in blocks
+  cell: number; // px
+  cw: number; // tiles per row
+  ch: number; // tile rows
+}
+
+export function tileGeometry(n: number, W: number, scale: number): TileGeometry {
+  const t = tileSize(scale);
+  return { t, cell: scale * t, cw: Math.ceil(W / t), ch: Math.ceil(Math.ceil(n / W) / t) };
+}
+
+// The largest scale (at most MAX_SCALE) at which the whole W x R grid fits the viewport.
+export function fitScale(W: number, R: number, width: number, height: number): number {
+  if (!width || !height || !R) return MAX_SCALE;
+  return Math.min(MAX_SCALE, width / W, height / R);
+}
+
+// Pan offset in px along one axis. Content smaller than the view is centred; otherwise it cannot leave the view.
+export function clampPan(pan: number, content: number, view: number): number {
+  if (content <= view) return -(view - content) / 2;
+  return Math.min(Math.max(0, pan), content - view);
+}
+
+// The tile under pixel (x, y) of the viewport, or -1 outside the grid.
+export function tileAt(g: TileGeometry, panX: number, panY: number, x: number, y: number): number {
+  const cx = Math.floor((x + panX) / g.cell);
+  const cy = Math.floor((y + panY) / g.cell);
+  return cx < 0 || cy < 0 || cx >= g.cw || cy >= g.ch ? -1 : cy * g.cw + cx;
+}
+
+export interface MergedTiles {
+  cw: number;
+  accesses: Uint32Array; // summed over the tile's blocks
+  misses: Uint32Array; // summed too: a sum shows where the cost is, an average would hide one hot block
+  touched: Uint32Array; // how many of the tile's blocks were accessed at all
+  blocks: Uint32Array; // how many blocks the tile holds (the edges hold fewer, or none)
+  maxMiss: number; // at least 1
+}
+
+// Merges each t x t square of the W-wide grid into one tile.
+export function mergeTiles(c: BlockCounts, W: number, t: number): MergedTiles {
+  const n = c.accesses.length;
+  const cw = Math.ceil(W / t);
+  const size = cw * Math.ceil(Math.ceil(n / W) / t);
+  const accesses = new Uint32Array(size);
+  const misses = new Uint32Array(size);
+  const touched = new Uint32Array(size);
+  const blocks = new Uint32Array(size);
+  let maxMiss = 1;
+  for (let j = 0; j < n; j++) {
+    const i = Math.floor(Math.floor(j / W) / t) * cw + Math.floor((j % W) / t);
+    accesses[i] += c.accesses[j];
+    misses[i] += c.misses[j];
+    if (c.accesses[j]) touched[i]++;
+    blocks[i]++;
+    maxMiss = Math.max(maxMiss, misses[i]);
   }
-  return { cell, cols, rows };
+  return { cw, accesses, misses, touched, blocks, maxMiss };
+}
+
+// 1 for every tile that contains a flagged block.
+export function mergeTileFlags(flags: Uint8Array, W: number, t: number): Uint8Array {
+  const cw = Math.ceil(W / t);
+  const out = new Uint8Array(cw * Math.ceil(Math.ceil(flags.length / W) / t));
+  for (let j = 0; j < flags.length; j++)
+    if (flags[j]) out[Math.floor(Math.floor(j / W) / t) * cw + Math.floor((j % W) / t)] = 1;
+  return out;
 }
