@@ -4,6 +4,7 @@ import { CursorTooltip } from "@/components/CursorTooltip";
 import { ErrorText } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CompareTab } from "@/features/compare/CompareTab";
 import { CurvesTab } from "@/features/curves/CurvesTab";
 import { ExploreTab } from "@/features/explore/ExploreTab";
 import { Sidebar, SidebarFrame } from "@/features/explore/sidebar/Sidebar";
@@ -13,9 +14,11 @@ import { useStore } from "@/state/store";
 const TABS = [
   ["explore", "Explore a trace"],
   ["curves", "Miss curves"],
+  ["compare", "Compare variants"],
 ] as const;
 
-const tabFromHash = () => (location.hash === "#curves" ? "curves" : "explore");
+const tabFromHash = () =>
+  location.hash === "#curves" ? "curves" : location.hash === "#compare" ? "compare" : "explore";
 
 // The tab is kept in the URL hash, so a reload or a shared link opens the same one.
 function useHashTab() {
@@ -49,7 +52,7 @@ export function App() {
       </div>
     );
 
-  // Both tabs stay mounted, so the camera and loaded results survive a switch.
+  // All tabs stay mounted, so the camera and loaded results survive a switch.
   const content = "min-h-0 flex-1 px-3 pb-3 data-[state=inactive]:hidden";
   return (
     <div className={`grid h-full ${leftOpen ? "grid-cols-[330px_1fr]" : "grid-cols-[1fr]"}`}>
@@ -116,6 +119,9 @@ export function App() {
         </TabsContent>
         <TabsContent value="curves" forceMount className={content}>
           <CurvesTab active={tab === "curves"} />
+        </TabsContent>
+        <TabsContent value="compare" forceMount className={content}>
+          <CompareTab active={tab === "compare"} />
         </TabsContent>
       </Tabs>
       <CursorTooltip />

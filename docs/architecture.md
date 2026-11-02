@@ -70,7 +70,9 @@ Explore-tab request. Components subscribe with selectors and re-render only when
 | `features/explore/structure3d/` | The earlier 3D view (one plane per skip level). Not mounted; kept for future 3D point-cloud work |
 | `features/explore/AddressTime.tsx` | every access: time against memory position, coloured by the cache level that served it |
 | `features/explore/MemoryMap.tsx` | heat map of every cache block holding part of the tree, in address order, coloured by misses; scroll to zoom, drag to pan, double-click to fit. Above Address over time in the right column |
-| `features/curves/` | sweeps and saved result files as line charts against n |
+| `features/curves/` | sweeps (variants, operations, and optionally the breakdown and update measurements) and saved result files as line charts against n |
+| `features/compare/` | the Compare variants tab: one metric per operation with a bar per variant (as a share of the baseline by default), where the misses are by skip level, and locate misses as the tree is updated. `compare.ts` builds the tables and is tested |
+| `state/results.ts` | the result sets (saved files and this session's sweeps) shared by the Miss curves and Compare tabs |
 
 Two rules keep large traces fast:
 
