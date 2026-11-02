@@ -1,0 +1,714 @@
+#pragma once
+// Skip quadtree with 32-byte internal nodes and 8-byte leaves. Same algorithm, invariants and public operations as
+// SkipQuadtree and CompactSkipQuadtree (see compact_quadtree.hpp for the tagged 32-bit references and the pools);
+// what differs is that nodes carry no `parent` link, so two internal nodes share one 64-byte cache line.
+//
+//  * Internal node, D == 2: corner (8), k (1), nchild (1), down (4), child[4] (16) = 32 bytes.
+//  * Leaf: the point (8 bytes). A leaf's `down` is not stored: no operation follows it.
+//  * The skip level of a node is not stored either. It sits in side tables that only the tracer and the invariant
+//    check read, never an operation.
+//
+// What the missing `parent` costs. Updates used to read it in two places, and both now get the answer another way:
+//  * insert needs the copy, one level down, of a newly created cell. That copy is on the walk locate_all just made
+//    at that level (every cell containing p), or was created a moment ago at that level in the same insert.
+//  * erase needs the parent of a node that is left with one child. Usually it is the previous cell on the walk. When
+//    the node is the first cell of the walk (the walk entered that level at it), the parent is found by descending
+//    from the root of that level, which costs extra reads but happens only when a cell disappears.
+//
+// The NodeAllocator argument of the constructor is accepted for the common interface and ignored.
+
+#include <algorithm>
+#include <bit>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <map>
+#include <new>
+#include <optional>
+#include <queue>
+#include <random>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "sqt/allocator.hpp"
+#include "sqt/compact_quadtree.hpp"
+#include "sqt/point.hpp"
+#include "sqt/tracer.hpp"
+
+namespace sqt {
+
+// Nodes are placed in the order they are created, so the copies of a cell made by different inserts end up far apart.
+// relayout() re-places every node so that the copies of a cell follow each other ("tower" order); with
+// RelayoutAfterBuild set, the benchmark calls it once after building the tree.
+template <int D, class Tracer = NullTracer, bool RelayoutAfterBuild = false>
+class Compact32Impl {
+ public:
+  static constexpr int kFanout = 1 << D;
+  static constexpr int kMaxLevels = 32;
+
+  using Ref = std::uint32_t;
+  static constexpr Ref kNil = 0xffffffffu;
+  static constexpr Ref kLeafBit = 0x80000000u;
+  static bool is_leaf(Ref r) { return r != kNil && (r & kLeafBit) != 0; }
+
+  struct alignas(32) Node {
+    Point<D> corner;
+    std::uint8_t k;       // log2 of the cell side, at least 1
+    std::uint8_t nchild;  // non-null children
+    Ref down;
+    std::array<Ref, kFanout> child;
+  };
+  struct Leaf {
+    Point<D> corner;
+  };
+  static constexpr std::size_t kLeafBytes = sizeof(Leaf);
+  static constexpr bool kRelayoutAfterBuild = RelayoutAfterBuild;
+
+  // What for_each_node hands out: untraced, for dumps and tests.
+  struct NodeView {
+    Ref id;
+    Point<D> corner;
+    int k, level, nchild;
+    bool leaf;
+    std::uint64_t addr;  // where the node is, for layout experiments
+    Ref parent, down;    // parent is never stored: always kNil
+    std::array<Ref, kFanout> child;
+    Point<D> raw_corner() const { return corner; }
+    std::uint8_t raw_k() const { return static_cast<std::uint8_t>(k); }
+    std::uint8_t raw_level() const { return static_cast<std::uint8_t>(level); }
+    std::uint16_t raw_nchild() const { return static_cast<std::uint16_t>(nchild); }
+    std::uint32_t raw_id() const { return id; }
+    bool raw_leaf() const { return leaf; }
+  };
+
+  Compact32Impl(NodeAllocator&, Tracer& tracer, std::uint64_t seed = 1) : mem_(tracer), tr_(&tracer), rng_(seed) {
+    roots_.push_back(mem_.new_node(Point<D>{}, kCoordBits, 0));
+  }
+
+  std::size_t size() const { return size_; }
+  int levels() const { return static_cast<int>(roots_.size()); }
+  std::size_t node_count() const { return mem_.nodes(); }
+  const std::vector<Ref>& roots() const { return roots_; }
+
+  bool contains(const Point<D>& p) {
+    tr_->begin(Op::Locate);
+    Ref path[kMaxLevels];
+    locate_all(p, p, path, nullptr);
+    bool found = leaf_of(path[0], p) != kNil;
+    tr_->end();
+    return found;
+  }
+
+  bool insert(const Point<D>& p) {
+    tr_->begin(Op::Insert);
+    Ref path[kMaxLevels];
+    Walk w;
+    locate_all(p, p, path, &w);
+    if (leaf_of(path[0], p) != kNil) {
+      tr_->end();
+      return false;
+    }
+    int h = random_height();
+    while (levels() <= h) {
+      Ref r = mem_.new_node(Point<D>{}, kCoordBits, levels());
+      mem_.init_down(r, roots_.back());
+      path[levels()] = r;
+      w.cell[levels()][0] = r;
+      w.len[levels()] = 1;
+      roots_.push_back(r);
+    }
+    Ref made = kNil;  // the cell this insert created at the level below, if any
+    for (int lvl = 0; lvl <= h; ++lvl) insert_at(path[lvl], p, lvl, w, made);
+    ++size_;
+    tr_->end();
+    return true;
+  }
+
+  bool erase(const Point<D>& p) {
+    tr_->begin(Op::Erase);
+    Ref path[kMaxLevels];
+    Walk w;
+    locate_all(p, p, path, &w);
+    if (leaf_of(path[0], p) == kNil) {
+      tr_->end();
+      return false;
+    }
+    // Top down, so no `down` link ever refers to a freed node.
+    for (int lvl = levels() - 1; lvl >= 0; --lvl) {
+      Ref n = path[lvl];
+      Ref c = leaf_of(n, p);
+      if (c == kNil) continue;
+      mem_.set_child(n, quadrant(p, mem_.known(n).k), kNil);
+      mem_.add_nchild(n, -1);
+      mem_.free_node(c);
+      if (mem_.known(n).nchild == 1 && n != roots_[static_cast<std::size_t>(lvl)]) splice(n, lvl, w);
+    }
+    while (levels() > 1 && mem_.head(roots_.back()).nchild == 0) {
+      mem_.free_node(roots_.back());
+      roots_.pop_back();
+    }
+    --size_;
+    tr_->end();
+    return true;
+  }
+
+  // As SkipQuadtree::approx_range.
+  std::size_t approx_range(const Box<D>& r, double eps, std::vector<Point<D>>* out = nullptr) {
+    tr_->begin(Op::Range);
+    std::size_t count = 0;
+    std::int64_t side = 0;
+    for (int d = 0; d < D; ++d) side = std::max(side, r.hi[d] - r.lo[d] + 1);
+    auto margin = static_cast<std::int64_t>(eps * static_cast<double>(side));
+    Box<D> outer = r;
+    Point<D> a, b;
+    bool empty = false;
+    for (int d = 0; d < D; ++d) {
+      outer.lo[d] -= margin;
+      outer.hi[d] += margin;
+      std::int64_t lo = std::max<std::int64_t>(r.lo[d], 0), hi = std::min(r.hi[d], kCoordMax);
+      if (lo > hi) empty = true;
+      a[d] = static_cast<Coord>(lo);
+      b[d] = static_cast<Coord>(hi);
+    }
+    if (!empty) {
+      Ref path[kMaxLevels];
+      locate_all(a, b, path, nullptr);
+      range_visit(path[0], r, outer, count, out);
+    }
+    tr_->end();
+    return count;
+  }
+
+  // As SkipQuadtree::approx_nn.
+  std::optional<Point<D>> approx_nn(const Point<D>& q, double eps) {
+    tr_->begin(Op::NN);
+    if (size_ == 0) {
+      tr_->end();
+      return std::nullopt;
+    }
+    Ref path[kMaxLevels];
+    locate_all(q, q, path, nullptr);
+    Ref s = path[0];
+    Point<D> best;
+    for (;;) {
+      Ref next = kNil;
+      for (int i = 0; i < kFanout && next == kNil; ++i) next = mem_.child(s, i);
+      if (is_leaf(next)) {
+        best = mem_.corner(next);
+        break;
+      }
+      mem_.head(next);
+      s = next;
+    }
+    double best2 = dist2(q, best);
+    const double f = (1 + eps) * (1 + eps);
+
+    using Item = std::pair<double, Ref>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> pq;
+    pq.push({0.0, roots_[0]});
+    while (!pq.empty()) {
+      auto [d2, n] = pq.top();
+      pq.pop();
+      if (d2 * f >= best2) break;
+      for (int i = 0; i < kFanout; ++i) {
+        Ref c = mem_.child(n, i);
+        if (c == kNil) continue;
+        if (is_leaf(c)) {
+          Point<D> pt = mem_.corner(c);
+          double dd = dist2(q, pt);
+          if (dd < best2) {
+            best2 = dd;
+            best = pt;
+          }
+        } else {
+          const auto h = mem_.head(c);
+          double dd = dist2(q, cell_box(h.corner, h.k));
+          if (dd * f < best2) pq.push({dd, c});
+        }
+      }
+    }
+    tr_->end();
+    return best;
+  }
+
+  // {max depth, mean depth} of the level-0 leaves, the root being depth 0. Untraced.
+  std::pair<std::size_t, double> depth0() const {
+    std::size_t leaves = 0, sum = 0, mx = 0;
+    std::vector<std::pair<Ref, std::size_t>> stack{{roots_[0], 0}};
+    while (!stack.empty()) {
+      auto [r, depth] = stack.back();
+      stack.pop_back();
+      if (is_leaf(r)) {
+        ++leaves;
+        sum += depth;
+        mx = std::max(mx, depth);
+        continue;
+      }
+      for (Ref c : mem_.node(r).child)
+        if (c != kNil) stack.push_back({c, depth + 1});
+    }
+    return {mx, leaves ? static_cast<double>(sum) / static_cast<double>(leaves) : 0.0};
+  }
+
+  // Untraced traversal for dumps and tests. f(const NodeView&).
+  template <class F>
+  void for_each_node(F&& f) const {
+    std::vector<Ref> stack(roots_.begin(), roots_.end());
+    while (!stack.empty()) {
+      Ref r = stack.back();
+      stack.pop_back();
+      f(view(r));
+      if (!is_leaf(r))
+        for (Ref c : mem_.node(r).child)
+          if (c != kNil) stack.push_back(c);
+    }
+  }
+
+  // Re-places every node in tower order: the level-0 nodes in depth-first order, each directly followed by its copies
+  // on the higher levels (an internal node's copies are found by following `down`; a leaf's by its point). Untraced,
+  // and it changes only where the nodes are, not the tree.
+  void relayout() {
+    std::vector<Ref> base;  // level-0 nodes, depth first, children in slot order
+    std::vector<Ref> stack{roots_[0]};
+    while (!stack.empty()) {
+      Ref r = stack.back();
+      stack.pop_back();
+      base.push_back(r);
+      if (!is_leaf(r))
+        for (int q = kFanout; q-- > 0;)
+          if (Ref c = mem_.node(r).child[static_cast<std::size_t>(q)]; c != kNil) stack.push_back(c);
+    }
+    std::map<Point<D>, Ref> leaf0;
+    for (Ref r : base)
+      if (is_leaf(r)) leaf0[mem_.leaf(r).corner] = r;
+    std::unordered_map<Ref, std::vector<Ref>> tower;  // level-0 node -> its copies, lowest level first
+    for (std::size_t lvl = 1; lvl < roots_.size(); ++lvl) {
+      std::vector<Ref> nodes{roots_[lvl]};
+      for (std::size_t i = 0; i < nodes.size(); ++i) {
+        Ref r = nodes[i];
+        if (is_leaf(r)) {
+          tower[leaf0.at(mem_.leaf(r).corner)].push_back(r);
+          continue;
+        }
+        Ref b = r;
+        while (mem_.node(b).down != kNil) b = mem_.node(b).down;
+        tower[b].push_back(r);
+        for (Ref c : mem_.node(r).child)
+          if (c != kNil) nodes.push_back(c);
+      }
+    }
+    std::vector<Ref> inodes, lnodes;
+    auto emit = [&](Ref r) { (is_leaf(r) ? lnodes : inodes).push_back(r); };
+    for (Ref b : base) {
+      emit(b);
+      if (auto it = tower.find(b); it != tower.end())
+        for (Ref r : it->second) emit(r);
+    }
+    std::vector<Ref> imap, lmap;
+    mem_.adopt(inodes, lnodes, imap, lmap);
+    for (Ref& r : roots_) r = imap[r];
+  }
+
+  // Untraced structural check, as SkipQuadtree::check_invariants. A leaf has no `down` to check; parents are not
+  // stored, so the check walks from the roots instead.
+  bool check_invariants(std::string* err = nullptr) const {
+    auto fail = [&](const char* msg) {
+      if (err) *err = msg;
+      return false;
+    };
+    std::size_t leaves0 = 0, total = 0;
+    for (int lvl = 0; lvl < levels(); ++lvl) {
+      const Ref r = roots_[static_cast<std::size_t>(lvl)];
+      const Node& rn = mem_.node(r);
+      if (rn.k != kCoordBits) return fail("root is not the whole domain");
+      if (lvl > 0 && rn.down != roots_[static_cast<std::size_t>(lvl - 1)]) return fail("root down link");
+      std::vector<Ref> stack{r};
+      while (!stack.empty()) {
+        const Ref n = stack.back();
+        stack.pop_back();
+        ++total;
+        const NodeView v = view(n);
+        if (v.level != lvl) return fail("level field");
+        if (v.leaf) {
+          if (lvl == 0) ++leaves0;
+          continue;
+        }
+        const Node& nn = mem_.node(n);
+        if (lvl == 0 ? nn.down != kNil : nn.down == kNil) return fail("down link presence");
+        if (nn.down != kNil) {
+          const NodeView d = view(nn.down);
+          if (d.leaf || d.corner != v.corner || d.k != v.k || d.level != lvl - 1) return fail("down link target");
+        }
+        int cnt = 0;
+        for (int q = 0; q < kFanout; ++q) {
+          const Ref c = nn.child[static_cast<std::size_t>(q)];
+          if (c == kNil) continue;
+          ++cnt;
+          const NodeView cv = view(c);
+          if (cv.k >= nn.k) return fail("child not smaller than parent");
+          if (!cell_contains(nn.corner, nn.k, cv.corner) || quadrant(cv.corner, nn.k) != q)
+            return fail("child in wrong quadrant");
+          stack.push_back(c);
+        }
+        if (cnt != nn.nchild) return fail("nchild count");
+        if (n != r && cnt < 2) return fail("uncompressed node");
+      }
+    }
+    if (leaves0 != size_) return fail("size mismatch");
+    if (total != mem_.nodes()) return fail("node count mismatch");
+    return true;
+  }
+
+ private:
+  // The cells locate_all visited at each level, from the one it entered the level at down to path[level]. Only
+  // insert and erase ask for it.
+  struct Walk {
+    Ref cell[kMaxLevels][kMaxLevels + 1];
+    int len[kMaxLevels];
+  };
+
+  // --- traced field access -------------------------------------------------
+  // The only code that reads or writes node fields during an operation. Each method reports what it touches.
+  class Mem {
+   public:
+    struct View {
+      Point<D> corner;
+      int k;
+      int nchild;
+    };
+
+    explicit Mem(Tracer& tracer) : tr_(&tracer) {}
+
+    // Untraced access for the dumps and the invariant check.
+    Node& node(Ref r) const { return *nodes_.at(r); }
+    Leaf& leaf(Ref r) const { return *leaves_.at(r & ~kLeafBit); }
+    int level(Ref r) const { return is_leaf(r) ? leaf_level_[r & ~kLeafBit] : node_level_[r]; }
+
+    // A node's cell: everything before `down` for an internal node, the point for a leaf.
+    View head(Ref r) const {
+      if (is_leaf(r)) {
+        rd(r, leaf(r), 0, sizeof(Point<D>));
+        return {leaf(r).corner, 0, 0};
+      }
+      const Node& n = node(r);
+      rd(r, n, 0, offsetof(Node, down));
+      return {n.corner, n.k, n.nchild};
+    }
+    // The head of a node whose head this operation has already read. Untraced.
+    View known(Ref r) const {
+      if (is_leaf(r)) return {leaf(r).corner, 0, 0};
+      const Node& n = node(r);
+      return {n.corner, n.k, n.nchild};
+    }
+    // A leaf's point.
+    Point<D> corner(Ref r) const {
+      rd(r, leaf(r), 0, sizeof(Point<D>));
+      return leaf(r).corner;
+    }
+
+    Ref child(Ref n, int q) const {
+      const Node& x = node(n);
+      rd(n, x, offsetof(Node, child) + static_cast<std::size_t>(q) * sizeof(Ref), sizeof(Ref));
+      return x.child[static_cast<std::size_t>(q)];
+    }
+    void set_child(Ref n, int q, Ref c) {
+      Node& x = node(n);
+      wr(n, x, offsetof(Node, child) + static_cast<std::size_t>(q) * sizeof(Ref), sizeof(Ref));
+      x.child[static_cast<std::size_t>(q)] = c;
+    }
+    Ref down(Ref n) const {
+      rd(n, node(n), offsetof(Node, down), sizeof(Ref));
+      return node(n).down;
+    }
+    // One 2-byte write at k and nchild.
+    void add_nchild(Ref n, int delta) {
+      Node& x = node(n);
+      wr(n, x, offsetof(Node, k), 2);
+      x.nchild = static_cast<std::uint8_t>(x.nchild + delta);
+    }
+
+    // A new node is reported by its Alloc event, which covers all its bytes, so setting up a node that was just
+    // created is not traced.
+    void init_down(Ref fresh, Ref d) { node(fresh).down = d; }
+    void init_child(Ref fresh, int q, Ref c) {
+      Node& x = node(fresh);
+      x.child[static_cast<std::size_t>(q)] = c;
+      ++x.nchild;
+    }
+
+    Ref new_node(const Point<D>& corner, int k, int level) {
+      Ref r = nodes_.alloc();
+      Node* n = new (nodes_.at(r)) Node{};
+      n->corner = corner;
+      n->k = static_cast<std::uint8_t>(k);
+      n->down = kNil;
+      n->child.fill(kNil);
+      if (node_level_.size() <= r) node_level_.resize(r + 1);
+      node_level_[r] = static_cast<std::uint8_t>(level);
+      ++count_;
+      tr_->touch(n, sizeof(Node), r, static_cast<std::uint8_t>(level), Access::Alloc);
+      return r;
+    }
+    Ref new_leaf(const Point<D>& corner, int level) {
+      Ref r = leaves_.alloc() | kLeafBit;
+      Leaf* l = new (leaves_.at(r & ~kLeafBit)) Leaf{};
+      l->corner = corner;
+      std::size_t i = r & ~kLeafBit;
+      if (leaf_level_.size() <= i) leaf_level_.resize(i + 1);
+      leaf_level_[i] = static_cast<std::uint8_t>(level);
+      ++count_;
+      tr_->touch(l, sizeof(Leaf), r, static_cast<std::uint8_t>(level), Access::Alloc);
+      return r;
+    }
+    void free_node(Ref r) {
+      if (is_leaf(r)) {
+        tr_->touch(&leaf(r), sizeof(Leaf), r, static_cast<std::uint8_t>(level(r)), Access::Free);
+        leaves_.free(r & ~kLeafBit);
+      } else {
+        tr_->touch(&node(r), sizeof(Node), r, static_cast<std::uint8_t>(level(r)), Access::Free);
+        nodes_.free(r);
+      }
+      --count_;
+    }
+
+    std::size_t nodes() const { return count_; }
+
+    // Moves every node into fresh pools in the given order (old refs; internal nodes and leaves each in their own
+    // pool) and rewrites the links. Returns the old-to-new maps, indexed by the old pool index. Untraced.
+    void adopt(const std::vector<Ref>& inodes, const std::vector<Ref>& lnodes, std::vector<Ref>& imap,
+               std::vector<Ref>& lmap) {
+      compact_detail::Pool<Node> np;
+      compact_detail::Pool<Leaf> nl;
+      std::vector<std::uint8_t> nnl, nll;
+      imap.assign(node_level_.size(), kNil);
+      lmap.assign(leaf_level_.size(), kNil);
+      for (Ref old : inodes) {
+        Ref r = np.alloc();
+        *np.at(r) = node(old);
+        if (nnl.size() <= r) nnl.resize(r + 1);
+        nnl[r] = node_level_[old];
+        imap[old] = r;
+      }
+      for (Ref old : lnodes) {
+        Ref r = nl.alloc();
+        *nl.at(r) = leaf(old);
+        if (nll.size() <= r) nll.resize(r + 1);
+        nll[r] = leaf_level_[old & ~kLeafBit];
+        lmap[old & ~kLeafBit] = r;
+      }
+      auto remap = [&](Ref r) {
+        if (r == kNil) return kNil;
+        return is_leaf(r) ? (lmap[r & ~kLeafBit] | kLeafBit) : imap[r];
+      };
+      for (Ref old : inodes) {
+        Node& n = *np.at(imap[old]);
+        n.down = remap(n.down);
+        for (Ref& c : n.child) c = remap(c);
+      }
+      nodes_.swap(np);
+      leaves_.swap(nl);
+      node_level_.swap(nnl);
+      leaf_level_.swap(nll);
+    }
+
+   private:
+    template <class T>
+    void rd(Ref r, const T& obj, std::size_t off, std::size_t bytes) const {
+      tr_->touch(reinterpret_cast<const char*>(&obj) + off, static_cast<std::uint32_t>(bytes), r,
+                 static_cast<std::uint8_t>(level(r)), Access::Read);
+    }
+    template <class T>
+    void wr(Ref r, const T& obj, std::size_t off, std::size_t bytes) const {
+      tr_->touch(reinterpret_cast<const char*>(&obj) + off, static_cast<std::uint32_t>(bytes), r,
+                 static_cast<std::uint8_t>(level(r)), Access::Write);
+    }
+
+    Tracer* tr_;
+    compact_detail::Pool<Node> nodes_;
+    compact_detail::Pool<Leaf> leaves_;
+    std::vector<std::uint8_t> node_level_, leaf_level_;  // tracing and checks only
+    std::size_t count_ = 0;
+  };
+
+  NodeView view(Ref r) const {
+    if (is_leaf(r)) {
+      const Leaf& l = mem_.leaf(r);
+      NodeView v{r, l.corner, 0, mem_.level(r), 0, true, reinterpret_cast<std::uint64_t>(&l), kNil, kNil, {}};
+      v.child.fill(kNil);
+      return v;
+    }
+    const Node& n = mem_.node(r);
+    return {r,    n.corner, n.k,    mem_.level(r), n.nchild, false, reinterpret_cast<std::uint64_t>(&n),
+            kNil, n.down,   n.child};
+  }
+
+  // --- search ----------------------------------------------------------------
+  // Deepest node reachable from n (within n's level) whose cell contains both a and b. n's head must already have
+  // been read. A leaf child ends the walk without being loaded: its tag says it has no cell to enter. With a Walk,
+  // every cell visited is recorded at `lvl`.
+  Ref descend(Ref n, const Point<D>& a, const Point<D>& b, Walk* w, int lvl) const {
+    if (w) {
+      w->len[lvl] = 1;
+      w->cell[lvl][0] = n;
+    }
+    for (;;) {
+      const int k = mem_.known(n).k;
+      int q = quadrant(a, k);
+      if (q != quadrant(b, k)) return n;
+      Ref c = mem_.child(n, q);
+      if (c == kNil || is_leaf(c)) return n;
+      const auto h = mem_.head(c);
+      if (!cell_contains(h.corner, h.k, a) || !cell_contains(h.corner, h.k, b)) return n;
+      n = c;
+      if (w) w->cell[lvl][w->len[lvl]++] = n;
+    }
+  }
+
+  // path[i] = smallest interesting cell of level i containing both a and b.
+  void locate_all(const Point<D>& a, const Point<D>& b, Ref* path, Walk* w) const {
+    Ref n = roots_.back();
+    mem_.head(n);
+    for (int lvl = levels() - 1;; --lvl) {
+      n = descend(n, a, b, w, lvl);
+      path[lvl] = n;
+      if (lvl == 0) break;
+      n = mem_.down(n);
+      mem_.head(n);
+    }
+  }
+
+  // The leaf holding p directly under n, or kNil.
+  Ref leaf_of(Ref n, const Point<D>& p) const {
+    Ref c = mem_.child(n, quadrant(p, mem_.known(n).k));
+    if (c == kNil || !is_leaf(c)) return kNil;
+    return mem_.corner(c) == p ? c : kNil;
+  }
+
+  // --- update ----------------------------------------------------------------
+  int random_height() {
+    int h = std::countr_one(rng_());
+    return h < kMaxLevels - 1 ? h : kMaxLevels - 1;
+  }
+
+  // As SkipQuadtree::insert_at: n is the deepest stored cell of level lvl containing p. `made` comes in as the cell
+  // this insert created at level lvl - 1 (kNil if none) and goes out as the cell created at level lvl.
+  void insert_at(Ref n, const Point<D>& p, int lvl, const Walk& w, Ref& made) {
+    const Ref made_below = made;
+    made = kNil;
+    int q = quadrant(p, mem_.known(n).k);
+    Ref c = mem_.child(n, q);
+    Ref leaf = mem_.new_leaf(p, lvl);
+    if (c == kNil) {
+      mem_.set_child(n, q, leaf);
+      mem_.add_nchild(n, 1);
+      return;
+    }
+    // The occupant c does not contain p (else descend would have entered it); m is the smallest cell holding both.
+    const Point<D> c_corner = mem_.head(c).corner;
+    int k = enclosing_k(c_corner, p);
+    // The same cell one level down contains p and has side k. Either it was there before, so locate_all walked
+    // through it, or this insert has just made it.
+    Ref d = kNil;
+    if (lvl > 0) {
+      const int below = lvl - 1;
+      for (int i = 0; i < w.len[below] && d == kNil; ++i)
+        if (mem_.known(w.cell[below][i]).k == k) d = w.cell[below][i];
+      if (d == kNil && made_below != kNil && mem_.known(made_below).k == k) d = made_below;
+      assert(d != kNil);
+    }
+    Ref m = mem_.new_node(align(p, k), k, lvl);
+    mem_.init_child(m, quadrant(c_corner, k), c);
+    mem_.init_child(m, quadrant(p, k), leaf);
+    mem_.set_child(n, q, m);  // replaces c, so n's child count is unchanged
+    if (d != kNil) mem_.init_down(m, d);
+    made = m;
+  }
+
+  // The parent of the non-root cell n of level lvl: the previous cell on the walk, or, when the walk entered the
+  // level at n, found by descending from the root of the level.
+  Ref parent_of(Ref n, int lvl, const Walk& w) const {
+    const int len = w.len[lvl];
+    if (len >= 2) return w.cell[lvl][len - 2];
+    Ref cur = roots_[static_cast<std::size_t>(lvl)];
+    mem_.head(cur);
+    const Point<D> corner = mem_.known(n).corner;
+    for (;;) {
+      Ref c = mem_.child(cur, quadrant(corner, mem_.known(cur).k));
+      if (c == n) return cur;
+      assert(c != kNil && !is_leaf(c));
+      mem_.head(c);
+      cur = c;
+    }
+  }
+
+  // Removes a non-root node left with a single child.
+  void splice(Ref n, int lvl, const Walk& w) {
+    Ref only = kNil;
+    for (int i = 0; i < kFanout && only == kNil; ++i) only = mem_.child(n, i);
+    Ref par = parent_of(n, lvl, w);
+    const auto hp = mem_.head(par);
+    mem_.set_child(par, quadrant(mem_.known(n).corner, hp.k), only);
+    mem_.free_node(n);
+  }
+
+  // --- range -------------------------------------------------------------------
+  void report(const Point<D>& pt, std::size_t& count, std::vector<Point<D>>* out) const {
+    ++count;
+    if (out) out->push_back(pt);
+  }
+  // Counting needs no read of a leaf: its tag is enough. Listing the points reads them.
+  void report_all(Ref n, std::size_t& count, std::vector<Point<D>>* out) const {
+    for (int q = 0; q < kFanout; ++q) {
+      Ref c = mem_.child(n, q);
+      if (c == kNil) continue;
+      if (is_leaf(c)) {
+        ++count;
+        if (out) out->push_back(mem_.corner(c));
+      } else {
+        report_all(c, count, out);
+      }
+    }
+  }
+  void range_visit(Ref n, const Box<D>& r, const Box<D>& outer, std::size_t& count, std::vector<Point<D>>* out) const {
+    const auto hn = mem_.known(n);
+    const std::int64_t half = std::int64_t{1} << (hn.k - 1);
+    for (int q = 0; q < kFanout; ++q) {
+      Box<D> qb;
+      for (int d = 0; d < D; ++d) {
+        qb.lo[d] = static_cast<std::int64_t>(hn.corner[d]) + ((q >> d) & 1) * half;
+        qb.hi[d] = qb.lo[d] + half - 1;
+      }
+      if (box_disjoint(qb, r)) continue;
+      Ref c = mem_.child(n, q);
+      if (c == kNil) continue;
+      if (is_leaf(c)) {
+        const Point<D> pt = mem_.corner(c);
+        if (box_contains(r, pt)) report(pt, count, out);
+        continue;
+      }
+      const auto h = mem_.head(c);
+      Box<D> cb = cell_box(h.corner, h.k);
+      if (box_disjoint(cb, r)) continue;
+      if (box_inside(outer, cb))
+        report_all(c, count, out);
+      else
+        range_visit(c, r, outer, count, out);
+    }
+  }
+
+  Mem mem_;
+  Tracer* tr_;
+  std::mt19937_64 rng_;
+  std::vector<Ref> roots_;  // roots_[i] is the root of level i
+  std::size_t size_ = 0;
+};
+
+template <int D, class Tracer = NullTracer>
+using Compact32SkipQuadtree = Compact32Impl<D, Tracer, false>;
+template <int D, class Tracer = NullTracer>
+using Tower32SkipQuadtree = Compact32Impl<D, Tracer, true>;  // compact32, relaid out in tower order after the build
+
+}  // namespace sqt

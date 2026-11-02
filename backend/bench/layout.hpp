@@ -10,6 +10,7 @@
 // This header knows nothing about the tree class; experiment.cpp fills a NodeTable from the tree.
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -151,24 +152,34 @@ inline std::vector<std::uint32_t> make_order(const NodeTable& t, Order order) {
   return out;
 }
 
-// Addresses (indexed like t.nodes) when the nodes are packed one after the other in `order` starting at 0:
-// leaves take leaf_bytes and every other node node_bytes. No padding, so a node can straddle a block.
+// Addresses (indexed like t.nodes) when the nodes are packed one after the other in `order` starting at 0: leaves
+// take leaf_bytes and every other node node_bytes. A node starts at a multiple of the largest power of two that is at
+// most its size, up to 64 (a 64-byte node on a block boundary, a 16-byte leaf on a multiple of 16), as an allocator
+// would place it; the gaps this leaves are counted in packed_bytes.
+inline std::uint64_t node_align(std::uint32_t bytes) { return std::min<std::uint64_t>(std::bit_floor(bytes), 64); }
+
 inline std::vector<std::uint64_t> pack(const NodeTable& t, const std::vector<std::uint32_t>& order,
                                        std::uint32_t leaf_bytes, std::uint32_t node_bytes) {
   std::vector<std::uint64_t> addr(t.nodes.size(), 0);
   std::uint64_t next = 0;
   for (std::uint32_t i : order) {
+    std::uint32_t size = t.nodes[i].leaf ? leaf_bytes : node_bytes;
+    std::uint64_t a = node_align(size);
+    next = (next + a - 1) / a * a;
     addr[i] = next;
-    next += t.nodes[i].leaf ? leaf_bytes : node_bytes;
+    next += size;
   }
   return addr;
 }
 
-// Total bytes of a packing.
-inline std::uint64_t packed_bytes(const NodeTable& t, std::uint32_t leaf_bytes, std::uint32_t node_bytes) {
-  std::uint64_t total = 0;
-  for (const auto& n : t.nodes) total += n.leaf ? leaf_bytes : node_bytes;
-  return total;
+// Total bytes of a packing in `order`, gaps included.
+inline std::uint64_t packed_bytes(const NodeTable& t, const std::vector<std::uint32_t>& order, std::uint32_t leaf_bytes,
+                                  std::uint32_t node_bytes) {
+  auto addr = pack(t, order, leaf_bytes, node_bytes);
+  std::uint64_t end = 0;
+  for (std::uint32_t i : order)
+    end = std::max<std::uint64_t>(end, addr[i] + (t.nodes[i].leaf ? leaf_bytes : node_bytes));
+  return end;
 }
 
 // The trace for the new layout. An access keeps its offset inside its node, moved back if it would run past the

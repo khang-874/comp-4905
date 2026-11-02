@@ -74,7 +74,7 @@ static void usage() {
       "  --dist LIST       uniform,clustered,diagonal,nested (default uniform)\n"
       "  --csv FILE        use points from FILE instead of a distribution\n"
       "  --alloc LIST      malloc,arena,scatter              (default malloc)\n"
-      "  --variant LIST    baseline,compact (compact: --alloc arena) (default baseline)\n"
+      "  --variant LIST    baseline,compact,compact32,tower32 (default baseline; others need --alloc arena)\n"
       "  --op LIST         locate,insert,erase,range,nn      (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
       "  --mode M          sim | hw | both | breakdown | layout (default both)\n"

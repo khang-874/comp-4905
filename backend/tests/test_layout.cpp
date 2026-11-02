@@ -79,13 +79,17 @@ int main() {
     V order = make_order(t, Order::TowerDfs);
     auto addr = pack(t, order, 16, 32);
     CHECK((addr == std::vector<std::uint64_t>{0, 64, 96, 32, 80}));
-    CHECK(packed_bytes(t, 16, 32) == 32 + 32 + 16 * 3);
+    CHECK(packed_bytes(t, order, 16, 32) == 112);
+
+    // Alignment: a 64-byte node starts on a block boundary even after a 16-byte leaf.
+    auto aligned = pack(t, order, 16, 64);
+    for (std::size_t i = 0; i < t.nodes.size(); ++i) CHECK(aligned[i] % (t.nodes[i].leaf ? 16 : 64) == 0);
 
     // Rewriting: an access keeps its offset, moved back if it would run past the smaller node.
     std::vector<Event> ev{
-        Event{16, 100, 0, 8, 0, 0},     // node 0, offset 16, still inside 32 bytes
+        Event{16, 100, 0, 8, 0, 0},       // node 0, offset 16, still inside 32 bytes
         Event{64 + 24, 101, 0, 8, 0, 0},  // leaf 1, offset 24; the leaf is now 16 bytes, so offset 8
-        Event{999, 555, 0, 8, 0, 0},    // not in the table: unchanged
+        Event{999, 555, 0, 8, 0, 0},      // not in the table: unchanged
     };
     auto out = remap(ev, t, addr, 16, 32);
     CHECK(out[0].addr == 0 + 16);

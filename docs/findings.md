@@ -105,22 +105,25 @@ Ideal-cache misses per operation, M = 1 MiB (the ideal rows with M = 32 KiB are 
 | 64/64 | veb | 20.8 | 9.65 | 9.23 | 7.51 | 6.90 | 20.66 | 4.75 |
 | 64/64 | tower-dfs | 20.8 | 9.65 | 6.17 | 4.94 | 4.43 | 20.73 | 4.79 |
 | 64/64 | tower-veb | 20.8 | 9.65 | 6.42 | 5.00 | 3.97 | 20.70 | 4.75 |
-| 16/32 | built | 7.2 | 6.80 | 6.44 | 7.59 | 9.24 | 17.17 | 2.54 |
-| 16/32 | bfs | 7.2 | 7.26 | 6.77 | 6.70 | 6.68 | 20.34 | 2.26 |
-| 16/32 | dfs | 7.2 | 7.07 | 5.64 | 4.49 | 4.06 | 18.58 | 2.50 |
-| 16/32 | veb | 7.2 | 7.39 | 5.43 | 4.62 | 4.41 | 18.81 | 2.55 |
-| 16/32 | tower-dfs | 7.2 | 5.19 | 3.70 | 3.16 | 2.93 | 13.49 | 2.25 |
-| 16/32 | tower-veb | 7.2 | 5.23 | 3.63 | 3.06 | 2.61 | 12.93 | 2.35 |
+| 16/32 | built | 8.8 | 6.68 | 6.56 | 7.83 | 9.59 | 16.16 | 2.81 |
+| 16/32 | bfs | 7.6 | 6.66 | 6.78 | 6.84 | 6.85 | 18.02 | 2.35 |
+| 16/32 | dfs | 7.8 | 6.40 | 5.73 | 4.66 | 4.21 | 16.46 | 2.52 |
+| 16/32 | veb | 7.8 | 6.80 | 5.52 | 4.76 | 4.56 | 17.16 | 2.60 |
+| 16/32 | tower-dfs | 7.5 | 4.79 | 3.62 | 3.21 | 2.98 | 12.41 | 2.22 |
+| 16/32 | tower-veb | 7.5 | 4.97 | 3.63 | 3.08 | 2.63 | 12.65 | 2.29 |
 
 - With 64-byte nodes at B = 64 no order changes anything (9.65 for all), as expected: one node, one block.
 - Grouping the copies of a cell across skip levels (tower orders) is the largest single effect once blocks are
   larger than a node: at 64/64 and B = 4K, 10.56 falls to 3.97 to 4.43. Plain depth-first and van Emde Boas order
   help less (6.4 to 6.9); breadth-first does not help. This supports hypothesis 1 (the `down` hop).
-- Smaller nodes (16-byte leaves, 32-byte internal) cut the footprint from 20.8 to 7.2 MB and the machine's
-  last-level misses from 4.78 to about 2.3, without any ordering. Together with a tower order, L1 misses fall from
-  20.75 to 12.9 to 13.5.
+- Smaller nodes (16-byte leaves, 32-byte internal) cut the footprint from 20.8 to 7.5 to 8.8 MB and the machine's
+  last-level misses from 4.78 to between 2.2 and 2.8. Together with a tower order, L1 misses fall from 20.75 to
+  12.4 to 12.7.
 - At small node sizes the order can hurt: `bfs` at 16/32 raises machine L1 misses (20.34 against 17.17 for the
   allocation order), so the order has to be chosen, not assumed.
+- Packing: nodes are placed at a multiple of their size (at most 64), as an allocator would, so a 32-byte node never
+  straddles a block. The first version of these rows packed nodes back to back; the 16/32 rows were redone on
+  2026-11-01 (64/64 was unaffected).
 - Limits: the sizes are assumed, not designed (does a 16-byte leaf hold what a leaf needs? see the node layouts in
   `skip_quadtree.hpp`); the tower orders assume the tree does not change, so they say nothing about updates; one
   seed and one n.
@@ -178,3 +181,73 @@ Simulated misses per operation (L1 / last level), uniform points and queries:
   (n = 1,000,000): the machine's timings varied by tens of percent between runs, so only the counters are firm.
 - Limits: the leaf's level is kept in a side table used only by the tracer and the invariant check (a real build
   would drop it); one seed, one machine; the pools do not support `scatter` or `malloc` placement.
+
+## Where the compact tree's remaining misses are, and what a static layout could reach
+
+Measured 2026-11-01, same setup; compact tree, uniform points and queries, `locate`, machine model.
+
+- **The `down` hop is the main remaining cost.** The first read of a node reached through a `down` link is 18.0 events
+  per locate and 8.46 of the 14.33 L1 misses (59%) and 1.23 of the 2.78 last-level misses (44%) at n = 100,000; at
+  n = 1,000,000 it is 12.30 of 20.41 (60%) and 4.84 of 8.72 (55%). This is the ceiling of what putting a node next to
+  its `down` target could save.
+- **What-if estimate** (`--variant compact --mode layout`, node sizes leaf/internal in bytes; `built` at 16/64 gives
+  14.33 / 2.79, the real tree, so the estimator reproduces it):
+
+| nodes | order | n | machine L1 | machine last level |
+|---|---|---|---|---|
+| 16/64 (now) | built | 100,000 | 14.33 | 2.79 |
+| 16/32 | built | 100,000 | 11.50 | 1.84 |
+| 16/32 | dfs / veb | 100,000 | 13.04 / 12.70 | 2.22 / 2.14 |
+| 16/32 | tower-dfs / tower-veb | 100,000 | 8.99 / 9.19 | 1.80 / 1.83 |
+| 16/64 (now) | built | 1,000,000 | 20.47 | 8.72 |
+| 16/32 | built | 1,000,000 | 16.53 | 6.73 |
+| 16/32 | tower-dfs / tower-veb | 1,000,000 | 13.04 / 13.24 | 5.34 / 5.49 |
+
+- Shrinking the internal node to 32 bytes alone gives 14.33 to 11.50 L1 and 2.79 to 1.84 last level (n = 100,000).
+  A tower order on top gives another 11.50 to 8.99 L1, and almost nothing more for the last level.
+- Depth-first and van Emde Boas order inside a level are worse than the allocation order here; only keeping a cell's
+  copies together helps. An 8-byte leaf instead of 16 changes nothing (8.95 against 8.99).
+- A 32-byte internal node does not fit the current one (36 bytes). It would fit a tree that is never updated: only
+  insert and erase use `parent`, and only the tracer and the invariant check use `level`.
+
+## Compact32 and tower32: 32-byte nodes, and a relayout in tower order
+
+Measured 2026-11-01, same setup as above (`arena` names the pools; seed 1; machine cache model; 20,000 operations of
+which the first fifth warm up; plain `g++ -O2`, not the CMake Release build). Both variants pass the same randomized
+tests as the baseline (2D and 3D, under ASan and UBSan), including a `relayout()` followed by further inserts and
+erases. `tower32` is `compact32` with `relayout()` called once after the build.
+
+Simulated misses per operation (L1 / last level), uniform points and queries:
+
+| operation | n | baseline | compact | compact32 | tower32 |
+|---|---|---|---|---|---|
+| locate | 100,000 | 20.75 / 4.79 | 14.33 / 2.78 | 11.49 / 1.80 | 9.10 / 1.74 |
+| locate | 1,000,000 | 29.21 / 13.28 | 20.41 / 8.71 | 16.50 / 6.72 | 13.16 / 5.41 |
+| insert | 100,000 | 25.03 / 9.26 | 17.12 / 5.33 | 13.16 / 2.91 | 10.87 / 2.80 |
+| insert | 1,000,000 | 32.83 / 17.22 | 22.76 / 11.27 | 17.83 / 8.16 | 14.43 / 6.73 |
+| erase | 100,000 | 23.76 / 8.27 | 20.29 / 5.59 | 17.53 / 2.62 | 14.10 / 2.53 |
+| erase | 1,000,000 | 32.27 / 16.77 | 27.85 / 13.83 | 24.43 / 11.11 | 19.95 / 8.83 |
+| range | 100,000 | 46.59 / 19.53 | 36.72 / 9.80 | 34.08 / 3.04 | 26.34 / 2.95 |
+| range | 1,000,000 | 236.76 / 211.19 | 119.48 / 95.84 | 115.90 / 89.12 | 92.55 / 72.90 |
+| nn | 100,000 | 50.17 / 15.01 | 43.13 / 10.00 | 38.60 / 3.39 | 29.85 / 2.85 |
+| nn | 1,000,000 | 66.87 / 35.31 | 57.41 / 29.84 | 51.71 / 25.38 | 40.94 / 18.77 |
+
+- `compact32` reproduces the estimate for 16/32 nodes in allocation order (11.50 / 1.84) and `tower32` the estimate
+  for the tower order (8.99 / 1.80 at n = 100,000; 13.04 / 5.34 at n = 1,000,000), within 1.5% and 1.3%. The what-if
+  estimator therefore predicted the real trees.
+- For locate, `tower32` takes 56% fewer L1 misses and 64% fewer last-level misses than the baseline at n = 100,000
+  (20.75 to 9.10 and 4.79 to 1.74), and 55% and 59% fewer at n = 1,000,000 (29.21 to 13.16 and 13.28 to 5.41).
+- The steps: dropping `parent` and `level` gives 14.33 to 11.49 L1; the tower order gives a further 11.49 to 9.10.
+- Placing a new cell in the free half of the block of its copy one level down, when the cell is created, changed
+  nothing (11.49 L1 both ways, tried and removed): copies made by one insert are already adjacent, and a copy added by
+  a later insert finds the neighbouring slot taken. The gain needs a global order, hence `relayout()`.
+- Hardware counters (NullTracer, `g++ -O2`, pinned CPU 0, median of 5, two runs), locate: at n = 100,000 L1d load
+  misses 40.5 and 40.7 (baseline), 31.3 and 25.1 (compact), 19.6 and 19.9 (compact32), 20.0 and 20.0 (tower32);
+  last-level 8.2 and 8.3, 9.2 and 5.1, 2.0 and 1.9, 1.1 and 0.9; dTLB 5.1, 3.8 and 1.8, 0.1, 0.1. At n = 1,000,000 L1d 67.5, 52.1 and 48.6, 42.7,
+  33.6 and 33.0; last-level 19.6 and 20.5, 16.1 and 12.4, 9.7 and 9.5, 4.2 and 3.7. Time per locate at n = 100,000: 746
+  and 761 ns (baseline), 511 and 516 (compact32), 393 and 387 (tower32); at n = 1,000,000: 1576 and 1756, 1248 and
+  1200, 827 and 681. The `compact` times varied between runs (1540 and 817 ns at n = 100,000), so only the counters of
+  that row are firm.
+- Limits: one seed, one machine; the layout is measured right after a `relayout()` and before any update; the
+  relayout cost itself is not measured; erase can descend from the root of a level to find a parent (extra reads),
+  which the numbers above include.

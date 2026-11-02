@@ -138,7 +138,8 @@ see what a layout change moved.
 `bench/layout.hpp` answers "what would the misses be if the nodes sat in this order, at these sizes?" without
 writing a tree for it. `experiment.cpp` copies the built tree into a `NodeTable` (id, level, leaf, parent, `down`,
 children, address), `make_order` gives the order (`built`, `bfs`, `dfs`, `veb`, `tower-dfs`, `tower-veb`), `pack`
-assigns addresses one after the other with the chosen leaf and internal node sizes, and `remap` rewrites the recorded
+assigns addresses one after the other (each node at a multiple of its size, at most 64) with the chosen leaf and
+internal node sizes, and `remap` rewrites the recorded
 trace to those addresses before the simulator replays it. `sqt_bench --mode layout --layout LIST --node-size LIST`
 runs it (`--node-size` is `N` or `LEAF/NODE`; read-only operations only). The tree is not changed, so it shows what a
 layout could gain, not that a real tree reaches it: the access pattern is the baseline's. With `built` and 64/64 it
@@ -149,5 +150,21 @@ reproduces the baseline numbers, which is the check to run first. Tested in `tes
 `variant: "compact"` is `CompactSkipQuadtree` (`core/include/sqt/compact_quadtree.hpp`): the same algorithm, with
 32-bit references instead of pointers, a tag bit in each reference that says "leaf", 16-byte leaves (a point and two
 links) and 64-byte internal nodes, each kind in its own pool. A search therefore knows a child is a leaf without
-loading it. It manages its own memory, so `--alloc` has no effect and `validate` accepts `arena` only. It does not
-yet work with `--mode layout` or the Explore tab. See `docs/findings.md` for what it measured.
+loading it. It manages its own memory, so `--alloc` has no effect and `validate` accepts `arena` only. `--mode layout` works on it (to try smaller
+nodes or another order); the Explore tab does not. See `docs/findings.md` for what it measured.
+
+### The compact32 and tower32 variants
+
+`variant: "compact32"` is `Compact32SkipQuadtree` (`core/include/sqt/compact32_quadtree.hpp`): the compact tree with
+the `parent` link and the stored `level` removed, so an internal node is 32 bytes (two per cache line) and a leaf is
+the point alone (8 bytes). The skip level of a node is kept in side tables read only by the tracer and the invariant
+check. Without `parent`, the two places that needed it find the answer another way: insert takes the copy of a new
+cell one level down from the walk `locate_all` just made (`Walk`), and erase takes the parent of a cell left with one
+child from the previous cell on the walk, descending from the root of the level only when the walk entered that level
+at that cell.
+
+`relayout()` re-places every node in tower order: level-0 nodes depth first, each directly followed by its copies on
+the higher levels. It is untraced and changes only addresses. `variant: "tower32"` is `compact32` with `relayout()`
+called once after the build (`kRelayoutAfterBuild`). A relayout is a rebuild, not an update: how quickly the layout
+degrades under inserts and erases is measured in `docs/findings.md`. Placing a new cell next to its copy at
+creation time was tried and changes nothing (see there).

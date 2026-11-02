@@ -59,6 +59,10 @@ class Pool {
   }
   void free(std::uint32_t i) { free_.push_back(i); }
   T* at(std::uint32_t i) const { return reinterpret_cast<T*>(chunks_[i / kChunk] + (i % kChunk) * sizeof(T)); }
+  void swap(Pool& o) {
+    chunks_.swap(o.chunks_);
+    free_.swap(o.free_);
+  }
 
  private:
   void grow() {
@@ -114,6 +118,9 @@ class CompactSkipQuadtree {
     Point<D> corner;
     int k, level, nchild;
     bool leaf;
+    std::uint64_t addr;  // where the node is, for layout experiments
+    Ref parent, down;
+    std::array<Ref, kFanout> child;
     Point<D> raw_corner() const { return corner; }
     std::uint8_t raw_k() const { return static_cast<std::uint8_t>(k); }
     std::uint8_t raw_level() const { return static_cast<std::uint8_t>(level); }
@@ -129,6 +136,7 @@ class CompactSkipQuadtree {
   std::size_t size() const { return size_; }
   int levels() const { return static_cast<int>(roots_.size()); }
   std::size_t node_count() const { return mem_.nodes(); }
+  const std::vector<Ref>& roots() const { return roots_; }
 
   bool contains(const Point<D>& p) {
     tr_->begin(Op::Locate);
@@ -516,9 +524,14 @@ class CompactSkipQuadtree {
   };
 
   NodeView view(Ref r) const {
-    if (is_leaf(r)) return {r, mem_.leaf(r).corner, 0, mem_.level(r), 0, true};
+    if (is_leaf(r)) {
+      const Leaf& l = mem_.leaf(r);
+      NodeView v{r, l.corner, 0, mem_.level(r), 0, true, reinterpret_cast<std::uint64_t>(&l), l.parent, l.down, {}};
+      v.child.fill(kNil);
+      return v;
+    }
     const Node& n = mem_.node(r);
-    return {r, n.corner, n.k, n.level, n.nchild, false};
+    return {r, n.corner, n.k, n.level, n.nchild, false, reinterpret_cast<std::uint64_t>(&n), n.parent, n.down, n.child};
   }
 
   // --- search ----------------------------------------------------------------

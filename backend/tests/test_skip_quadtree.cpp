@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "sqt/compact32_quadtree.hpp"
 #include "sqt/compact_quadtree.hpp"
 #include "sqt/skip_quadtree.hpp"
 #include "sqt/workload.hpp"
@@ -44,6 +45,11 @@ static void run(const std::string& variant, const std::string& dist, const std::
   for (const auto& p : pts) CHECK(tree.insert(p) == ref.insert(p).second, "%s: insert disagrees", tag);
   CHECK(tree.size() == ref.size(), "%s: size %zu vs %zu", tag, tree.size(), ref.size());
   CHECK(tree.check_invariants(&err), "%s: after insert: %s", tag, err.c_str());
+  if constexpr (requires { tree.relayout(); }) {
+    tree.relayout();
+    CHECK(tree.size() == ref.size(), "%s: size after relayout", tag);
+    CHECK(tree.check_invariants(&err), "%s: after relayout: %s", tag, err.c_str());
+  }
 
   for (const auto& p : pts) CHECK(tree.contains(p), "%s: stored point not found", tag);
   for (const auto& q : generate_queries<D>("uniform", pts, 2000, seed + 1))
@@ -123,6 +129,8 @@ int main() {
   static_assert(sizeof(SkipQuadtree<2>::Node) == 64, "2D node should be one cache line");
   static_assert(sizeof(CompactSkipQuadtree<2>::Node) == 64, "2D internal node should be one cache line");
   static_assert(sizeof(CompactSkipQuadtree<2>::Leaf) == 16, "2D leaf should be a quarter of a cache line");
+  static_assert(sizeof(Compact32SkipQuadtree<2>::Node) == 32, "2D internal node should be half a cache line");
+  static_assert(sizeof(Compact32SkipQuadtree<2>::Leaf) == 8, "2D leaf should be a point");
   // A new tree class gets the same loop with its own template in place of SkipQuadtree.
   for (const auto& dist : distribution_names()) {
     for (const char* alloc : {"malloc", "arena", "scatter"})
@@ -137,6 +145,16 @@ int main() {
     run<CompactSkipQuadtree, 3, NullTracer>("compact", dist, "arena", 2000, 11);
     for (std::uint64_t seed = 1; seed <= 5; ++seed)
       run<CompactSkipQuadtree, 2, NullTracer>("compact", dist, "arena", 200, seed);
+    run<Compact32SkipQuadtree, 2, NullTracer>("compact32", dist, "arena", 3000, 42);
+    run<Compact32SkipQuadtree, 2, RecordingTracer>("compact32", dist, "arena", 1500, 7);
+    run<Compact32SkipQuadtree, 3, NullTracer>("compact32", dist, "arena", 2000, 11);
+    for (std::uint64_t seed = 1; seed <= 5; ++seed)
+      run<Compact32SkipQuadtree, 2, NullTracer>("compact32", dist, "arena", 200, seed);
+    run<Tower32SkipQuadtree, 2, NullTracer>("tower32", dist, "arena", 3000, 42);
+    run<Tower32SkipQuadtree, 2, RecordingTracer>("tower32", dist, "arena", 1500, 7);
+    run<Tower32SkipQuadtree, 3, NullTracer>("tower32", dist, "arena", 2000, 11);
+    for (std::uint64_t seed = 1; seed <= 5; ++seed)
+      run<Tower32SkipQuadtree, 2, NullTracer>("tower32", dist, "arena", 200, seed);
   }
   if (failures) {
     std::printf("%d failure(s)\n", failures);

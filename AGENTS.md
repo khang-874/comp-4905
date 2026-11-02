@@ -77,7 +77,8 @@ results/                   benchmark result files, one per run, from any machine
 See `docs/architecture.md`, "Adding a variant". In short: same public operations and tracer calls, a name checked in
 `validate` and in `run_simulated` / `run_hardware` / `run_breakdown` (`bench/experiment.cpp`), and a copy of the loop
 in the tests. Compare variants with `--mode breakdown` as well as the miss counts. Variants so far: `baseline`,
-`compact` (`compact_quadtree.hpp`, own pools, `--alloc arena` only). To estimate what a layout could
+`compact` (`compact_quadtree.hpp`), `compact32` and `tower32` (`compact32_quadtree.hpp`); the last three keep their
+nodes in their own pools, so `--alloc arena` only. To estimate what a layout could
 gain before writing the tree, use `--mode layout` (`docs/architecture.md`).
 
 ## Conventions

@@ -14,6 +14,7 @@
 #include <unordered_set>
 
 #include "perf_counters.hpp"
+#include "sqt/compact32_quadtree.hpp"
 #include "sqt/compact_quadtree.hpp"
 
 namespace sqt {
@@ -50,6 +51,8 @@ std::unique_ptr<Tree> build(const RunConfig& cfg, const std::vector<Point<D>>& p
                             Tracer& tracer) {
   auto tree = std::make_unique<Tree>(alloc, tracer, cfg.seed);
   for (const auto& p : pts) tree->insert(p);
+  if constexpr (requires { Tree::kRelayoutAfterBuild; })
+    if (Tree::kRelayoutAfterBuild) tree->relayout();
   return tree;
 }
 
@@ -62,9 +65,10 @@ std::string validate(const RunConfig& cfg) {
   if (cfg.dist == "csv" && cfg.csv.empty()) return "dist csv needs a file";
   if (!(cfg.warmup_frac >= 0 && cfg.warmup_frac < 1)) return "warmup_frac must be at least 0 and below 1";
   if (cfg.alloc != "malloc" && cfg.alloc != "arena" && cfg.alloc != "scatter") return "unknown allocator: " + cfg.alloc;
-  if (cfg.variant != "baseline" && cfg.variant != "compact") return "unknown variant: " + cfg.variant;
-  if (cfg.variant == "compact" && cfg.alloc != "arena")
-    return "variant compact keeps its nodes in its own pools, so --alloc has no effect; use arena";
+  if (cfg.variant != "baseline" && cfg.variant != "compact" && cfg.variant != "compact32" && cfg.variant != "tower32")
+    return "unknown variant: " + cfg.variant;
+  if (cfg.variant != "baseline" && cfg.alloc != "arena")
+    return "variant " + cfg.variant + " keeps its nodes in its own pools, so --alloc has no effect; use arena";
   for (const char* op : {"locate", "insert", "erase", "range", "nn"})
     if (cfg.op == op) return "";
   return "unknown operation: " + cfg.op;
@@ -232,36 +236,65 @@ json breakdown(const RunConfig& cfg, const CacheModel& model) {
 json run_breakdown(const RunConfig& cfg, const CacheModel& model) {
   if (cfg.variant == "baseline") return breakdown<SkipQuadtree>(cfg, model);
   if (cfg.variant == "compact") return breakdown<CompactSkipQuadtree>(cfg, model);
+  if (cfg.variant == "compact32") return breakdown<Compact32SkipQuadtree>(cfg, model);
+  if (cfg.variant == "tower32") return breakdown<Tower32SkipQuadtree>(cfg, model);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
 namespace {
 
-// The nodes of the tree, with their links and current addresses, for layout.hpp.
+// The nodes of the tree, with their links and current addresses, for layout.hpp. A tree with a roots() method
+// (CompactSkipQuadtree) hands the links out through its NodeView; the baseline through its raw_* getters.
 template <class Tree>
 NodeTable node_table(const Tree& tree) {
-  using Node = typename Tree::Node;
   NodeTable t;
-  std::unordered_map<const Node*, std::uint32_t> index;
-  tree.for_each_node([&](const Node& n) {
-    LayoutNode ln;
-    ln.id = n.raw_id();
-    ln.level = n.raw_level();
-    ln.leaf = n.raw_leaf();
-    ln.addr = reinterpret_cast<std::uint64_t>(&n);
-    index[&n] = static_cast<std::uint32_t>(t.nodes.size());
-    t.by_id[ln.id] = index[&n];
-    t.nodes.push_back(std::move(ln));
-  });
-  tree.for_each_node([&](const Node& n) {
-    LayoutNode& ln = t.nodes[index.at(&n)];
-    if (n.raw_parent()) ln.parent = index.at(n.raw_parent());
-    if (n.raw_down()) ln.down = index.at(n.raw_down());
-    for (const Node* c : n.raw_children())
-      if (c) ln.children.push_back(index.at(c));
-  });
-  for (int level = 0; level < tree.levels(); ++level) t.roots.push_back(index.at(tree.root(level)));
-  return t;
+  if constexpr (requires { tree.roots(); }) {
+    using Ref = typename Tree::Ref;
+    std::unordered_map<Ref, std::uint32_t> index;
+    std::vector<typename Tree::NodeView> views;
+    tree.for_each_node([&](const auto& v) {
+      index[v.id] = static_cast<std::uint32_t>(views.size());
+      views.push_back(v);
+    });
+    auto idx = [&](Ref r) { return r == Tree::kNil ? kNone : index.at(r); };
+    for (const auto& v : views) {
+      LayoutNode ln;
+      ln.id = v.id;
+      ln.level = static_cast<std::uint8_t>(v.level);
+      ln.leaf = v.leaf;
+      ln.addr = v.addr;
+      ln.parent = idx(v.parent);
+      ln.down = idx(v.down);
+      for (Ref c : v.child)
+        if (c != Tree::kNil) ln.children.push_back(index.at(c));
+      t.by_id[ln.id] = static_cast<std::uint32_t>(t.nodes.size());
+      t.nodes.push_back(std::move(ln));
+    }
+    for (Ref r : tree.roots()) t.roots.push_back(index.at(r));
+    return t;
+  } else {
+    using Node = typename Tree::Node;
+    std::unordered_map<const Node*, std::uint32_t> index;
+    tree.for_each_node([&](const Node& n) {
+      LayoutNode ln;
+      ln.id = n.raw_id();
+      ln.level = n.raw_level();
+      ln.leaf = n.raw_leaf();
+      ln.addr = reinterpret_cast<std::uint64_t>(&n);
+      index[&n] = static_cast<std::uint32_t>(t.nodes.size());
+      t.by_id[ln.id] = index[&n];
+      t.nodes.push_back(std::move(ln));
+    });
+    tree.for_each_node([&](const Node& n) {
+      LayoutNode& ln = t.nodes[index.at(&n)];
+      if (n.raw_parent()) ln.parent = index.at(n.raw_parent());
+      if (n.raw_down()) ln.down = index.at(n.raw_down());
+      for (const Node* c : n.raw_children())
+        if (c) ln.children.push_back(index.at(c));
+    });
+    for (int level = 0; level < tree.levels(); ++level) t.roots.push_back(index.at(tree.root(level)));
+    return t;
+  }
 }
 
 template <template <int, class> class TreeT>
@@ -291,7 +324,8 @@ json layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, const 
   for (const LayoutSpec& spec : specs) {
     Order order{};
     parse_order(spec.order, &order);
-    auto addr = pack(table, make_order(table, order), spec.leaf_bytes, spec.node_bytes);
+    auto sequence = make_order(table, order);
+    auto addr = pack(table, sequence, spec.leaf_bytes, spec.node_bytes);
     std::vector<Event> events = remap(tracer.events, table, addr, spec.leaf_bytes, spec.node_bytes);
 
     json ms = json::array();
@@ -319,7 +353,7 @@ json layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, const 
     out["layouts"].push_back({{"order", spec.order},
                               {"leaf_bytes", spec.leaf_bytes},
                               {"node_bytes", spec.node_bytes},
-                              {"bytes", packed_bytes(table, spec.leaf_bytes, spec.node_bytes)},
+                              {"bytes", packed_bytes(table, sequence, spec.leaf_bytes, spec.node_bytes)},
                               {"models", ms},
                               {"distinct_blocks", distinct / counted}});
   }
@@ -337,14 +371,17 @@ json run_layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, co
     if (spec.leaf_bytes < 8 || spec.node_bytes < 8) throw std::invalid_argument("node sizes must be at least 8 bytes");
   }
   if (cfg.variant == "baseline") return layouts<SkipQuadtree>(cfg, models, specs);
-  if (cfg.variant == "compact")
-    throw std::invalid_argument("layouts re-place the baseline's nodes; compact is already compact");
+  if (cfg.variant == "compact") return layouts<CompactSkipQuadtree>(cfg, models, specs);
+  if (cfg.variant == "compact32") return layouts<Compact32SkipQuadtree>(cfg, models, specs);
+  if (cfg.variant == "tower32") return layouts<Tower32SkipQuadtree>(cfg, models, specs);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
 json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) {
   if (cfg.variant == "baseline") return simulated<SkipQuadtree>(cfg, models);
   if (cfg.variant == "compact") return simulated<CompactSkipQuadtree>(cfg, models);
+  if (cfg.variant == "compact32") return simulated<Compact32SkipQuadtree>(cfg, models);
+  if (cfg.variant == "tower32") return simulated<Tower32SkipQuadtree>(cfg, models);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
@@ -416,6 +453,8 @@ json hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
 json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
   if (cfg.variant == "baseline") return hardware<SkipQuadtree>(cfg, repeats, pin_cpu);
   if (cfg.variant == "compact") return hardware<CompactSkipQuadtree>(cfg, repeats, pin_cpu);
+  if (cfg.variant == "compact32") return hardware<Compact32SkipQuadtree>(cfg, repeats, pin_cpu);
+  if (cfg.variant == "tower32") return hardware<Tower32SkipQuadtree>(cfg, repeats, pin_cpu);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
