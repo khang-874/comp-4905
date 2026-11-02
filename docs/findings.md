@@ -251,3 +251,37 @@ Simulated misses per operation (L1 / last level), uniform points and queries:
 - Limits: one seed, one machine; the layout is measured right after a `relayout()` and before any update; the
   relayout cost itself is not measured; erase can descend from the root of a level to find a parent (extra reads),
   which the numbers above include.
+
+## How fast the tower layout degrades under updates, and what a relayout costs
+
+Measured 2026-11-01 with a throwaway program (not in the repository yet: it builds a `compact32` tree, optionally calls
+`relayout()`, then does batches of alternating erase and insert so the size stays n, and after each batch traces 20,000
+uniform locates with the machine model, the first fifth warm-up; the erased points are the original ones in random
+order, the inserted ones fresh uniform points; one seed). `u` is the number of updates, half erases and half inserts,
+so u = 2n has replaced every original point. Locate misses per operation, L1 / last level:
+
+| updates | n = 100,000 `tower32` | n = 100,000 `compact32` | n = 1,000,000 `tower32` | n = 1,000,000 `compact32` |
+|---|---|---|---|---|
+| 0 | 9.14 / 1.75 | 11.52 / 1.80 | 13.18 / 5.39 | 16.54 / 6.70 |
+| 0.1 n | 9.39 / 1.76 | 11.69 / 1.81 | 13.43 / 5.49 | 16.69 / 6.76 |
+| 0.25 n | 9.68 / 1.77 | 11.89 / 1.81 | 13.83 / 5.65 | 16.92 / 6.85 |
+| 0.5 n | 10.04 / 1.80 | 12.14 / 1.82 | 14.34 / 5.86 | 17.20 / 6.97 |
+| 1 n | 10.55 / 1.82 | 12.38 / 1.83 | 15.34 / 6.27 | 17.90 / 7.21 |
+| 2 n | 11.56 / 1.87 | 13.01 / 1.86 | 16.24 / 6.81 | 18.21 / 7.53 |
+| then `relayout()` again | 9.17 / 1.74 | 9.17 / 1.74 | 13.05 / 5.40 | (not run) |
+
+- The layout degrades gradually, not suddenly. After n updates `tower32` has 1.4 more L1 misses per locate than when
+  fresh at n = 100,000 (9.14 to 10.55, +15%) and 2.2 more at n = 1,000,000 (13.18 to 15.34, +16%). Its lead over a
+  `compact32` tree that was never relaid out shrinks from 2.4 to 1.8 (n = 100,000) and from 3.4 to 2.6
+  (n = 1,000,000), but does not vanish; even after 2n updates it is ahead (11.56 against 13.01).
+- `compact32` degrades too (11.52 to 13.01 over 2n updates), so some of the loss is general fragmentation from
+  updates and not the tower order alone.
+- A second `relayout()` brings the tree back to its fresh figure (9.17 and 13.05), so the loss is layout, not
+  structure.
+- Cost of `relayout()`, wall time on this machine, `g++ -O2`, not tuned (it keeps a `std::map` of the level-0 leaves
+  and an `unordered_map` of the towers): 138 ms for 325,000 nodes (n = 100,000) and 2.2 s for 3.2 million nodes
+  (n = 1,000,000), about 430 to 690 ns per node. Relaying out every n updates therefore adds roughly 1.4 us
+  (n = 100,000) to 2.2 us (n = 1,000,000) per update; every 4n updates, a quarter of that. A locate takes about 400 to
+  800 ns here, so this is a real cost against a single update and should be weighed, not assumed free.
+- Limits: one seed; the update mix is erase-insert pairs on uniform points; the relayout's own cache misses and the
+  cost of a relayout running while the tree is in use (it blocks all operations as written) are not measured.
