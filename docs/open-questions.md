@@ -55,6 +55,27 @@ Questions that came up while reading the code. Each has what we know so far and 
    The code is generic in `D` and the tests run `D = 3`, but bench, server and frontend wire only `D = 2`.
    *Settle by:* wire `D = 3` into bench (listed under "Not done yet" in `AGENTS.md`).
 
+## Related work
+
+R1. **Skiplists with Foresight: Skipping Cache Misses** (Cory, Sulimany, Petrank, Technion; arXiv 2606.13321,
+   June 2026). Read on 2026-11-01: abstract, introduction, preliminaries, the space-overhead section and parts of
+   the evaluation, not the whole paper. Check the details against the paper before citing them.
+   - *Foresight:* each node stores a copy of its successor's key at every level, so a search decides to move right
+     or go down without loading the next node. The authors estimate new node accesses per level fall from 1 to 0.5;
+     they report up to 45% higher throughput in microbenchmarks and up to 15% end to end in DBx1000. Cost: 8 bytes per
+     next-pointer (12.5% to 60% relative space overhead depending on the design) and keys of at most 8 bytes; much of
+     the paper is about keeping the copy consistent under concurrent updates.
+   - *Towers:* the paper distinguishes array-based towers (one contiguous node per element across levels) from
+     linked-list-based towers (one node per level plus a down pointer) and says array-based towers "typically provide
+     better locality". Our skip quadtree is the linked-list kind (a node per level with `down`); keeping a cell's
+     copies adjacent is the quadtree version of an array-based tower. That is not new, so the paper should not claim it.
+   - *Relation to this project:* copying a child's cell into its parent is the Foresight idea. In the compact tree the
+     tag bit (leaf or not, in the reference) already gets most of it; copying the corner and size would save at most
+     about 0.8 of 14.33 L1 misses per locate (`docs/findings.md`). The 1 to 0.5 estimate is for skiplists and has not
+     been re-derived for a quadtree.
+   *Settle by:* if the paper compares with Foresight, cite it for storing neighbour information in the node already
+   read, report the tag bit as a lighter form of it, and report the stage-2 estimate as a negative result.
+
 ## Reading plan
 
 7. What does `tests/test_skip_quadtree.cpp` compare the tree against, and why does it run several `dist` and
