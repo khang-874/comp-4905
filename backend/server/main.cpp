@@ -273,30 +273,46 @@ json simulate_session(const Session& s, const json& body, const MachineInfo& mac
           {"by_node", {{"id", nid}, {"accesses", nacc}, {"misses", nmiss}}}};
 }
 
-// A grid of fresh experiments, optionally with hardware counters.
+// A grid of fresh experiments, optionally with hardware counters, the miss breakdown, and the locate cost after
+// updates (the last one is attached to the runs whose operation is locate).
 json sweep(const json& body, const MachineInfo& machine, const std::string& results_dir) {
   RunConfig base = config_from(body);
   auto ns = body.value("ns", std::vector<std::size_t>{1000, 10000, 100000});
   auto dists = body.value("dists", std::vector<std::string>{base.dist});
   auto allocs = body.value("allocs", std::vector<std::string>{base.alloc});
   auto variants = body.value("variants", std::vector<std::string>{base.variant});
+  auto ops = body.value("ops", std::vector<std::string>{base.op});
   auto blocks = body.value("Bs", std::vector<std::uint64_t>{64});
   auto sizes = body.value("Ms", std::vector<std::uint64_t>{32768});
   bool hardware = body.value("hardware", false);
-  if (ns.size() * dists.size() * allocs.size() * variants.size() > 200) throw BadRequest("too many runs in one sweep");
+  bool breakdown = body.value("breakdown", false);
+  auto churn = body.value("churn", std::vector<double>{});
+  if (ns.size() * dists.size() * allocs.size() * variants.size() * ops.size() > 200)
+    throw BadRequest("too many runs in one sweep");
+  if (!churn.empty() && std::find(ops.begin(), ops.end(), "locate") == ops.end())
+    throw BadRequest("the updates measurement is of locate: include locate among the operations");
   auto models = default_models(machine, blocks, sizes);
 
   json runs = json::array();
   for (const auto& dist : dists)
     for (const auto& alloc : allocs)
       for (const auto& variant : variants)
-        for (std::size_t n : ns) {
-          json overrides = {{"n", n}, {"dist", dist}, {"alloc", alloc}, {"variant", variant}};
-          RunConfig cfg = config_from(overrides, base);
-          json run = {{"config", to_json(cfg)}, {"sim", run_simulated(cfg, models)}};
-          if (hardware) run["hw"] = run_hardware(cfg, body.value("repeats", 3), -1);
-          runs.push_back(std::move(run));
-        }
+        for (const auto& op : ops)
+          for (std::size_t n : ns) {
+            json overrides = {{"n", n}, {"dist", dist}, {"alloc", alloc}, {"variant", variant}, {"op", op}};
+            RunConfig cfg = config_from(overrides, base);
+            json run = {{"config", to_json(cfg)}, {"sim", run_simulated(cfg, models)}};
+            if (hardware) run["hw"] = run_hardware(cfg, body.value("repeats", 3), -1);
+            if (breakdown) run["breakdown"] = run_breakdown(cfg, models[0]);
+            if (!churn.empty() && op == "locate") {
+              try {
+                run["churn"] = run_churn(cfg, models, churn);
+              } catch (const std::invalid_argument& e) {
+                throw BadRequest(e.what());
+              }
+            }
+            runs.push_back(std::move(run));
+          }
   json doc = make_result(machine, body.value("label", ""), std::move(runs));
   if (body.value("save", false) && !results_dir.empty()) doc["file"] = save_result(doc, results_dir);
   return doc;
@@ -348,6 +364,7 @@ int main(int argc, char** argv) {
             json j = to_json(machine);
             j["distributions"] = distribution_names();
             j["allocators"] = {"malloc", "arena", "scatter"};
+            j["variants"] = variant_names();
             j["operations"] = {"locate", "insert", "erase", "range", "nn"};
             j["max_events"] = kMaxEvents;
             return j;

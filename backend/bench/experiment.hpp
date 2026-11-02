@@ -142,6 +142,18 @@ struct LayoutSpec {
 nlohmann::json run_layouts(const RunConfig& cfg, const std::vector<CacheModel>& models,
                            const std::vector<LayoutSpec>& specs);
 
+// The tree variants this build knows, in the order to show them.
+std::vector<std::string> variant_names();
+
+// How a tree's locate cost changes as it is updated. Builds the tree (untraced), then for each fraction f of
+// `fractions` (sorted, at most 4) has done 2 * round(f * n / 2) updates, alternating an erase of an original point
+// and an insert of a fresh one so the size stays n, and after each traces sim_queries locates (queries as
+// cfg.query_mode says, drawn from the points currently stored) and replays them through every model. Variants with a
+// relayout() (tower32) get one more point, `relayout: true`, after a relayout at the last fraction, and the time it
+// took. Throws std::invalid_argument for a csv distribution (it needs fresh points of the same kind).
+nlohmann::json run_churn(const RunConfig& cfg, const std::vector<CacheModel>& models,
+                         const std::vector<double>& fractions);
+
 // Runs `queries` operations on the uninstrumented tree under hardware
 // counters, `repeats` times on a fresh tree. pin_cpu < 0 leaves affinity alone.
 nlohmann::json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu);

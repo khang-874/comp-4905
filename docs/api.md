@@ -15,7 +15,7 @@ Run configuration, used by build, op and sweep. All optional.
 | `n` | 100000 | number of points generated (duplicates are dropped by the tree), at most 2,000,000 |
 | `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested` |
 | `alloc` | `malloc` | `malloc`, `arena`, `scatter` |
-| `variant` | `baseline` | tree implementation; only `baseline` exists so far. `/api/build` accepts `baseline` only; `/api/sweep` takes a list as `variants` |
+| `variant` | `baseline` | tree implementation: `baseline`, `compact`, `compact32`, `tower32` (listed by `/api/machine`). All but `baseline` need `alloc` `arena`. `/api/build` accepts `baseline` only; `/api/sweep` takes a list as `variants` |
 | `op` | `locate` | `locate`, `insert`, `erase`, `range`, `nn` |
 | `query_mode` | `uniform` | `uniform` (anywhere) or `data` (at stored points) |
 | `seed` | 1 | seed for points, promotion coin flips and scatter order |
@@ -31,7 +31,7 @@ Cache level: `{"name": "L1", "block": 64, "size": 49152, "assoc": 12}`; `assoc` 
 
 ### `GET /api/machine`
 Host, CPU, kernel, compiler, cores, `thp`, detected `caches` (closest first), `caches_detected`, and the lists
-of valid `distributions`, `allocators`, `operations`, plus `max_events`.
+of valid `distributions`, `allocators`, `variants`, `operations`, plus `max_events`.
 
 ### `POST /api/build`
 Body: run configuration. Replaces the session tree. Returns `points`, `levels`, `nodes`, `node_bytes`,
@@ -67,10 +67,14 @@ three ways: `op_misses` / `op_accesses` (per operation), `by_skip_level`, `by_no
 `misses`).
 
 ### `POST /api/sweep`
-Runs fresh experiments for every combination of `ns`, `dists`, `allocs` (arrays; default to the single values
-in the run configuration). Further fields: `Bs`, `Ms` (ideal-cache block and cache sizes), `hardware` (also
-measure counters), `repeats` (default 3), `label`, `save` (write to the results directory). Returns a result
-document; `file` is set when saved.
+Runs fresh experiments for every combination of `ns`, `dists`, `allocs`, `variants` and `ops` (arrays; default to the
+single values in the run configuration; at most 200 runs). Further fields: `Bs`, `Ms` (ideal-cache block and cache
+sizes), `hardware` (also measure counters), `repeats` (default 3), `breakdown` (also record where the misses come
+from, as `sqt_bench --mode breakdown`), `churn` (an array of update fractions, for example `[0, 0.1, 0.25, 0.5, 1, 2]`:
+also measure locate misses after that many updates, as `sqt_bench --mode churn`; it is attached to the runs whose
+operation is `locate`, so `ops` must include `locate`), `label`, `save` (write to the results directory). Returns a
+result document; `file` is set when saved. A variant other than `baseline` with an `alloc` other than `arena` is
+rejected.
 
 ### `GET /api/results`, `GET /api/results/<name>.json`
 List and read saved result documents.
@@ -114,6 +118,14 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
         "by_bytes": [ { "bytes": 16, "events": ..., "misses": [...] }, ... ],
         "distinct_nodes": 36.4, "distinct_blocks": 36.4
       },
+      "churn": {
+        "tree": { ... },
+        "points": [
+          { "updates": 0, "fraction": 0.0, "ops": 16000,
+            "models": [ { "name": "machine", "levels": [...], "miss_per_op": [9.1, 4.8, 1.7] }, ... ] },
+          { "updates": 200000, "fraction": 2.0, "relayout": true, "relayout_ms": 140, "ops": 16000, "models": [...] }
+        ]
+      },
       "layout": {
         "tree": { ... }, "ops": 20000, "warmup_ops": 4000,
         "layouts": [
@@ -127,7 +139,7 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
 ```
 
 `sim` or `hw` is absent when that mode was not run; `breakdown` is present only for `sqt_bench --mode breakdown`
-and `layout` only for `--mode layout` (misses of the recorded trace when the nodes are re-placed in each listed
+`churn` only for `--mode churn` (and sweeps with `churn`), and `layout` only for `--mode layout` (misses of the recorded trace when the nodes are re-placed in each listed
 order and node size; `distinct_blocks` uses the first model's first block size)
 (figures are per counted operation; `misses[i]` is the number of accesses that missed cache level `i`, each access
 counted once even when it straddles two blocks). A `null` counter was unavailable. `docs/measurement.md`

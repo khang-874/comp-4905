@@ -254,10 +254,12 @@ Simulated misses per operation (L1 / last level), uniform points and queries:
 
 ## How fast the tower layout degrades under updates, and what a relayout costs
 
-Measured 2026-11-01 with a throwaway program (not in the repository yet: it builds a `compact32` tree, optionally calls
-`relayout()`, then does batches of alternating erase and insert so the size stays n, and after each batch traces 20,000
-uniform locates with the machine model, the first fifth warm-up; the erased points are the original ones in random
-order, the inserted ones fresh uniform points; one seed). `u` is the number of updates, half erases and half inserts,
+Measured 2026-11-01 first with a throwaway program, then reproduced with `sqt_bench --mode churn` (for example
+`build/sqt_bench --n 100000 --alloc arena --variant compact32,tower32 --mode churn --out ''`; the same figures to
+within 0.05 L1 misses; the Compare variants tab draws it). It builds a tree, relays it out for `tower32`, then does
+batches of alternating erase and insert so the size stays n, and after each batch traces 20,000 uniform locates with
+the machine model, the first fifth warm-up; the erased points are the original ones in random order, the inserted
+ones fresh uniform points; one seed. `u` is the number of updates, half erases and half inserts,
 so u = 2n has replaced every original point. Locate misses per operation, L1 / last level:
 
 | updates | n = 100,000 `tower32` | n = 100,000 `compact32` | n = 1,000,000 `tower32` | n = 1,000,000 `compact32` |

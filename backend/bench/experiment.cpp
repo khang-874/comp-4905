@@ -377,6 +377,99 @@ json run_layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, co
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
+namespace {
+
+// Misses per locate of the tree as it is now: traces sim_queries locates and replays them through every model.
+template <class Tree>
+json churn_point(Tree& tree, RecordingTracer& tracer, const RunConfig& cfg, const std::vector<Point<D>>& live,
+                 const std::vector<CacheModel>& models) {
+  tracer.clear();
+  tracer.enabled = true;
+  for (const auto& q : generate_queries<D>(cfg.query_mode, live, cfg.sim_queries, cfg.seed + 3000)) tree.contains(q);
+  tracer.enabled = false;
+  std::size_t ops = tracer.ops.size();
+  std::size_t warm_ops = warmup_ops(ops, cfg.warmup_frac);
+  if (warm_ops >= ops) return {{"ops", 0}, {"models", json::array()}};
+  std::size_t count_from = tracer.ops[warm_ops].first;
+  double counted = static_cast<double>(ops - warm_ops);
+  json ms = json::array();
+  for (const CacheModel& model : models) {
+    SimResult r = simulate(tracer.events, model.levels, count_from);
+    json levels = json::array(), miss = json::array();
+    for (std::size_t i = 0; i < model.levels.size(); ++i) {
+      levels.push_back(to_json(model.levels[i]));
+      miss.push_back(static_cast<double>(r.misses[i]) / counted);
+    }
+    ms.push_back({{"name", model.name}, {"levels", levels}, {"miss_per_op", miss}});
+  }
+  return {{"ops", ops - warm_ops}, {"models", ms}};
+}
+
+template <template <int, class> class TreeT>
+json churn(const RunConfig& cfg, const std::vector<CacheModel>& models, const std::vector<double>& fractions) {
+  using Tree = TreeT<D, RecordingTracer>;
+  RunConfig pool_cfg = cfg;
+  pool_cfg.n = 2 * cfg.n;  // the first n points are stored, the rest are fresh ones to insert
+  auto all = make_points<D>(pool_cfg);
+  std::vector<Point<D>> live(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(cfg.n));
+  std::vector<Point<D>> fresh(all.begin() + static_cast<std::ptrdiff_t>(cfg.n), all.end());
+  auto alloc = make_allocator(cfg.alloc, sizeof(typename Tree::Node), 4 * all.size(), cfg.seed);
+  RecordingTracer tracer;
+  tracer.enabled = false;
+  auto tree = build<Tree>(cfg, live, *alloc, tracer);
+
+  std::vector<std::size_t> order(live.size());
+  for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+  std::mt19937_64 rng(cfg.seed + 2000);
+  std::shuffle(order.begin(), order.end(), rng);
+
+  json out = {{"tree", tree_stats(*tree)}, {"points", json::array()}};
+  std::size_t pairs_done = 0;
+  std::size_t updates = 0;
+  for (double f : fractions) {
+    auto pairs = static_cast<std::size_t>(std::llround(f * static_cast<double>(cfg.n) / 2));
+    for (; pairs_done < pairs && pairs_done < fresh.size(); ++pairs_done) {
+      std::size_t i = order[pairs_done];
+      tree->erase(live[i]);
+      tree->insert(fresh[pairs_done]);
+      live[i] = fresh[pairs_done];
+    }
+    updates = 2 * pairs_done;
+    json pt = churn_point(*tree, tracer, cfg, live, models);
+    pt["updates"] = updates;
+    pt["fraction"] = f;
+    out["points"].push_back(std::move(pt));
+  }
+  if constexpr (requires { tree->relayout(); }) {
+    auto t0 = std::chrono::steady_clock::now();
+    tree->relayout();
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    json pt = churn_point(*tree, tracer, cfg, live, models);
+    pt["updates"] = updates;
+    pt["fraction"] = fractions.empty() ? 0.0 : fractions.back();
+    pt["relayout"] = true;
+    pt["relayout_ms"] = ms;
+    out["points"].push_back(std::move(pt));
+  }
+  return out;
+}
+
+}  // namespace
+
+std::vector<std::string> variant_names() { return {"baseline", "compact", "compact32", "tower32"}; }
+
+json run_churn(const RunConfig& cfg, const std::vector<CacheModel>& models, const std::vector<double>& fractions) {
+  if (cfg.dist == "csv") throw std::invalid_argument("updates need a generated distribution, not csv");
+  for (std::size_t i = 0; i < fractions.size(); ++i)
+    if (!(fractions[i] >= 0 && fractions[i] <= 4) || (i > 0 && fractions[i] < fractions[i - 1]))
+      throw std::invalid_argument("update fractions must be sorted and between 0 and 4");
+  if (cfg.variant == "baseline") return churn<SkipQuadtree>(cfg, models, fractions);
+  if (cfg.variant == "compact") return churn<CompactSkipQuadtree>(cfg, models, fractions);
+  if (cfg.variant == "compact32") return churn<Compact32SkipQuadtree>(cfg, models, fractions);
+  if (cfg.variant == "tower32") return churn<Tower32SkipQuadtree>(cfg, models, fractions);
+  throw std::invalid_argument("unknown variant: " + cfg.variant);
+}
+
 json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) {
   if (cfg.variant == "baseline") return simulated<SkipQuadtree>(cfg, models);
   if (cfg.variant == "compact") return simulated<CompactSkipQuadtree>(cfg, models);
