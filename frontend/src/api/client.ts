@@ -19,6 +19,7 @@ export interface Machine {
   caches_detected: boolean;
   distributions: string[];
   allocators: string[];
+  variants?: string[];
   operations: string[];
   max_events: number;
 }
@@ -125,8 +126,49 @@ export interface HwCounter {
   min_running: number;
 }
 
+// One row of a breakdown: accesses per operation and, per cache level, how many of them missed.
+export interface BreakdownRow {
+  events: number;
+  misses: number[];
+}
+
+// Where one operation's misses come from (sqt_bench --mode breakdown; sweep option `breakdown`).
+export interface Breakdown {
+  variant: string;
+  model: string;
+  cache_levels: string[];
+  ops: number;
+  skip_levels: number;
+  nodes: number;
+  node_bytes: number;
+  leaf_bytes?: number;
+  total: BreakdownRow;
+  by_skip_level: (BreakdownRow & { level: number })[];
+  by_kind: { internal: BreakdownRow; leaf: BreakdownRow };
+  by_bytes: (BreakdownRow & { bytes: number })[];
+  distinct_nodes: number;
+  distinct_blocks: number;
+}
+
+// Locate misses after batches of updates (sqt_bench --mode churn; sweep option `churn`).
+export interface ChurnPoint {
+  updates: number;
+  fraction: number; // updates / n
+  ops: number;
+  relayout?: boolean; // measured right after a relayout()
+  relayout_ms?: number;
+  models: { name: string; levels: CacheLevel[]; miss_per_op: number[] }[];
+}
+
+export interface Churn {
+  tree: TreeStats;
+  points: ChurnPoint[];
+}
+
 export interface Run {
   config: RunConfig;
+  breakdown?: Breakdown;
+  churn?: Churn;
   sim?: { tree: TreeStats; ops: number; warmup_ops: number; models: SimModelResult[] };
   hw?: {
     ops: number;

@@ -2,10 +2,10 @@
 // overlays saved result files, including ones produced on other machines.
 
 import { useEffect, useMemo, useState } from "react";
-import { api, type ResultDoc } from "@/api/client";
+import { useResults } from "@/state/results";
 import { useStore } from "@/state/store";
 import { MetricChart } from "./MetricChart";
-import { allMetrics, type Source } from "./metrics";
+import { allMetrics } from "./metrics";
 import { ResultSources } from "./ResultSources";
 import { SweepForm } from "./SweepForm";
 
@@ -20,30 +20,18 @@ const DEFAULT_CHARTS = [
 // left out; the loaded results and chosen metrics are kept.
 export function CurvesTab({ active }: { active: boolean }) {
   const machine = useStore((s) => s.machine)!;
-  const [sources, setSources] = useState<Source[]>([]);
+  const sources = useResults((s) => s.sources);
+  const load = useResults((s) => s.load);
+  const add = useResults((s) => s.add);
+  const toggle = useResults((s) => s.toggle);
   const [charts, setCharts] = useState(DEFAULT_CHARTS);
   const metrics = useMemo(() => allMetrics(sources), [sources]);
 
-  // Saved files start unticked except the newest, to keep the charts readable.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const { files } = await api.resultFiles();
-      const docs = await Promise.all(files.reverse().map(async (name) => ({ name, doc: await api.resultFile(name) })));
-      if (cancelled) return;
-      setSources((prev) => [...prev, ...docs.map((d, i) => ({ ...d, shown: i === 0 && prev.length === 0 }))]);
-    })().catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const addSweep = (doc: ResultDoc) =>
-    setSources((prev) => [{ name: doc.file ?? `sweep ${prev.length + 1} (not saved)`, doc, shown: true }, ...prev]);
+  useEffect(() => void load(), [load]);
 
   return (
     <div className="h-full overflow-y-auto">
-      <SweepForm machine={machine} onResult={addSweep} />
+      <SweepForm machine={machine} onResult={add} />
       <div className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-2.5">
         {active &&
           charts.map((metric, i) => (
@@ -56,10 +44,7 @@ export function CurvesTab({ active }: { active: boolean }) {
             />
           ))}
       </div>
-      <ResultSources
-        sources={sources}
-        onToggle={(i, shown) => setSources((prev) => prev.map((s, j) => (j === i ? { ...s, shown } : s)))}
-      />
+      <ResultSources sources={sources} onToggle={toggle} />
     </div>
   );
 }

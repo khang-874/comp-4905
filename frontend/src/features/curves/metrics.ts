@@ -37,6 +37,9 @@ export function metricsOf(run: Run): Map<string, number> {
 export function collect(sources: Source[], metric: string): Series[] {
   const shown = sources.filter((s) => s.shown);
   const hosts = new Set(shown.map((s) => s.doc.machine.host));
+  // The variant is named in the label only when it tells runs apart or is not the baseline.
+  const variants = new Set(shown.flatMap((s) => s.doc.runs.map((r) => r.config.variant ?? "baseline")));
+  const showVariant = variants.size > 1 || !variants.has("baseline");
   const byKey = new Map<string, Series>();
   for (const src of shown) {
     for (const run of src.doc.runs) {
@@ -44,6 +47,7 @@ export function collect(sources: Source[], metric: string): Series[] {
       if (v === undefined) continue;
       const c = run.config;
       const parts = [c.dist, c.alloc, c.op];
+      if (showVariant) parts.unshift(c.variant ?? "baseline");
       if (hosts.size > 1) parts.unshift(src.doc.machine.host);
       if (src.doc.label) parts.push(src.doc.label);
       const label = parts.join(" · ");

@@ -46,6 +46,22 @@ describe("metrics", () => {
     const s = collect([source("a", "", [run(1000, "malloc", 5)]), source("b", "veb", [run(1000, "malloc", 4)])], SIM);
     expect(s.map((x) => x.label)).toEqual(["a · uniform · malloc · locate", "b · uniform · malloc · locate · veb"]);
   });
+  it("names the variant only when it tells runs apart or is not the baseline", () => {
+    const withVariant = (variant: string, miss: number): Run => {
+      const r = run(1000, "arena", miss);
+      r.config.variant = variant;
+      return r;
+    };
+    const two = collect([source("a", "", [withVariant("baseline", 5), withVariant("tower32", 3)])], SIM);
+    expect(two.map((x) => x.label)).toEqual([
+      "baseline · uniform · arena · locate",
+      "tower32 · uniform · arena · locate",
+    ]);
+    const one = collect([source("a", "", [withVariant("compact", 4)])], SIM);
+    expect(one.map((x) => x.label)).toEqual(["compact · uniform · arena · locate"]);
+    const base = collect([source("a", "", [withVariant("baseline", 5)])], SIM);
+    expect(base.map((x) => x.label)).toEqual(["uniform · arena · locate"]);
+  });
   it("ignores unticked sources", () => {
     const sources = [
       source("a", "", [run(1000, "malloc", 5, false)]),

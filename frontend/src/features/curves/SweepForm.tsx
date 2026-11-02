@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { api, type Machine, type ResultDoc } from "@/api/client";
-import { Choice, TextInput } from "@/components/Field";
+import { TextInput } from "@/components/Field";
 import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -52,7 +52,11 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
   const [ns, setNs] = useState("1000,3000,10000,30000,100000");
   const [dists, setDists] = useState(["uniform"]);
   const [allocs, setAllocs] = useState(["malloc"]);
-  const [op, setOp] = useState(m.operations[0] ?? "");
+  const variantNames = m.variants ?? ["baseline"];
+  const [variants, setVariants] = useState(["baseline"]);
+  const [ops, setOps] = useState(m.operations.slice(0, 1));
+  const [breakdown, setBreakdown] = useState(false);
+  const [churn, setChurn] = useState(false);
   const [Bs, setBs] = useState("64,4096");
   const [Ms, setMs] = useState("32768");
   const [label, setLabel] = useState("");
@@ -61,6 +65,9 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
+  // Variants other than the baseline keep their nodes in their own pools: placement is "arena" for the whole sweep.
+  const ownMemory = variants.some((v) => v !== "baseline");
+
   const go = async () => {
     setBusy(true);
     setMsg("Running… large point counts with hardware counters can take a minute.");
@@ -68,8 +75,11 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
       const doc = await api.sweep({
         ns: list(ns),
         dists,
-        allocs,
-        op,
+        allocs: ownMemory ? ["arena"] : allocs,
+        variants,
+        ops,
+        breakdown,
+        churn: churn ? [0, 0.1, 0.25, 0.5, 1, 2] : [],
         Bs: list(Bs),
         Ms: list(Ms),
         hardware,
@@ -93,14 +103,21 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
       <Row label="Point counts">
         <TextInput value={ns} onChange={setNs} />
       </Row>
-      <Row label="Operation">
-        <Choice value={op} onChange={setOp} options={m.operations} />
+      <Row label="Variants">
+        <Checks names={variantNames} value={variants} onChange={setVariants} />
+      </Row>
+      <Row label="Operations">
+        <Checks names={m.operations} value={ops} onChange={setOps} />
       </Row>
       <Row label="Distributions">
         <Checks names={m.distributions} value={dists} onChange={setDists} />
       </Row>
       <Row label="Node placement">
-        <Checks names={m.allocators} value={allocs} onChange={setAllocs} />
+        {ownMemory ? (
+          <span className="text-xs text-muted-foreground">arena (the other variants manage their own memory)</span>
+        ) : (
+          <Checks names={m.allocators} value={allocs} onChange={setAllocs} />
+        )}
       </Row>
       <Row label="Ideal B (bytes)">
         <TextInput value={Bs} onChange={setBs} />
@@ -112,11 +129,17 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
         <TextInput value={label} onChange={setLabel} />
       </Row>
       <div className="col-span-full mt-1.5 flex flex-wrap items-center gap-2.5">
-        <Button size="sm" disabled={busy} onClick={go}>
+        <Button size="sm" disabled={busy || !variants.length || !ops.length} onClick={go}>
           Run sweep
         </Button>
         <Check checked={hardware} onChange={setHardware}>
           measure hardware counters on the server machine
+        </Check>
+        <Check checked={breakdown} onChange={setBreakdown}>
+          record where the misses come from
+        </Check>
+        <Check checked={churn} onChange={setChurn}>
+          measure the cost of updates (needs locate; slow for large n)
         </Check>
         <Check checked={save} onChange={setSave}>
           save to results/
