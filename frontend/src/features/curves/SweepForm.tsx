@@ -6,7 +6,6 @@ import { TextInput } from "@/components/Field";
 import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fmtN } from "@/lib/format";
@@ -102,6 +101,31 @@ function AddSize({ onAdd }: { onAdd(n: number): void }) {
   );
 }
 
+// Exactly one of a few numbers.
+function OneOf(props: { options: number[]; value: number; onChange(value: number): void }) {
+  return (
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      size="sm"
+      spacing={1}
+      value={String(props.value)}
+      // Pressing the chosen one again would clear it; keep it.
+      onValueChange={(v) => v && props.onChange(Number(v))}
+    >
+      {props.options.map((k) => (
+        <ToggleGroupItem
+          key={k}
+          value={String(k)}
+          className="h-6 min-w-0 px-2 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+        >
+          {k}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="my-0.5 grid grid-cols-[110px_1fr] items-start gap-1.5">
@@ -113,6 +137,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult(doc: ResultDoc): void }) {
   const [options, setOptions] = useState(SIZES);
+  const [seeds, setSeeds] = useState(1);
   const [sizes, setSizes] = useState(["1000", "3000", "10000", "30000", "100000"]);
   const [dists, setDists] = useState(["uniform"]);
   const [allocs, setAllocs] = useState(["malloc"]);
@@ -123,9 +148,7 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
   const [churn, setChurn] = useState(false);
   const [Bs, setBs] = useState("64,4096");
   const [Ms, setMs] = useState("32768");
-  const [label, setLabel] = useState("");
   const [hardware, setHardware] = useState(true);
-  const [save, setSave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -134,38 +157,47 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
 
   const go = async () => {
     setBusy(true);
-    setMsg("Running… large point counts with hardware counters can take a minute.");
+    // One sweep per seed; the runs are put together into one result set, and the charts average them.
+    let merged: ResultDoc | undefined;
     try {
-      const doc = await api.sweep({
-        ns: sizes.map(Number).sort((a, b) => a - b),
-        dists,
-        allocs: ownMemory ? ["arena"] : allocs,
-        variants,
-        ops,
-        breakdown,
-        churn: churn ? [0, 0.1, 0.25, 0.5, 1, 2] : [],
-        Bs: list(Bs),
-        Ms: list(Ms),
-        hardware,
-        save,
-        label,
-        queries: 100000,
-        sim_queries: 20000,
-      });
-      const hwErr = doc.runs.find((r) => r.hw?.error)?.hw?.error;
+      for (let seed = 1; seed <= seeds; seed++) {
+        setMsg(
+          seeds > 1
+            ? `Running seed ${seed} of ${seeds}… large point counts with hardware counters can take a minute each.`
+            : "Running… large point counts with hardware counters can take a minute.",
+        );
+        const doc = await api.sweep({
+          ns: sizes.map(Number).sort((a, b) => a - b),
+          dists,
+          allocs: ownMemory ? ["arena"] : allocs,
+          variants,
+          ops,
+          breakdown,
+          churn: churn ? [0, 0.1, 0.25, 0.5, 1, 2] : [],
+          Bs: list(Bs),
+          Ms: list(Ms),
+          hardware,
+          queries: 100000,
+          sim_queries: 20000,
+          seed,
+        });
+        merged = merged ? { ...merged, runs: [...merged.runs, ...doc.runs] } : doc;
+      }
+      const hwErr = merged?.runs.find((r) => r.hw?.error)?.hw?.error;
       setMsg(hwErr ? `Hardware counters unavailable: ${hwErr}` : "");
-      onResult(doc);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      const done = merged ? ` The seeds that finished (${merged.runs.length} runs) are shown.` : "";
+      setMsg((e instanceof Error ? e.message : String(e)) + done);
     } finally {
+      if (merged) onResult(merged);
       setBusy(false);
     }
   };
 
   return (
     <div className="rounded-md border bg-card px-3 py-2">
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(380px,1fr))] gap-x-6">
-        <div className="col-span-full">
+      <div className="flex flex-wrap gap-x-6">
+        <div>
           <Row label="Point counts">
             <div className="flex flex-wrap items-center gap-1">
               <Chips names={options} value={sizes} onChange={setSizes} text={(n) => fmtN(Number(n))} />
@@ -194,45 +226,38 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
             <Chips names={m.allocators} value={allocs} onChange={setAllocs} />
           </Row>
         )}
+        <Row label="Ideal B (bytes)">
+          <TextInput value={Bs} onChange={setBs} />
+        </Row>
+        <Row label="Ideal M (bytes)">
+          <TextInput value={Ms} onChange={setMs} />
+        </Row>
+        <Row label="Seeds">
+          <div className="flex items-center gap-2">
+            <OneOf options={[1, 3, 5, 10]} value={seeds} onChange={setSeeds} />
+            <span className="text-xs text-muted-foreground">
+              {seeds > 1 ? `runs everything ${seeds} times; charts show mean ± sd` : "1 run per point"}
+            </span>
+          </div>
+        </Row>
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+        <Check checked={hardware} onChange={setHardware}>
+          measure hardware counters on the server machine
+        </Check>
+        <Check checked={breakdown} onChange={setBreakdown}>
+          record where the misses come from
+        </Check>
+        <Check checked={churn} onChange={setChurn}>
+          measure the cost of updates (needs locate; slow for large n)
+        </Check>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2.5">
         <Button size="sm" disabled={busy || !variants.length || !ops.length || !sizes.length} onClick={go}>
           Run sweep
         </Button>
         <Note className="mt-0">{msg}</Note>
       </div>
-      <Collapsible className="mt-1 text-xs">
-        <CollapsibleTrigger className="cursor-pointer text-muted-foreground hover:text-foreground">
-          More options
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-1 text-sm">
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-x-4.5">
-            <Row label="Ideal B (bytes)">
-              <TextInput value={Bs} onChange={setBs} />
-            </Row>
-            <Row label="Ideal M (bytes)">
-              <TextInput value={Ms} onChange={setMs} />
-            </Row>
-            <Row label="Label">
-              <TextInput value={label} onChange={setLabel} />
-            </Row>
-          </div>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-            <Check checked={hardware} onChange={setHardware}>
-              measure hardware counters on the server machine
-            </Check>
-            <Check checked={breakdown} onChange={setBreakdown}>
-              record where the misses come from
-            </Check>
-            <Check checked={churn} onChange={setChurn}>
-              measure the cost of updates (needs locate; slow for large n)
-            </Check>
-            <Check checked={save} onChange={setSave}>
-              save to results/
-            </Check>
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
     </div>
   );
 }
