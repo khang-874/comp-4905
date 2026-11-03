@@ -69,7 +69,7 @@ std::string validate(const RunConfig& cfg) {
     return "unknown variant: " + cfg.variant;
   if (cfg.variant != "baseline" && cfg.alloc != "arena")
     return "variant " + cfg.variant + " keeps its nodes in its own pools, so --alloc has no effect; use arena";
-  for (const char* op : {"locate", "insert", "erase", "range", "nn"})
+  for (const char* op : {"locate", "insert", "erase", "range", "range_ball", "range_critical", "nn"})
     if (cfg.op == op) return "";
   return "unknown operation: " + cfg.op;
 }
@@ -364,7 +364,7 @@ json layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, const 
 
 json run_layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, const std::vector<LayoutSpec>& specs) {
   if (cfg.op == "insert" || cfg.op == "erase")
-    throw std::invalid_argument("layouts need a read-only operation (locate, range or nn), not " + cfg.op);
+    throw std::invalid_argument("layouts need a read-only operation (locate, range, range_ball, range_critical or nn), not " + cfg.op);
   for (const LayoutSpec& spec : specs) {
     Order order{};
     if (!parse_order(spec.order, &order)) throw std::invalid_argument("unknown layout order: " + spec.order);

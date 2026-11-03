@@ -25,7 +25,7 @@ struct RunConfig {
   std::string csv;               // path, when dist == "csv"
   std::string alloc = "malloc";
   std::string variant = "baseline";    // "baseline" so far
-  std::string op = "locate";           // locate | insert | erase | range | nn
+  std::string op = "locate";           // locate | insert | erase | range | range_ball | range_critical | nn
   std::string query_mode = "uniform";  // uniform | data
   std::size_t queries = 100000;        // operations in a hardware run
   std::size_t sim_queries = 20000;     // operations in a simulated run
@@ -63,10 +63,16 @@ std::vector<Point<D>> make_operands(const RunConfig& cfg, const std::vector<Poin
   return generate_queries<D>(cfg.query_mode, pts, count, cfg.seed + 3000);
 }
 
+// Radius of the ball of the ball queries: the ball inscribed in the box of the range query, so that both ask about
+// regions of comparable size.
+inline double ball_radius(const RunConfig& cfg) { return 0.5 * cfg.range_frac * static_cast<double>(kCoordMax); }
+
 // Runs one operation; the return value feeds a checksum so the work cannot
 // be optimized away.
 template <class Tree, std::size_t D>
 inline std::uint64_t run_one(Tree& tree, const RunConfig& cfg, const Point<D>& p) {
+  if (cfg.op == "range_ball") return tree.approx_range_ball(p, ball_radius(cfg), cfg.eps);
+  if (cfg.op == "range_critical") return tree.approx_range_ball_critical(p, ball_radius(cfg), cfg.eps);
   switch (cfg.op[0]) {
     case 'l':
       return tree.contains(p);

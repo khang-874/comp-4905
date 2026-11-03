@@ -171,7 +171,11 @@ json run_ops(Session& s, const json& body) {
   bool mutated = false;
   for (const auto& p : operands) {
     json info = {{"type", cfg.op}, {"point", point_json(p)}};
-    switch (cfg.op[0]) {
+    if (cfg.op == "range_ball" || cfg.op == "range_critical") {
+      info["reported"] = cfg.op == "range_ball" ? s.tree->approx_range_ball(p, ball_radius(cfg), cfg.eps)
+                                                : s.tree->approx_range_ball_critical(p, ball_radius(cfg), cfg.eps);
+      info["radius"] = ball_radius(cfg) * kUnit;
+    } else switch (cfg.op[0]) {
       case 'l':
         info["found"] = s.tree->contains(p);
         break;
@@ -365,7 +369,7 @@ int main(int argc, char** argv) {
             j["distributions"] = distribution_names();
             j["allocators"] = {"malloc", "arena", "scatter"};
             j["variants"] = variant_names();
-            j["operations"] = {"locate", "insert", "erase", "range", "nn"};
+            j["operations"] = {"locate", "insert", "erase", "range", "range_ball", "range_critical", "nn"};
             j["max_events"] = kMaxEvents;
             return j;
           }));

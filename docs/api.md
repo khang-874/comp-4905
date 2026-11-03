@@ -16,10 +16,10 @@ Run configuration, used by build, op and sweep. All optional.
 | `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested` |
 | `alloc` | `malloc` | `malloc`, `arena`, `scatter` |
 | `variant` | `baseline` | tree implementation: `baseline`, `compact`, `compact32`, `tower32` (listed by `/api/machine`). All but `baseline` need `alloc` `arena`. `/api/build` accepts `baseline` only; `/api/sweep` takes a list as `variants` |
-| `op` | `locate` | `locate`, `insert`, `erase`, `range`, `nn` |
+| `op` | `locate` | `locate`, `insert`, `erase`, `range` (box), `range_ball`, `range_critical` (the paper's ball query and its critical-square search; ball radius is half of `range_frac`), `nn` |
 | `query_mode` | `uniform` | `uniform` (anywhere) or `data` (at stored points) |
 | `seed` | 1 | seed for points, promotion coin flips and scatter order |
-| `eps` | 0.1 | approximation factor for `range` and `nn` |
+| `eps` | 0.1 | approximation factor for the range operations and `nn` |
 | `range_frac` | 0.01 | side of a range query as a fraction of the domain |
 | `queries` | 100000 | operations in a hardware run |
 | `sim_queries` | 20000 | operations in a simulated run |
@@ -49,7 +49,7 @@ early once the trace exceeds `max_events`.
 
 Returns:
 - `ops`: one entry per operation: `type`, `point`, `first` (index of its first event), `count` (events), and
-  the result: `found` (locate), `changed` (insert, erase), `reported` and `box` (range), `nearest` (nn);
+  the result: `found` (locate), `changed` (insert, erase), `reported` and `box` (range), `reported` and `radius` (range_ball, range_critical), `nearest` (nn);
 - `requested`: operations asked for (compare with `ops.length`);
 - `events`: parallel arrays `addr`, `node`, `op`, `size`, `level`, `access` (0 read, 1 write, 2 allocate,
   3 free);
