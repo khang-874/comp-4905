@@ -287,3 +287,36 @@ so u = 2n has replaced every original point. Locate misses per operation, L1 / l
   800 ns here, so this is a real cost against a single update and should be weighed, not assumed free.
 - Limits: one seed; the update mix is erase-insert pairs on uniform points; the relayout's own cache misses and the
   cost of a relayout running while the tree is in use (it blocks all operations as written) are not measured.
+
+## Range queries: the box, the paper's ball, and the paper's critical-square search
+
+Measured 2026-11-02 with a throwaway program (not in the repository; it builds the baseline tree with a
+`RecordingTracer`, traces the queries and replays them with `simulate`), baseline tree, `arena` allocator, uniform
+2D points and uniform query centres, machine cache model (L1 48 KiB 12-way, L2 512 KiB 8-way, L3 4 MiB 16-way,
+64-byte lines), eps = 0.1, plain `g++ -O2`, first fifth of the queries as warm-up. Three seeds at n = 100,000, two at
+n = 1,000,000; the figures are means over the seeds. The number of queries depends on the radius so that the trace
+stays small: 20,000 (radius 0.05% of the domain side), 5,000 (0.5%) and 300 (5%). Misses per query, L1 / L3:
+
+| n | radius | `approx_range` (box) | `approx_range_ball` | `approx_range_ball_critical` | points reported (box / ball) |
+|---|---|---|---|---|---|
+| 100,000 | 0.05% | 21.5 / 5.4 | 21.4 / 5.4 | 26.4 / 7.5 | 0.1 / 0.1 |
+| 100,000 | 0.5% | 46.8 / 21.0 | 43.0 / 18.7 | 93.7 / 49.2 | 10.6 / 7.9 |
+| 100,000 | 5% | 1,882 / 1,098 | 1,385 / 808 | 1,886 / 1,259 | 1,143 / 812 |
+| 1,000,000 | 0.05% | 32.7 / 17.1 | 32.3 / 16.7 | 48.5 / 30.5 | 1.0 / 0.8 |
+| 1,000,000 | 0.5% | 237 / 211 | 194 / 170 | 372 / 336 | 115 / 81 |
+| 1,000,000 | 5% | 18,509 / 17,771 | 13,408 / 12,845 | 14,419 / 13,793 | 11,417 / 8,248 |
+
+The box is the square of half-side r around the centre, so it covers about 1.27 times the area of the ball and
+reports more points; that, not the search, is why it costs more than the ball.
+
+- `approx_range_ball` and `approx_range_ball_critical` return the same points. The second follows the paper's
+  search over the skip levels; it has more L1 misses than the first in every case: 20% to 80% more for small
+  queries, about 2 times more at radius 0.5%, 7% to 36% more at radius 5%. The node-field accesses show the same
+  (for example 97 against 82 at n = 100,000 and the smallest radius).
+- A likely reason, not tested: the search reads the children of every stabbing cell on every skip level, while the
+  simpler one makes one short descent and one walk of level 0. At these sizes, on a grid where no level is deeper
+  than 32, this outweighs the saving; the paper's bound O(eps^(1-d) log n + k) is asymptotic.
+- Limits: baseline tree only; one machine and a few seeds; the marks of the critical-square search are kept in
+  tables local to the query, which the tracer does not count, so its real cost is somewhat higher; the variants
+  have no ball query, so nothing is known about how the compact layouts change these figures; simulated misses, no
+  hardware counters.
