@@ -4,7 +4,7 @@ import type { Breakdown, ChurnPoint, Run } from "@/api/client";
 import { metricsOf, type Source } from "@/features/curves/metrics";
 import { SERIES } from "@/lib/colors";
 
-export const OPERATIONS = ["locate", "insert", "erase", "range", "nn"];
+export const OPERATIONS = ["locate", "insert", "erase", "range", "range_ball", "range_critical", "nn"];
 export const VARIANTS = ["baseline", "compact", "compact32", "tower32"];
 
 // A variant keeps its colour across every chart, whatever else is shown.

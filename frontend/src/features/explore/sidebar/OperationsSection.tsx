@@ -20,7 +20,9 @@ export function OperationsSection() {
             ["locate", "point location"],
             ["insert", "insert"],
             ["erase", "delete"],
-            ["range", "approximate range"],
+            ["range", "approximate range (box)"],
+            ["range_ball", "approximate range (ball)"],
+            ["range_critical", "approximate range (ball, critical squares)"],
             ["nn", "approximate nearest neighbour"],
           ]}
         />
@@ -40,12 +42,12 @@ export function OperationsSection() {
       <Field label="How many">
         <NumberInput value={form.count} min={1} max={100000} onChange={(count) => set({ count })} />
       </Field>
-      {(op === "range" || op === "nn") && (
+      {(op.startsWith("range") || op === "nn") && (
         <Field label="Epsilon">
           <NumberInput value={form.eps} min={0} max={10} step={0.05} onChange={(eps) => set({ eps })} />
         </Field>
       )}
-      {op === "range" && (
+      {op.startsWith("range") && (
         <Field label="Range side">
           <NumberInput
             value={form.range_frac}

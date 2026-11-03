@@ -11,7 +11,7 @@ const point = (p: number[]) => `(${p.map((v) => v.toFixed(4)).join(", ")})`;
 
 function outcome(o: OpInfo): string {
   if (o.type === "locate") return o.found ? "found" : "not stored";
-  if (o.type === "range") return `${o.reported} points reported`;
+  if (o.type.startsWith("range")) return `${o.reported} points reported`;
   if (o.type === "nn") return o.nearest ? `nearest ${point(o.nearest)}` : "empty tree";
   return o.changed ? "tree changed" : "no change";
 }
