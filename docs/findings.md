@@ -317,6 +317,49 @@ reports more points; that, not the search, is why it costs more than the ball.
   simpler one makes one short descent and one walk of level 0. At these sizes, on a grid where no level is deeper
   than 32, this outweighs the saving; the paper's bound O(eps^(1-d) log n + k) is asymptotic.
 - Limits: baseline tree only; one machine and a few seeds; the marks of the critical-square search are kept in
-  tables local to the query, which the tracer does not count, so its real cost is somewhat higher; the variants
-  have no ball query, so nothing is known about how the compact layouts change these figures; simulated misses, no
-  hardware counters.
+  tables local to the query, which the tracer does not count, so its real cost is somewhat higher; simulated
+  misses, no hardware counters. The table above is the baseline; the next section has the other trees.
+
+### The same queries on compact, compact32 and tower32
+
+Measured 2026-11-02 the same way (throwaway program, same queries, seeds and cache model), after `approx_range_ball`
+and `approx_range_ball_critical` were ported to `compact`, `compact32` and `tower32` (`tower32` laid out with
+`relayout()` after the build; the three have the same tests as the baseline, under ASan and UBSan). L1 / L3 misses
+per query, means over the seeds (three at n = 100,000, two at n = 1,000,000):
+
+| n | radius | query | baseline | compact | compact32 | tower32 |
+|---|---|---|---|---|---|---|
+| 100,000 | 0.05% | box | 21.5 / 5.4 | 16.0 / 3.6 | 13.2 / 2.1 | 10.4 / 2.0 |
+| 100,000 | 0.05% | ball | 21.4 / 5.4 | 15.9 / 3.6 | 13.1 / 2.1 | 10.3 / 2.0 |
+| 100,000 | 0.05% | critical squares | 26.4 / 7.5 | 18.8 / 4.1 | 15.2 / 2.1 | 11.6 / 2.1 |
+| 100,000 | 0.50% | box | 46.8 / 21.0 | 36.8 / 13.1 | 34.1 / 8.8 | 26.4 / 8.5 |
+| 100,000 | 0.50% | ball | 43.0 / 18.8 | 36.9 / 13.4 | 34.2 / 8.8 | 25.6 / 8.5 |
+| 100,000 | 0.50% | critical squares | 93.7 / 49.2 | 66.8 / 24.9 | 55.1 / 11.1 | 37.9 / 10.0 |
+| 100,000 | 5.00% | box | 1,882 / 1,098 | 734 / 134 | 726 / 77.2 | 552 / 90.8 |
+| 100,000 | 5.00% | ball | 1,385 / 808 | 573 / 158 | 567 / 104 | 440 / 113 |
+| 100,000 | 5.00% | critical squares | 1,886 / 1,259 | 917 / 353 | 808 / 126 | 572 / 138 |
+| 1,000,000 | 0.05% | box | 32.7 / 17.1 | 26.1 / 14.3 | 22.5 / 11.9 | 17.5 / 9.3 |
+| 1,000,000 | 0.05% | ball | 32.3 / 16.7 | 25.8 / 14.1 | 22.2 / 11.7 | 17.3 / 9.2 |
+| 1,000,000 | 0.05% | critical squares | 48.5 / 30.5 | 35.5 / 21.5 | 29.2 / 16.5 | 21.7 / 12.0 |
+| 1,000,000 | 0.50% | box | 237 / 211 | 119 / 95.9 | 116 / 89.2 | 92.7 / 72.9 |
+| 1,000,000 | 0.50% | ball | 194 / 170 | 120 / 97.8 | 116 / 91.8 | 89.8 / 71.6 |
+| 1,000,000 | 0.50% | critical squares | 372 / 336 | 232 / 196 | 194 / 155 | 134 / 106 |
+| 1,000,000 | 5.00% | box | 18,509 / 17,772 | 7,129 / 6,261 | 7,120 / 5,897 | 5,347 / 4,470 |
+| 1,000,000 | 5.00% | ball | 13,408 / 12,845 | 5,185 / 4,553 | 5,178 / 4,288 | 3,901 / 3,284 |
+| 1,000,000 | 5.00% | critical squares | 14,419 / 13,793 | 6,023 / 5,328 | 5,845 / 4,827 | 4,375 / 3,599 |
+
+- The layout gains carry over to the paper's search. For the critical-square search, `tower32` has 55% to 70% fewer
+  L1 misses than the baseline (for example 134 against 372 at n = 1,000,000 and radius 0.5%, and 4,375 against
+  14,419 at radius 5%) and 61% to 74% fewer last-level misses at n = 1,000,000 (106 against 336, and 3,599 against
+  13,793).
+- The paper's search costs more than the simple ball search on every tree, but less so on the compact layouts: on the
+  baseline it has up to 2.2 times the L1 misses of the ball query (93.7 against 43.0 at n = 100,000, radius 0.5%); on
+  `tower32` 12% to 49% more (for example 134 against 90 at n = 1,000,000, radius 0.5%).
+- Exception: for large queries at n = 100,000 `tower32` has more last-level misses than `compact32` (box 91 against
+  77, critical squares 138 against 126), although fewer L1 misses. A large query walks whole subtrees of level 0, and
+  the tower order spreads those over the copies of other levels. At n = 1,000,000 `tower32` is better at both
+  levels. Not investigated further.
+- In `compact`, `compact32` and `tower32` a leaf is read only where it can be reported (on level 0, under a critical
+  square), because its tag says what it is; in the baseline the head of every child is read.
+- Limits: as above (uniform 2D points, one machine, a few seeds, simulated misses, the marks of the search are not
+  traced); only `locate`-style trees with `arena` placement; no updates between the queries.

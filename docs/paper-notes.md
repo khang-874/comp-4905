@@ -54,8 +54,8 @@ Data", IJCGA 18(1-2):131-160, 2008. Preprint: arXiv cs/0507049.
   a ball and a ring around it. It reports every point within r and none beyond (1 + eps) * r. Cells that miss the
   ball are skipped, cells inside the ball grown by eps * r are reported whole, the rest are searched. Only the
   region is the paper's; the search is the same as `approx_range` (skip levels find the smallest cell containing
-  the ball's bounding box, then level 0 is walked), not the critical-square search with red and green marks. Only
-  the baseline has it; `approx_range` (box) is kept next to it.
+  the ball's bounding box, then level 0 is walked), not the critical-square search with red and green marks.
+  `approx_range` (box) is kept next to it. All four trees have it.
 - **Critical-square range query (the paper's search).** `approx_range_ball_critical(c, r, eps)` follows Section 5:
   the critical squares are found on the top level, then level by level, carrying the green cells (critical
   squares) and red cells (first cell of each run of cells that cover the same part of the ball) down through the
@@ -69,7 +69,8 @@ Data", IJCGA 18(1-2):131-160, 2008. Preprint: arXiv cs/0507049.
   as traced, not misses): stage 2 makes 1.1 to 2.2 times as many accesses as `approx_range_ball` for n = 10^4 to
   10^6 and radii of 0.05% to 5% of the domain side, e.g. 97 against 82 (n = 10^5, smallest radius) and 284 against
   128 (middle radius). So at these sizes the skip-level search does not save accesses; the paper's bound is
-  asymptotic in log n. Misses were not measured.
+  asymptotic in log n. Simulated misses for all four trees are in `docs/findings.md`; the search is also in
+  `compact`, `compact32` and `tower32`.
 - **Approximate nearest neighbour.** The skip levels locate the query and supply a first candidate; a
   best-first search over level 0 then stops once no cell can beat the candidate by a factor of 1 + eps. The
   returned point is within (1 + eps) of the true nearest distance. The arXiv version of the paper (cs/0507049v1,
