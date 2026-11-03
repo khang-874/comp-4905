@@ -11,6 +11,7 @@ interface ResultsState {
   load(): Promise<void>;
   add(doc: ResultDoc): void;
   toggle(index: number, shown: boolean): void;
+  setAll(shown: boolean): void;
 }
 
 export const useResults = create<ResultsState>((set, get) => ({
@@ -41,5 +42,8 @@ export const useResults = create<ResultsState>((set, get) => ({
   },
   toggle(index, shown) {
     set((st) => ({ sources: st.sources.map((s, j) => (j === index ? { ...s, shown } : s)) }));
+  },
+  setAll(shown) {
+    set((st) => ({ sources: st.sources.map((s) => ({ ...s, shown })) }));
   },
 }));

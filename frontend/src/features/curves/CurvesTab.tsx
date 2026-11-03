@@ -5,16 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useResults } from "@/state/results";
 import { useStore } from "@/state/store";
 import { MetricChart } from "./MetricChart";
-import { allMetrics } from "./metrics";
-import { ResultSources } from "./ResultSources";
+import { CurveFilters } from "./CurveFilters";
+import { allMetrics, facets, NOTHING_EXCLUDED, type Excluded } from "./metrics";
 import { SweepForm } from "./SweepForm";
 
-const DEFAULT_CHARTS = [
-  "Simulated L1 misses / operation (machine model)",
-  "Measured L1d-load-misses / operation",
-  "Measured time / operation (ns)",
-  "Simulated misses / operation (ideal B=64 M=32768)",
-];
+const DEFAULT_METRIC = "Simulated L1 misses / operation (machine model)";
 
 // `active` is false while the tab is hidden. The charts cannot measure themselves then, so they are
 // left out; the loaded results and chosen metrics are kept.
@@ -24,27 +19,30 @@ export function CurvesTab({ active }: { active: boolean }) {
   const load = useResults((s) => s.load);
   const add = useResults((s) => s.add);
   const toggle = useResults((s) => s.toggle);
-  const [charts, setCharts] = useState(DEFAULT_CHARTS);
+  const setAll = useResults((s) => s.setAll);
+  const [excluded, setExcluded] = useState<Excluded>(NOTHING_EXCLUDED);
+  const [metric, setMetric] = useState(DEFAULT_METRIC);
   const metrics = useMemo(() => allMetrics(sources), [sources]);
+  const values = useMemo(() => facets(sources), [sources]);
 
   useEffect(() => void load(), [load]);
 
   return (
     <div className="h-full overflow-y-auto">
       <SweepForm machine={machine} onResult={add} />
-      <div className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-2.5">
-        {active &&
-          charts.map((metric, i) => (
-            <MetricChart
-              key={i}
-              sources={sources}
-              metrics={metrics}
-              metric={metric}
-              onMetric={(m) => setCharts((c) => c.map((old, j) => (j === i ? m : old)))}
-            />
-          ))}
+      <CurveFilters
+        sources={sources}
+        values={values}
+        excluded={excluded}
+        onExcluded={setExcluded}
+        onToggleSource={toggle}
+        onAllSources={setAll}
+      />
+      <div className="mt-2.5">
+        {active && (
+          <MetricChart sources={sources} excluded={excluded} metrics={metrics} metric={metric} onMetric={setMetric} />
+        )}
       </div>
-      <ResultSources sources={sources} onToggle={toggle} />
     </div>
   );
 }

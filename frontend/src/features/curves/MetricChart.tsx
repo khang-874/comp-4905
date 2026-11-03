@@ -10,19 +10,20 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { GRID, INK_2, SERIES, SURFACE } from "@/lib/colors";
 import { fmt, fmtN } from "@/lib/format";
-import { collect, type Source } from "./metrics";
+import { collect, type Excluded, type Source } from "./metrics";
 
 const MAX_SERIES = SERIES.length;
 const key = (i: number) => `s${i}`;
 
 export function MetricChart(props: {
   sources: Source[];
+  excluded: Excluded;
   metrics: string[];
   metric: string;
   onMetric(metric: string): void;
 }) {
-  const { sources, metrics, metric } = props;
-  const all = useMemo(() => collect(sources, metric), [sources, metric]);
+  const { sources, excluded, metrics, metric } = props;
+  const all = useMemo(() => collect(sources, metric, excluded), [sources, metric, excluded]);
   const series = all.slice(0, MAX_SERIES);
   const options: (string | [string, string])[] = metrics.includes(metric)
     ? metrics
@@ -51,7 +52,7 @@ export function MetricChart(props: {
         On the log x-axis, a straight line means growth proportional to log n.
       </div>
       {!series.length ? (
-        <Note>No data for this metric yet. Run a sweep or tick a result file.</Note>
+        <Note>No data for this metric yet. Run a sweep, or tick a result set or setting above.</Note>
       ) : (
         <>
           <ChartContainer
@@ -120,7 +121,8 @@ export function MetricChart(props: {
           )}
           {all.length > MAX_SERIES && (
             <Note>
-              Showing the first {MAX_SERIES} of {all.length} series. Untick some result sets to see the rest.
+              Showing the first {MAX_SERIES} of {all.length} series. Narrow the result sets or settings above to see the
+              rest.
             </Note>
           )}
           <Collapsible className="mt-1.5 text-xs">

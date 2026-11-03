@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ResultDoc, Run } from "@/api/client";
-import { allMetrics, collect, metricsOf, type Source } from "./metrics";
+import { allMetrics, collect, facets, metricsOf, NOTHING_EXCLUDED, type Source } from "./metrics";
 
 const L1 = { name: "L1", block: 64, size: 32768, assoc: 8 };
 const run = (n: number, alloc: string, miss: number, hw = true): Run =>
@@ -69,5 +69,32 @@ describe("metrics", () => {
     ];
     expect(collect(sources, SIM).length).toBe(1);
     expect(allMetrics(sources)).not.toContain("Measured time / operation (ns)");
+  });
+  it("keeps two sets with the same settings as two series", () => {
+    const sources = [
+      { ...source("a", "", [run(1000, "arena", 7)]), name: "sweep 6" },
+      { ...source("a", "", [run(1000, "arena", 5)]), name: "sweep 5" },
+    ];
+    const s = collect(sources, SIM);
+    expect(s.map((x) => x.label)).toEqual(["uniform · arena · locate · sweep 6", "uniform · arena · locate · sweep 5"]);
+    expect(s.map((x) => x.points[0].v)).toEqual([7, 5]);
+  });
+  it("leaves out excluded settings and lists the settings of ticked sets", () => {
+    const withOp = (op: string, variant: string): Run => {
+      const r = run(1000, "arena", 5);
+      r.config.op = op;
+      r.config.variant = variant;
+      return r;
+    };
+    const sources = [source("a", "", [withOp("locate", "baseline"), withOp("nn", "tower32")])];
+    expect(facets(sources)).toEqual({
+      variant: ["baseline", "tower32"],
+      op: ["locate", "nn"],
+      dist: ["uniform"],
+      alloc: ["arena"],
+    });
+    const s = collect(sources, SIM, { ...NOTHING_EXCLUDED, op: ["nn"] });
+    expect(s.length).toBe(1);
+    expect(s[0].label).toContain("locate");
   });
 });

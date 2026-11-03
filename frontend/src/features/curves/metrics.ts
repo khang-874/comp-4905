@@ -34,15 +34,39 @@ export function metricsOf(run: Run): Map<string, number> {
   return m;
 }
 
-export function collect(sources: Source[], metric: string): Series[] {
+// What to leave out of the charts, per run setting. A value not listed is shown, so settings that
+// appear later (a new sweep with another variant) are shown without being asked for.
+export const DIMENSIONS = ["variant", "op", "dist", "alloc"] as const;
+export type Dimension = (typeof DIMENSIONS)[number];
+export type Excluded = Record<Dimension, string[]>;
+export const NOTHING_EXCLUDED: Excluded = { variant: [], op: [], dist: [], alloc: [] };
+
+const settingOf = (r: Run, d: Dimension): string => (d === "variant" ? (r.config.variant ?? "baseline") : r.config[d]);
+
+function passes(r: Run, excluded: Excluded): boolean {
+  return DIMENSIONS.every((d) => !excluded[d].includes(settingOf(r, d)));
+}
+
+// The values each setting takes in the ticked result sets, sorted.
+export function facets(sources: Source[]): Record<Dimension, string[]> {
+  const out = { variant: new Set<string>(), op: new Set<string>(), dist: new Set<string>(), alloc: new Set<string>() };
+  for (const s of sources)
+    if (s.shown) for (const r of s.doc.runs) for (const d of DIMENSIONS) out[d].add(settingOf(r, d));
+  return Object.fromEntries(DIMENSIONS.map((d) => [d, Array.from(out[d]).sort()])) as Record<Dimension, string[]>;
+}
+
+// One series per result set and configuration, so two sweeps with the same settings are two lines.
+// The set's name goes in the label only when two sets would otherwise share one.
+export function collect(sources: Source[], metric: string, excluded: Excluded = NOTHING_EXCLUDED): Series[] {
   const shown = sources.filter((s) => s.shown);
   const hosts = new Set(shown.map((s) => s.doc.machine.host));
   // The variant is named in the label only when it tells runs apart or is not the baseline.
   const variants = new Set(shown.flatMap((s) => s.doc.runs.map((r) => r.config.variant ?? "baseline")));
   const showVariant = variants.size > 1 || !variants.has("baseline");
-  const byKey = new Map<string, Series>();
+  const byKey = new Map<string, Series & { src: Source; base: string }>();
   for (const src of shown) {
     for (const run of src.doc.runs) {
+      if (!passes(run, excluded)) continue;
       const v = metricsOf(run).get(metric);
       if (v === undefined) continue;
       const c = run.config;
@@ -50,14 +74,22 @@ export function collect(sources: Source[], metric: string): Series[] {
       if (showVariant) parts.unshift(c.variant ?? "baseline");
       if (hosts.size > 1) parts.unshift(src.doc.machine.host);
       if (src.doc.label) parts.push(src.doc.label);
-      const label = parts.join(" · ");
-      if (!byKey.has(label)) byKey.set(label, { label, points: [] });
-      byKey.get(label)!.points.push({ n: c.n, v });
+      const base = parts.join(" · ");
+      const key = `${src.name}\u0000${base}`;
+      if (!byKey.has(key)) byKey.set(key, { label: base, base, src, points: [] });
+      byKey.get(key)!.points.push({ n: c.n, v });
     }
   }
-  const out = Array.from(byKey.values());
-  out.forEach((s) => s.points.sort((a, b) => a.n - b.n));
-  return out;
+  const all = Array.from(byKey.values());
+  const setsPerLabel = new Map<string, Set<string>>();
+  for (const s of all) setsPerLabel.set(s.base, (setsPerLabel.get(s.base) ?? new Set()).add(s.src.name));
+  return all.map((s) => {
+    const clash = (setsPerLabel.get(s.base)?.size ?? 0) > 1;
+    return {
+      label: clash ? `${s.base} · ${s.src.name}` : s.base,
+      points: s.points.sort((a, b) => a.n - b.n),
+    };
+  });
 }
 
 export function allMetrics(sources: Source[]): string[] {
