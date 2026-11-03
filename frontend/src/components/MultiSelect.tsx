@@ -8,6 +8,8 @@ export interface MultiOption {
   value: string;
   label: string;
   hint?: ReactNode;
+  // Shown at the end of the row, outside the checkbox label.
+  action?: ReactNode;
 }
 
 // A button that opens a checklist, built on the shadcn popover.
@@ -58,7 +60,7 @@ export function MultiSelect(props: {
         </div>
         <ul>
           {options.map((o) => (
-            <li key={o.value} className="py-px">
+            <li key={o.value} className="flex items-baseline gap-2 py-px">
               <label className="flex cursor-pointer items-baseline gap-1.5">
                 <Checkbox
                   className="translate-y-0.5"
@@ -68,6 +70,7 @@ export function MultiSelect(props: {
                 <span>{o.label}</span>
                 {o.hint && <small className="text-subtle-foreground">{o.hint}</small>}
               </label>
+              {o.action && <span className="ml-auto">{o.action}</span>}
             </li>
           ))}
           {!options.length && <li className="text-subtle-foreground">{props.empty ?? "Nothing to choose."}</li>}

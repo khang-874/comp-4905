@@ -1,4 +1,7 @@
+import { DownloadIcon } from "lucide-react";
 import { MultiSelect } from "@/components/MultiSelect";
+import { Button } from "@/components/ui/button";
+import { downloadResult } from "./export";
 import type { Dimension, Excluded, Source } from "./metrics";
 import { DIMENSIONS } from "./metrics";
 
@@ -27,6 +30,17 @@ export function CurveFilters(props: {
         options={sources.map((s) => ({
           value: s.name,
           label: s.name,
+          action: (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-5 gap-1 px-1.5 text-xs text-muted-foreground"
+              title="Download this result set as a JSON file; put it in results/ to keep it"
+              onClick={() => downloadResult(s.doc)}
+            >
+              <DownloadIcon className="size-3" /> Export
+            </Button>
+          ),
           hint: `${s.doc.machine.cpu} · ${s.doc.runs.length} runs · ${s.doc.created}${s.doc.label ? ` · ${s.doc.label}` : ""}`,
         }))}
         checked={new Set(sources.filter((s) => s.shown).map((s) => s.name))}
