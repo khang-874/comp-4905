@@ -56,6 +56,20 @@ Data", IJCGA 18(1-2):131-160, 2008. Preprint: arXiv cs/0507049.
   region is the paper's; the search is the same as `approx_range` (skip levels find the smallest cell containing
   the ball's bounding box, then level 0 is walked), not the critical-square search with red and green marks. Only
   the baseline has it; `approx_range` (box) is kept next to it.
+- **Critical-square range query (the paper's search).** `approx_range_ball_critical(c, r, eps)` follows Section 5:
+  the critical squares are found on the top level, then level by level, carrying the green cells (critical
+  squares) and red cells (first cell of each run of cells that cover the same part of the ball) down through the
+  `down` links; the search of each level starts at the green cells and turns back at the red ones; on level 0 the
+  points under the in-cell children of the critical squares are reported. It returns the same points as
+  `approx_range_ball`. A cell is "critical" here when it is stabbing and none of its stabbing children holds all
+  of its part of the ball (checked exactly on the integer grid). The marks are kept in tables local to the query,
+  not in the nodes, so nodes stay 64 bytes and the reads of those tables are not traced. The test compares the
+  critical squares found through the levels with a direct search of level 0.
+  First measurement (2026-11-02, throwaway program, uniform 2D points, 300 queries, eps 0.1, node-field accesses
+  as traced, not misses): stage 2 makes 1.1 to 2.2 times as many accesses as `approx_range_ball` for n = 10^4 to
+  10^6 and radii of 0.05% to 5% of the domain side, e.g. 97 against 82 (n = 10^5, smallest radius) and 284 against
+  128 (middle radius). So at these sizes the skip-level search does not save accesses; the paper's bound is
+  asymptotic in log n. Misses were not measured.
 - **Approximate nearest neighbour.** The skip levels locate the query and supply a first candidate; a
   best-first search over level 0 then stops once no cell can beat the candidate by a factor of 1 + eps. The
   returned point is within (1 + eps) of the true nearest distance. The arXiv version of the paper (cs/0507049v1,

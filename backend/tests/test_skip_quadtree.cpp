@@ -105,6 +105,63 @@ static void run(const std::string& variant, const std::string& dist, const std::
           CHECK(dist2(c, p) <= grown * grown * (1 + 1e-9), "%s: ball reported a far point (eps %.1f)", tag, eps);
         if (eps == 0.0) CHECK(cnt == inside, "%s: exact ball count %zu vs %zu", tag, cnt, inside);
       }
+      for (int i = 0; i < 60; ++i) {
+        Point<D> c = i % 2 ? all[rng() % all.size()] : generate_queries<D>("uniform", pts, 1, rng())[0];
+        const Box<D> bb = box_around<D>(c, std::pow(10.0, -static_cast<double>(i % 5)));
+        const double rad = 0.5 * static_cast<double>(bb.hi[0] - bb.lo[0] + 1);
+        const double grown = (1 + eps) * rad, r2 = rad * rad, outer2 = grown * grown;
+        std::vector<Point<D>> got;
+        std::vector<std::pair<Point<D>, int>> crit;
+        std::size_t cnt = tree.approx_range_ball_critical(c, rad, eps, &got, &crit);
+        CHECK(cnt == got.size(), "%s: critical-square count mismatch", tag);
+        std::set<Point<D>> gs(got.begin(), got.end());
+        CHECK(gs.size() == got.size(), "%s: critical-square query reported a point twice", tag);
+        std::size_t inside = 0;
+        for (const auto& p : all) {
+          if (dist2(c, p) <= r2) {
+            ++inside;
+            CHECK(gs.count(p), "%s: critical-square query missed a point (eps %.1f)", tag, eps);
+          }
+        }
+        for (const auto& p : got)
+          CHECK(dist2(c, p) <= outer2 * (1 + 1e-9), "%s: critical-square query reported a far point (eps %.1f)", tag, eps);
+        if (eps == 0.0) CHECK(cnt == inside, "%s: exact critical-square count %zu vs %zu", tag, cnt, inside);
+
+        // The critical squares of level 0 found through the skip levels must be the ones a direct search of
+        // level 0 finds: stabbing cells that have no stabbing child holding all of their part of the ball.
+        auto stabbing = [&](const Box<D>& b) { return dist2(c, b) <= r2 && far_dist2(c, b) > outer2; };
+        auto same_part = [&](const Box<D>& p, const Box<D>& ch) {
+          for (int d = 0; d < D; ++d) {
+            if (ch.lo[d] > p.lo[d]) {
+              Box<D> sl = p;
+              sl.hi[d] = ch.lo[d] - 1;
+              if (dist2(c, sl) <= r2) return false;
+            }
+            if (ch.hi[d] < p.hi[d]) {
+              Box<D> sl = p;
+              sl.lo[d] = ch.hi[d] + 1;
+              if (dist2(c, sl) <= r2) return false;
+            }
+          }
+          return true;
+        };
+        std::set<std::pair<Point<D>, int>> direct;
+        tree.for_each_node([&](const auto& n) {
+          if (n.raw_level() != 0 || n.raw_leaf()) return;
+          const Box<D> pb = cell_box(n.raw_corner(), n.raw_k());
+          if (!stabbing(pb)) return;
+          for (const auto* ch : n.raw_children()) {
+            if (!ch || ch->raw_leaf()) continue;
+            const Box<D> cb = cell_box(ch->raw_corner(), ch->raw_k());
+            if (stabbing(cb) && same_part(pb, cb)) return;
+          }
+          direct.insert({n.raw_corner(), n.raw_k()});
+        });
+        std::set<std::pair<Point<D>, int>> found(crit.begin(), crit.end());
+        CHECK(found.size() == crit.size(), "%s: a critical square was listed twice", tag);
+        CHECK(found == direct, "%s: critical squares differ: %zu through the levels, %zu directly (eps %.1f)", tag,
+              found.size(), direct.size(), eps);
+      }
       // A ball of radius 0 holds the centre only if it is stored.
       Point<D> s0 = all[rng() % all.size()];
       CHECK(tree.approx_range_ball(s0, 0.0, eps) >= 1, "%s: ball of radius 0 at a stored point", tag);

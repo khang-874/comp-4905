@@ -25,6 +25,7 @@
 #include <queue>
 #include <random>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -209,6 +210,55 @@ class SkipQuadtree {
       Node* path[kMaxLevels];
       locate_all(a, b, path);
       ball_visit(path[0], c, r * r, grown * grown, count, out);
+    }
+    tr_->end();
+    return count;
+  }
+
+  // The paper's range query (Section 5) with its region and its search. The result is the same as
+  // approx_range_ball. The critical squares (stabbing cells whose children each cover less of the ball than
+  // they do) are found on the top level first, then level by level: the critical squares ("green") and the first
+  // cell of each run of cells that cover the same part of the ball ("red") of level i + 1 are carried to level i
+  // through the down links. The search of level i starts at the green cells and turns back at the red ones, so it
+  // looks at O(1) cells per critical square on each level. On level 0, the points under the in-cells that are
+  // children of the critical squares are reported.
+  //
+  // The marks are kept in small tables local to the query, not in the nodes, so a node stays 64 bytes. Reads of
+  // those tables are not reported to the tracer; reads of the tree are. `critical` receives the (corner, k) of
+  // the critical squares of level 0, for the tests.
+  std::size_t approx_range_ball_critical(const Point<D>& c, double r, double eps, std::vector<Point<D>>* out = nullptr,
+                                         std::vector<std::pair<Point<D>, int>>* critical = nullptr) {
+    tr_->begin(Op::Range);
+    std::size_t count = 0;
+    if (size_ > 0 && r >= 0) {
+      const double grown = (1 + eps) * r;
+      const Ball ball{c, r * r, grown * grown};
+      Node* root = roots_.back();
+      const Head& hr = mem_.head(root);
+      const Box<D> rb = cell_box(hr.corner, hr.k);
+      if (dist2(c, rb) <= ball.r2) {
+        if (far_dist2(c, rb) <= ball.outer2) {
+          report_all(roots_[0], count, out);  // the whole domain lies inside the grown ball
+        } else {
+          std::vector<Node*> green, red, start;
+          std::unordered_set<Node*> init_red, seen;
+          find_critical(root, ball, init_red, seen, green, red, count, out, critical);
+          for (int lvl = levels() - 2; lvl >= 0; --lvl) {
+            start.clear();
+            init_red.clear();
+            seen.clear();
+            for (Node* g : green) {
+              Node* d = mem_.down(g);
+              mem_.head(d);
+              start.push_back(d);
+            }
+            for (Node* x : red) init_red.insert(mem_.down(x));
+            green.clear();
+            red.clear();
+            for (Node* g : start) find_critical(g, ball, init_red, seen, green, red, count, out, critical);
+          }
+        }
+      }
     }
     tr_->end();
     return count;
@@ -584,6 +634,95 @@ class SkipQuadtree {
         report_all(ch, count, out);
       else
         ball_visit(ch, c, r2, outer2, count, out);
+    }
+  }
+
+  struct Ball {
+    Point<D> c;
+    double r2, outer2;  // squared radius, and squared radius of the ball grown by eps
+  };
+  struct Kid {
+    Node* n;
+    Box<D> box;
+    Point<D> corner;
+    int kind;  // 0 leaf, 1 out (misses the ball), 2 in (inside the grown ball), 3 stabbing
+  };
+
+  // True if the part of `p` inside the ball lies inside `ch`, a cell within p: no point of p outside ch is in the ball.
+  static bool covers_same(const Box<D>& p, const Box<D>& ch, const Ball& b) {
+    for (int d = 0; d < D; ++d) {
+      if (ch.lo[d] > p.lo[d]) {
+        Box<D> s = p;
+        s.hi[d] = ch.lo[d] - 1;
+        if (dist2(b.c, s) <= b.r2) return false;
+      }
+      if (ch.hi[d] < p.hi[d]) {
+        Box<D> s = p;
+        s.lo[d] = ch.hi[d] + 1;
+        if (dist2(b.c, s) <= b.r2) return false;
+      }
+    }
+    return true;
+  }
+
+  // p is a stabbing cell whose head has been read. Follows the run of cells that cover the same part of the ball
+  // down to its last cell, a critical square, and starts a new run at each stabbing child of that square. Turns
+  // back at the cells in init_red. On level 0, a critical square reports its leaves inside the ball and the
+  // points under its in-cell children.
+  void find_critical(Node* p, const Ball& b, const std::unordered_set<Node*>& init_red,
+                     std::unordered_set<Node*>& seen, std::vector<Node*>& green, std::vector<Node*>& red,
+                     std::size_t& count, std::vector<Point<D>>* out,
+                     std::vector<std::pair<Point<D>, int>>* critical) const {
+    if (!seen.insert(p).second) return;
+    const Head& hp = mem_.known(p);
+    const Box<D> pb = cell_box(hp.corner, hp.k);
+    std::array<Kid, kFanout> kids;
+    int nk = 0;
+    const std::int64_t half = std::int64_t{1} << (hp.k - 1);
+    for (int q = 0; q < kFanout; ++q) {
+      // A quadrant that misses the ball holds only out-cells; they need no read.
+      Box<D> qb;
+      for (int d = 0; d < D; ++d) {
+        qb.lo[d] = static_cast<std::int64_t>(hp.corner[d]) + ((q >> d) & 1) * half;
+        qb.hi[d] = qb.lo[d] + half - 1;
+      }
+      if (dist2(b.c, qb) > b.r2) continue;
+      Node* ch = mem_.child(p, q);
+      if (!ch) continue;
+      const Head& h = mem_.head(ch);
+      Kid& k = kids[static_cast<std::size_t>(nk++)];
+      k.n = ch;
+      k.corner = h.corner;
+      if (h.leaf()) {
+        k.kind = 0;
+      } else {
+        k.box = cell_box(h.corner, h.k);
+        k.kind = dist2(b.c, k.box) > b.r2 ? 1 : (far_dist2(b.c, k.box) <= b.outer2 ? 2 : 3);
+      }
+    }
+    for (int i = 0; i < nk; ++i) {
+      Kid& k = kids[static_cast<std::size_t>(i)];
+      if (k.kind == 3 && covers_same(pb, k.box, b)) {  // p is not critical: the run goes on
+        if (!init_red.count(k.n)) find_critical(k.n, b, init_red, seen, green, red, count, out, critical);
+        return;
+      }
+    }
+    green.push_back(p);
+    if (hp.level == 0) {
+      if (critical) critical->push_back({hp.corner, hp.k});
+      for (int i = 0; i < nk; ++i) {
+        Kid& k = kids[static_cast<std::size_t>(i)];
+        if (k.kind == 0 && dist2(b.c, k.corner) <= b.r2)
+          report(k.n, count, out);
+        else if (k.kind == 2)
+          report_all(k.n, count, out);
+      }
+    }
+    for (int i = 0; i < nk; ++i) {
+      Kid& k = kids[static_cast<std::size_t>(i)];
+      if (k.kind != 3) continue;
+      red.push_back(k.n);
+      if (!init_red.count(k.n)) find_critical(k.n, b, init_red, seen, green, red, count, out, critical);
     }
   }
 
