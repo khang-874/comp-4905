@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ResultDoc, Run } from "@/api/client";
-import { allMetrics, collect, facets, metricsOf, NOTHING_EXCLUDED, type Source } from "./metrics";
+import { allMetrics, collect, facets, metricsOf, NOTHING_EXCLUDED, summarize, type Source } from "./metrics";
 
 const L1 = { name: "L1", block: 64, size: 32768, assoc: 8 };
 const run = (n: number, alloc: string, miss: number, hw = true): Run =>
@@ -38,8 +38,8 @@ describe("metrics", () => {
     const s = collect([source("a", "", [run(3000, "malloc", 6), run(1000, "malloc", 5), run(1000, "arena", 2)])], SIM);
     expect(s.map((x) => x.label)).toEqual(["uniform · malloc · locate", "uniform · arena · locate"]);
     expect(s[0].points).toEqual([
-      { n: 1000, v: 5 },
-      { n: 3000, v: 6 },
+      { n: 1000, v: 5, sd: undefined, count: 1 },
+      { n: 3000, v: 6, sd: undefined, count: 1 },
     ]);
   });
   it("adds the host only when sources come from several machines, and the label when set", () => {
@@ -96,5 +96,19 @@ describe("metrics", () => {
     const s = collect(sources, SIM, { ...NOTHING_EXCLUDED, op: ["nn"] });
     expect(s.length).toBe(1);
     expect(s[0].label).toContain("locate");
+  });
+  it("averages runs that differ only in seed and reports their spread", () => {
+    const seeded = (seed: number, miss: number): Run => {
+      const r = run(1000, "arena", miss);
+      r.config.seed = seed;
+      return r;
+    };
+    const s = collect([source("a", "", [seeded(1, 4), seeded(2, 6), seeded(3, 8)])], SIM);
+    expect(s.length).toBe(1);
+    expect(s[0].points).toEqual([{ n: 1000, v: 6, sd: 2, count: 3 }]);
+  });
+  it("summarizes with the sample standard deviation", () => {
+    expect(summarize([5])).toEqual({ mean: 5 });
+    expect(summarize([2, 4, 4, 4, 5, 5, 7, 9]).sd).toBeCloseTo(2.138, 3);
   });
 });

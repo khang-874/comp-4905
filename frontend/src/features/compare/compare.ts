@@ -52,16 +52,28 @@ export interface CompareData {
 }
 
 // One metric for every operation and variant at one n, distribution and node placement. When the same cell is in
-// several result sets the first (newest) one wins.
+// several result sets the first (newest) one wins; runs of one set that differ only in seed are averaged.
 export function compare(sources: Source[], metric: string, where: Where): CompareData {
   const cells = new Map<string, Map<string, number>>(); // op -> variant -> value
-  for (const run of shownRuns(sources)) {
-    if (!matches(run, where)) continue;
-    const v = metricsOf(run).get(metric);
-    if (v === undefined) continue;
-    const byVariant = cells.get(run.config.op) ?? new Map<string, number>();
-    if (!byVariant.has(variantOf(run))) byVariant.set(variantOf(run), v);
-    cells.set(run.config.op, byVariant);
+  const seen = new Map<string, string>(); // "op|variant" -> the result set that supplied it
+  const sums = new Map<string, { sum: number; count: number }>();
+  for (const src of sources.filter((s) => s.shown)) {
+    for (const run of src.doc.runs) {
+      if (!matches(run, where)) continue;
+      const v = metricsOf(run).get(metric);
+      if (v === undefined) continue;
+      const id = `${run.config.op}|${variantOf(run)}`;
+      if (seen.has(id) && seen.get(id) !== src.name) continue;
+      seen.set(id, src.name);
+      const acc = sums.get(id) ?? { sum: 0, count: 0 };
+      sums.set(id, { sum: acc.sum + v, count: acc.count + 1 });
+    }
+  }
+  for (const [id, { sum, count }] of sums) {
+    const [op, variant] = id.split("|");
+    const byVariant = cells.get(op) ?? new Map<string, number>();
+    byVariant.set(variant, sum / count);
+    cells.set(op, byVariant);
   }
   const variants = ordered(
     [...cells.values()].flatMap((m) => [...m.keys()]),

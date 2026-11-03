@@ -1,7 +1,7 @@
 // One metric against the number of points, one line per configuration.
 
 import { useMemo } from "react";
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ErrorBar, Line, LineChart, XAxis, YAxis } from "recharts";
 import { Choice } from "@/components/Field";
 import { Legend } from "@/components/Legend";
 import { Note } from "@/components/StatTable";
@@ -14,6 +14,9 @@ import { collect, type Excluded, type Source } from "./metrics";
 
 const MAX_SERIES = SERIES.length;
 const key = (i: number) => `s${i}`;
+const errKey = (i: number) => `e${i}`;
+
+const withSd = (v: number, sd?: number) => (sd === undefined ? fmt(v) : `${fmt(v)} ± ${fmt(sd)}`);
 
 export function MetricChart(props: {
   sources: Source[];
@@ -30,12 +33,16 @@ export function MetricChart(props: {
     : [...metrics, [metric, `${metric} (no data)`]];
 
   const ns = Array.from(new Set(series.flatMap((s) => s.points.map((p) => p.n)))).sort((a, b) => a - b);
-  const max = Math.max(...series.flatMap((s) => s.points.map((p) => p.v))) || 1;
+  const max = Math.max(...series.flatMap((s) => s.points.map((p) => p.v + (p.sd ?? 0)))) || 1;
+  const seeds = Math.max(0, ...series.flatMap((s) => s.points.map((p) => (p.sd === undefined ? 0 : p.count))));
   const rows = ns.map((n) => {
     const row: Record<string, number> = { n };
     series.forEach((s, i) => {
       const p = s.points.find((p) => p.n === n);
-      if (p) row[key(i)] = p.v;
+      if (p) {
+        row[key(i)] = p.v;
+        if (p.sd !== undefined) row[errKey(i)] = p.sd;
+      }
     });
     return row;
   });
@@ -91,13 +98,17 @@ export function MetricChart(props: {
                   <ChartTooltipContent
                     className="max-w-96"
                     labelFormatter={(_, payload) => `n = ${Number(payload?.[0]?.payload?.n).toLocaleString()}`}
-                    formatter={(value, name, item) => (
-                      <>
-                        <span style={{ color: item.color }}>●</span>
-                        <span className="text-muted-foreground">{config[String(name)]?.label ?? name}:</span>
-                        <b className="ml-auto tabular-nums">{fmt(Number(value))}</b>
-                      </>
-                    )}
+                    formatter={(value, name, item) => {
+                      const i = Number(String(name).slice(1));
+                      const sd = item.payload?.[errKey(i)] as number | undefined;
+                      return (
+                        <>
+                          <span style={{ color: item.color }}>●</span>
+                          <span className="text-muted-foreground">{config[String(name)]?.label ?? name}:</span>
+                          <b className="ml-auto tabular-nums">{withSd(Number(value), sd)}</b>
+                        </>
+                      );
+                    }}
                   />
                 }
               />
@@ -112,12 +123,19 @@ export function MetricChart(props: {
                   activeDot={false}
                   connectNulls
                   isAnimationActive={false}
-                />
+                >
+                  <ErrorBar dataKey={errKey(i)} width={4} strokeWidth={1.5} stroke={SERIES[i]} direction="y" />
+                </Line>
               ))}
             </LineChart>
           </ChartContainer>
           {(series.length > 1 || all.length > MAX_SERIES) && (
             <Legend line className="pt-1" items={series.map((s, i) => ({ color: SERIES[i], label: s.label }))} />
+          )}
+          {seeds > 0 && (
+            <Note>
+              Each point is the mean of up to {seeds} runs with different seeds; the bars show ± one standard deviation.
+            </Note>
           )}
           {all.length > MAX_SERIES && (
             <Note>
@@ -147,7 +165,7 @@ export function MetricChart(props: {
                       <TableCell className="py-0.5 pl-0">{row.n.toLocaleString()}</TableCell>
                       {series.map((s, i) => (
                         <TableCell key={s.label} className="py-0.5 text-right">
-                          {fmt(row[key(i)] ?? NaN)}
+                          {row[key(i)] === undefined ? fmt(NaN) : withSd(row[key(i)], row[errKey(i)])}
                         </TableCell>
                       ))}
                     </TableRow>

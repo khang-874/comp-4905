@@ -56,6 +56,10 @@ describe("compare", () => {
     ];
     expect(compare(two, SIM, where).rows[0].values.get("baseline")).toBe(1);
   });
+  it("averages runs of one set that differ only in seed", () => {
+    const seeded = [source([run("baseline", "locate", 1000, 20), run("baseline", "locate", 1000, 22)], true, "x.json")];
+    expect(compare(seeded, SIM, where).rows[0].values.get("baseline")).toBe(21);
+  });
   it("computes how much smaller a value is", () => {
     expect(reduction(20, 9)).toBeCloseTo(55);
     expect(reduction(20, 30)).toBeCloseTo(-50);

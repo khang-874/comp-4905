@@ -8,9 +8,24 @@ export interface Source {
   shown: boolean;
 }
 
+// One point of a line: the mean of `count` runs, with their sample standard deviation when there are at least two.
+export interface Point {
+  n: number;
+  v: number;
+  sd?: number;
+  count: number;
+}
+
 export interface Series {
   label: string;
-  points: { n: number; v: number }[];
+  points: Point[];
+}
+
+// Mean and sample standard deviation (undefined for a single value).
+export function summarize(xs: number[]): { mean: number; sd?: number } {
+  const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+  if (xs.length < 2) return { mean };
+  return { mean, sd: Math.sqrt(xs.reduce((a, x) => a + (x - mean) ** 2, 0) / (xs.length - 1)) };
 }
 
 // Every metric a run can carry, as label -> value.
@@ -63,7 +78,7 @@ export function collect(sources: Source[], metric: string, excluded: Excluded = 
   // The variant is named in the label only when it tells runs apart or is not the baseline.
   const variants = new Set(shown.flatMap((s) => s.doc.runs.map((r) => r.config.variant ?? "baseline")));
   const showVariant = variants.size > 1 || !variants.has("baseline");
-  const byKey = new Map<string, Series & { src: Source; base: string }>();
+  const byKey = new Map<string, { base: string; src: Source; values: Map<number, number[]> }>();
   for (const src of shown) {
     for (const run of src.doc.runs) {
       if (!passes(run, excluded)) continue;
@@ -76,8 +91,10 @@ export function collect(sources: Source[], metric: string, excluded: Excluded = 
       if (src.doc.label) parts.push(src.doc.label);
       const base = parts.join(" · ");
       const key = `${src.name}\u0000${base}`;
-      if (!byKey.has(key)) byKey.set(key, { label: base, base, src, points: [] });
-      byKey.get(key)!.points.push({ n: c.n, v });
+      if (!byKey.has(key)) byKey.set(key, { base, src, values: new Map() });
+      // Runs that differ only in seed land on the same n and are averaged.
+      const at = byKey.get(key)!.values;
+      at.set(c.n, [...(at.get(c.n) ?? []), v]);
     }
   }
   const all = Array.from(byKey.values());
@@ -87,7 +104,9 @@ export function collect(sources: Source[], metric: string, excluded: Excluded = 
     const clash = (setsPerLabel.get(s.base)?.size ?? 0) > 1;
     return {
       label: clash ? `${s.base} · ${s.src.name}` : s.base,
-      points: s.points.sort((a, b) => a.n - b.n),
+      points: [...s.values]
+        .map(([n, xs]) => ({ n, v: summarize(xs).mean, sd: summarize(xs).sd, count: xs.length }))
+        .sort((a, b) => a.n - b.n),
     };
   });
 }
