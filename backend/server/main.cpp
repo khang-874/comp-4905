@@ -32,7 +32,7 @@ using Tree = SkipQuadtree<D, RecordingTracer>;
 
 // Largest trace returned to the browser in one response.
 constexpr std::size_t kMaxEvents = 400000;
-constexpr std::size_t kMaxPoints = 2000000;
+constexpr std::size_t kMaxPoints = 10000000;
 constexpr double kUnit = 1.0 / 4294967296.0;  // grid coordinate -> [0, 1)
 
 struct Session {
