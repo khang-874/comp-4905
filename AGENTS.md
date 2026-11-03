@@ -106,4 +106,4 @@ gain before writing the tree, use `--mode layout` (`docs/architecture.md`).
   `docs/measurement.md`.
 - Vendor-specific events (for example L2 misses) through libpfm.
 - 3D data in bench, server and frontend.
-- The range and nearest-neighbour queries are simplified relative to the paper; see `docs/paper-notes.md`.
+- The nearest-neighbour query is simplified relative to the paper's (arXiv v1 has none); see `docs/paper-notes.md`.
