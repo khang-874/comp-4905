@@ -52,7 +52,10 @@ Data", IJCGA 18(1-2):131-160, 2008. Preprint: arXiv cs/0507049.
   but the access pattern and the cost on deep trees differ from the paper's algorithm.
 - **Approximate nearest neighbour.** The skip levels locate the query and supply a first candidate; a
   best-first search over level 0 then stops once no cell can beat the candidate by a factor of 1 + eps. The
-  returned point is within (1 + eps) of the true nearest distance, but this is not the paper's procedure.
+  returned point is within (1 + eps) of the true nearest distance. The arXiv version of the paper (cs/0507049v1,
+  2005) has no nearest-neighbour algorithm (checked 2026-11-02; it covers point location, insertion, deletion and
+  approximate range queries), so there is nothing in it to match. The 2008 journal version has not been read; if it
+  has one, this function should be compared with it.
 
 Point location, insertion and deletion follow the paper. If the project needs the paper's exact query
 algorithms as the baseline, these two functions are the ones to replace.

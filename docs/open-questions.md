@@ -76,6 +76,20 @@ R1. **Skiplists with Foresight: Skipping Cache Misses** (Cory, Sulimany, Petrank
    *Settle by:* if the paper compares with Foresight, cite it for storing neighbour information in the node already
    read, report the tag bit as a lighter form of it, and report the stage-2 estimate as a negative result.
 
+R2. **dminor/skip-quadtree** (Daniel Minor, GitHub, C++, header-only; last commit 2013). Read on 2026-11-02:
+   `include/skip_quadtree.h` closely, the rest skimmed; not compiled or run. The only open-source skip quadtree found
+   so far (no systematic search was made), and it does not fit this project:
+   - *Static:* the tree is built once from an array of points in the constructor; there is no insert or erase.
+     Operations are `locate` and approximate k-nearest-neighbour; no range query.
+   - *Representation:* `double` coordinates with the root fitted to the data; a cell is midpoint plus radius. Each
+     node has `above`, `below`, `parent`, `ancestors` (an array of 2d pointers) and `nodes` (an array of 2^d
+     children), the last two allocated separately; a leaf points to a point stored elsewhere.
+   - *Skip levels:* built bottom-up after the base tree, promoting each leaf with probability 0.5 via `rand()`.
+   - *Cache work:* none. Its readme says it "is not competitive with kd-trees".
+   Using it would have meant rebuilding it to add updates and access tracing, so the baseline here was written
+   from the paper. Mention it as related work: an existing, pointer-based, static implementation of the same paper.
+   Not measured; do not claim our baseline is faster or smaller than it without running both.
+
 ## Reading plan
 
 7. What does `tests/test_skip_quadtree.cpp` compare the tree against, and why does it run several `dist` and
