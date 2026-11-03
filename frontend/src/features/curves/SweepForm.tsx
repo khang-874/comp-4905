@@ -6,6 +6,14 @@ import { TextInput } from "@/components/Field";
 import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { fmtN } from "@/lib/format";
+import { parseCount } from "./sizes";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+
+const SIZES = ["100", "300", "1000", "3000", "10000", "30000", "100000", "300000", "1000000", "3000000", "10000000"];
 
 const list = (s: string) =>
   s
@@ -22,34 +30,90 @@ function Check(props: { checked: boolean; onChange(checked: boolean): void; chil
   );
 }
 
-function Checks(props: { names: string[]; value: string[]; onChange(value: string[]): void }) {
+// Each choice is a button that is pressed when chosen. Kept in the order the server lists them.
+function Chips(props: {
+  names: string[];
+  value: string[];
+  onChange(value: string[]): void;
+  text?(name: string): string;
+}) {
   return (
-    <div className="flex flex-wrap gap-x-2.5 gap-y-0.5">
+    <ToggleGroup
+      type="multiple"
+      variant="outline"
+      size="sm"
+      spacing={1}
+      className="flex-wrap gap-1"
+      value={props.value}
+      onValueChange={(v) => props.onChange(props.names.filter((n) => v.includes(n)))}
+    >
       {props.names.map((n) => (
-        <Check
+        <ToggleGroupItem
           key={n}
-          checked={props.value.includes(n)}
-          // Kept in the order the server lists them.
-          onChange={(c) => props.onChange(props.names.filter((x) => (x === n ? c : props.value.includes(x))))}
+          value={n}
+          className="h-6 min-w-0 px-2 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
         >
-          {n}
-        </Check>
+          {props.text ? props.text(n) : n}
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
+  );
+}
+
+// A "+" button that asks for one more point count.
+function AddSize({ onAdd }: { onAdd(n: number): void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const n = parseCount(text);
+  const add = () => {
+    if (n === undefined) return;
+    onAdd(n);
+    setText("");
+    setOpen(false);
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className="h-6 px-2 text-xs" aria-label="Add a point count">
+          +
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-56 p-2">
+        <form
+          className="flex gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <Input
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="e.g. 250000 or 250k"
+            className="h-7 text-sm"
+          />
+          <Button type="submit" size="sm" className="h-7" disabled={n === undefined}>
+            Add
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="my-1 grid grid-cols-[96px_1fr] items-center gap-1.5">
-      <span className="text-muted-foreground">{label}</span>
+    <div className="my-0.5 grid grid-cols-[110px_1fr] items-start gap-1.5">
+      <span className="pt-0.5 text-muted-foreground">{label}</span>
       {children}
     </div>
   );
 }
 
 export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult(doc: ResultDoc): void }) {
-  const [ns, setNs] = useState("1000,3000,10000,30000,100000");
+  const [options, setOptions] = useState(SIZES);
+  const [sizes, setSizes] = useState(["1000", "3000", "10000", "30000", "100000"]);
   const [dists, setDists] = useState(["uniform"]);
   const [allocs, setAllocs] = useState(["malloc"]);
   const variantNames = m.variants ?? ["baseline"];
@@ -73,7 +137,7 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
     setMsg("Running… large point counts with hardware counters can take a minute.");
     try {
       const doc = await api.sweep({
-        ns: list(ns),
+        ns: sizes.map(Number).sort((a, b) => a - b),
         dists,
         allocs: ownMemory ? ["arena"] : allocs,
         variants,
@@ -99,53 +163,76 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
   };
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-x-4.5 gap-y-1 rounded-md border bg-card px-3 py-2.5">
-      <Row label="Point counts">
-        <TextInput value={ns} onChange={setNs} />
-      </Row>
-      <Row label="Variants">
-        <Checks names={variantNames} value={variants} onChange={setVariants} />
-      </Row>
-      <Row label="Operations">
-        <Checks names={m.operations} value={ops} onChange={setOps} />
-      </Row>
-      <Row label="Distributions">
-        <Checks names={m.distributions} value={dists} onChange={setDists} />
-      </Row>
-      <Row label="Node placement">
-        {ownMemory ? (
-          <span className="text-xs text-muted-foreground">arena (the other variants manage their own memory)</span>
-        ) : (
-          <Checks names={m.allocators} value={allocs} onChange={setAllocs} />
+    <div className="rounded-md border bg-card px-3 py-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(380px,1fr))] gap-x-6">
+        <div className="col-span-full">
+          <Row label="Point counts">
+            <div className="flex flex-wrap items-center gap-1">
+              <Chips names={options} value={sizes} onChange={setSizes} text={(n) => fmtN(Number(n))} />
+              <AddSize
+                onAdd={(n) => {
+                  const id = String(n);
+                  setOptions((o) => (o.includes(id) ? o : [...o, id].sort((a, b) => Number(a) - Number(b))));
+                  setSizes((c) => (c.includes(id) ? c : [...c, id]));
+                }}
+              />
+            </div>
+          </Row>
+        </div>
+        <Row label="Variants">
+          <Chips names={variantNames} value={variants} onChange={setVariants} />
+        </Row>
+        <Row label="Operations">
+          <Chips names={m.operations} value={ops} onChange={setOps} />
+        </Row>
+        <Row label="Distributions">
+          <Chips names={m.distributions} value={dists} onChange={setDists} />
+        </Row>
+        {/* The other variants keep their nodes in their own pools, so placement only applies to the baseline. */}
+        {!ownMemory && (
+          <Row label="Node placement">
+            <Chips names={m.allocators} value={allocs} onChange={setAllocs} />
+          </Row>
         )}
-      </Row>
-      <Row label="Ideal B (bytes)">
-        <TextInput value={Bs} onChange={setBs} />
-      </Row>
-      <Row label="Ideal M (bytes)">
-        <TextInput value={Ms} onChange={setMs} />
-      </Row>
-      <Row label="Label">
-        <TextInput value={label} onChange={setLabel} />
-      </Row>
-      <div className="col-span-full mt-1.5 flex flex-wrap items-center gap-2.5">
-        <Button size="sm" disabled={busy || !variants.length || !ops.length} onClick={go}>
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+        <Button size="sm" disabled={busy || !variants.length || !ops.length || !sizes.length} onClick={go}>
           Run sweep
         </Button>
-        <Check checked={hardware} onChange={setHardware}>
-          measure hardware counters on the server machine
-        </Check>
-        <Check checked={breakdown} onChange={setBreakdown}>
-          record where the misses come from
-        </Check>
-        <Check checked={churn} onChange={setChurn}>
-          measure the cost of updates (needs locate; slow for large n)
-        </Check>
-        <Check checked={save} onChange={setSave}>
-          save to results/
-        </Check>
         <Note className="mt-0">{msg}</Note>
       </div>
+      <Collapsible className="mt-1 text-xs">
+        <CollapsibleTrigger className="cursor-pointer text-muted-foreground hover:text-foreground">
+          More options
+        </CollapsibleTrigger>
+        <CollapsibleContent className="pt-1 text-sm">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-x-4.5">
+            <Row label="Ideal B (bytes)">
+              <TextInput value={Bs} onChange={setBs} />
+            </Row>
+            <Row label="Ideal M (bytes)">
+              <TextInput value={Ms} onChange={setMs} />
+            </Row>
+            <Row label="Label">
+              <TextInput value={label} onChange={setLabel} />
+            </Row>
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+            <Check checked={hardware} onChange={setHardware}>
+              measure hardware counters on the server machine
+            </Check>
+            <Check checked={breakdown} onChange={setBreakdown}>
+              record where the misses come from
+            </Check>
+            <Check checked={churn} onChange={setChurn}>
+              measure the cost of updates (needs locate; slow for large n)
+            </Check>
+            <Check checked={save} onChange={setSave}>
+              save to results/
+            </Check>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }
