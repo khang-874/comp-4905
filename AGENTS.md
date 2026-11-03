@@ -23,6 +23,11 @@ Data", IJCGA 18(1-2), 2008 (arXiv cs/0507049). Definitions and invariants are in
 
 `build/sqt_bench --help` lists every benchmark option.
 
+The user runs `make serve` (backend) and `make web` (frontend, hot reload) in their own terminals. Frontend edits
+show up by themselves. After any change under `backend/` (C++), finish your reply by telling the user to run
+`make build` and restart `make serve`, because the running server keeps the old binary. Do not kill their servers
+yourself.
+
 ## Layout and dependency rules
 
 ```
