@@ -121,4 +121,16 @@ inline double dist2(const Point<D>& p, const Box<D>& b) {
   return s;
 }
 
+// Squared distance from a point to the farthest point of a box.
+template <std::size_t D>
+inline double far_dist2(const Point<D>& p, const Box<D>& b) {
+  double s = 0;
+  for (std::size_t d = 0; d < D; ++d) {
+    std::int64_t v = p[d];
+    std::int64_t t = std::max(v - b.lo[d], b.hi[d] - v);
+    s += static_cast<double>(t) * static_cast<double>(t);
+  }
+  return s;
+}
+
 }  // namespace sqt

@@ -18,6 +18,7 @@
 
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -178,6 +179,36 @@ class SkipQuadtree {
       Node* path[kMaxLevels];
       locate_all(a, b, path);
       range_visit(path[0], r, outer, count, out);
+    }
+    tr_->end();
+    return count;
+  }
+
+  // The paper's range query region (Section 5): a ball with centre c and radius r, and a ring around it,
+  // the points at distance in (r, (1 + eps) * r], that may also be reported. Every point within r is reported;
+  // no point farther than (1 + eps) * r is. A cell is "out" if it misses the ball, "in" if it lies inside the
+  // ball grown by eps * r (its points are reported without testing), and "stabbing" otherwise.
+  //
+  // This changes only the region. The search is the same as approx_range: the skip levels find the smallest
+  // interesting cell containing the ball's bounding box and the search below it walks level 0. The paper's
+  // critical-square search over the skip levels is not implemented here.
+  std::size_t approx_range_ball(const Point<D>& c, double r, double eps, std::vector<Point<D>>* out = nullptr) {
+    tr_->begin(Op::Range);
+    std::size_t count = 0;
+    Point<D> a, b;
+    bool empty = !(r >= 0);
+    for (int d = 0; d < D && !empty; ++d) {
+      const double lo = std::ceil(static_cast<double>(c[d]) - r), hi = std::floor(static_cast<double>(c[d]) + r);
+      const double clo = std::max(lo, 0.0), chi = std::min(hi, static_cast<double>(kCoordMax));
+      if (clo > chi) empty = true;
+      a[d] = static_cast<Coord>(clo);
+      b[d] = static_cast<Coord>(chi);
+    }
+    if (!empty) {
+      const double grown = (1 + eps) * r;
+      Node* path[kMaxLevels];
+      locate_all(a, b, path);
+      ball_visit(path[0], c, r * r, grown * grown, count, out);
     }
     tr_->end();
     return count;
@@ -526,6 +557,33 @@ class SkipQuadtree {
         report_all(c, count, out);
       else
         range_visit(c, r, outer, count, out);
+    }
+  }
+
+  void ball_visit(Node* n, const Point<D>& c, double r2, double outer2, std::size_t& count,
+                  std::vector<Point<D>>* out) const {
+    const Head& hn = mem_.known(n);
+    const std::int64_t half = std::int64_t{1} << (hn.k - 1);
+    for (int q = 0; q < kFanout; ++q) {
+      Box<D> qb;
+      for (int d = 0; d < D; ++d) {
+        qb.lo[d] = static_cast<std::int64_t>(hn.corner[d]) + ((q >> d) & 1) * half;
+        qb.hi[d] = qb.lo[d] + half - 1;
+      }
+      if (dist2(c, qb) > r2) continue;
+      Node* ch = mem_.child(n, q);
+      if (!ch) continue;
+      const Head& h = mem_.head(ch);
+      if (h.leaf()) {
+        if (dist2(c, h.corner) <= r2) report(ch, count, out);
+        continue;
+      }
+      Box<D> cb = cell_box(h.corner, h.k);
+      if (dist2(c, cb) > r2) continue;
+      if (far_dist2(c, cb) <= outer2)
+        report_all(ch, count, out);
+      else
+        ball_visit(ch, c, r2, outer2, count, out);
     }
   }
 

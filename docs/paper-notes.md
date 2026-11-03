@@ -50,6 +50,12 @@ Data", IJCGA 18(1-2):131-160, 2008. Preprint: arXiv cs/0507049.
   cell containing the query box; below it the search walks level 0 directly. Results satisfy the same
   guarantee (every point in the box is reported, nothing outside the box grown by eps times its longest side),
   but the access pattern and the cost on deep trees differ from the paper's algorithm.
+- **Ball query (the paper's region).** `approx_range_ball(c, r, eps)` uses the paper's query region from Section 5:
+  a ball and a ring around it. It reports every point within r and none beyond (1 + eps) * r. Cells that miss the
+  ball are skipped, cells inside the ball grown by eps * r are reported whole, the rest are searched. Only the
+  region is the paper's; the search is the same as `approx_range` (skip levels find the smallest cell containing
+  the ball's bounding box, then level 0 is walked), not the critical-square search with red and green marks. Only
+  the baseline has it; `approx_range` (box) is kept next to it.
 - **Approximate nearest neighbour.** The skip levels locate the query and supply a first candidate; a
   best-first search over level 0 then stops once no cell can beat the candidate by a factor of 1 + eps. The
   returned point is within (1 + eps) of the true nearest distance. The arXiv version of the paper (cs/0507049v1,

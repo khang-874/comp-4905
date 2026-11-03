@@ -83,6 +83,32 @@ static void run(const std::string& variant, const std::string& dist, const std::
       for (const auto& p : got) CHECK(box_contains(outer, p), "%s: range reported a far point (eps %.1f)", tag, eps);
       if (eps == 0.0) CHECK(cnt == inside, "%s: exact range count %zu vs %zu", tag, cnt, inside);
     }
+    if constexpr (requires { tree.approx_range_ball(Point<D>{}, 1.0, eps); }) {
+      for (int i = 0; i < 60; ++i) {
+        Point<D> c = i % 2 ? all[rng() % all.size()] : generate_queries<D>("uniform", pts, 1, rng())[0];
+        const Box<D> bb = box_around<D>(c, std::pow(10.0, -static_cast<double>(i % 5)));
+        const double rad = 0.5 * static_cast<double>(bb.hi[0] - bb.lo[0] + 1);
+        const double grown = (1 + eps) * rad;
+        std::vector<Point<D>> got;
+        std::size_t cnt = tree.approx_range_ball(c, rad, eps, &got);
+        CHECK(cnt == got.size(), "%s: ball count mismatch", tag);
+        std::set<Point<D>> gs(got.begin(), got.end());
+        CHECK(gs.size() == got.size(), "%s: ball reported a point twice", tag);
+        std::size_t inside = 0;
+        for (const auto& p : all) {
+          if (dist2(c, p) <= rad * rad) {
+            ++inside;
+            CHECK(gs.count(p), "%s: ball missed a point (eps %.1f)", tag, eps);
+          }
+        }
+        for (const auto& p : got)
+          CHECK(dist2(c, p) <= grown * grown * (1 + 1e-9), "%s: ball reported a far point (eps %.1f)", tag, eps);
+        if (eps == 0.0) CHECK(cnt == inside, "%s: exact ball count %zu vs %zu", tag, cnt, inside);
+      }
+      // A ball of radius 0 holds the centre only if it is stored.
+      Point<D> s0 = all[rng() % all.size()];
+      CHECK(tree.approx_range_ball(s0, 0.0, eps) >= 1, "%s: ball of radius 0 at a stored point", tag);
+    }
     for (int i = 0; i < 200; ++i) {
       Point<D> q = i % 2 ? all[rng() % all.size()] : generate_queries<D>("uniform", pts, 1, rng())[0];
       auto got = tree.approx_nn(q, eps);
