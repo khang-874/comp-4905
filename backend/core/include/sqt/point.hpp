@@ -133,4 +133,31 @@ inline double far_dist2(const Point<D>& p, const Box<D>& b) {
   return s;
 }
 
+// The query region of the paper's range query: a ball with centre c, and the ball grown by eps times its radius.
+template <std::size_t D>
+struct Ball {
+  Point<D> c;
+  double r2;      // squared radius
+  double outer2;  // squared radius of the grown ball
+};
+
+// True if the part of cell `p` inside the ball lies inside `ch`, a cell within p: no point of p outside ch is in the
+// ball. Checked exactly on the integer grid, one slab of p \ ch per axis and side.
+template <std::size_t D>
+inline bool covers_same_part(const Box<D>& p, const Box<D>& ch, const Ball<D>& b) {
+  for (std::size_t d = 0; d < D; ++d) {
+    if (ch.lo[d] > p.lo[d]) {
+      Box<D> s = p;
+      s.hi[d] = ch.lo[d] - 1;
+      if (dist2(b.c, s) <= b.r2) return false;
+    }
+    if (ch.hi[d] < p.hi[d]) {
+      Box<D> s = p;
+      s.lo[d] = ch.hi[d] + 1;
+      if (dist2(b.c, s) <= b.r2) return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace sqt

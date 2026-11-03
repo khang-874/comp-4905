@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <random>
 #include <set>
 #include <string>
@@ -145,18 +146,39 @@ static void run(const std::string& variant, const std::string& dist, const std::
           }
           return true;
         };
-        std::set<std::pair<Point<D>, int>> direct;
+        // Every node of every level, with its children as ids; the baseline hands out pointers, the others refs.
+        struct Info {
+          int level, k;
+          bool leaf;
+          Point<D> corner;
+          std::vector<std::uint32_t> kids;
+        };
+        std::map<std::uint32_t, Info> nodes;
         tree.for_each_node([&](const auto& n) {
-          if (n.raw_level() != 0 || n.raw_leaf()) return;
-          const Box<D> pb = cell_box(n.raw_corner(), n.raw_k());
-          if (!stabbing(pb)) return;
-          for (const auto* ch : n.raw_children()) {
-            if (!ch || ch->raw_leaf()) continue;
-            const Box<D> cb = cell_box(ch->raw_corner(), ch->raw_k());
-            if (stabbing(cb) && same_part(pb, cb)) return;
+          Info in{n.raw_level(), n.raw_k(), n.raw_leaf(), n.raw_corner(), {}};
+          if constexpr (requires { n.raw_children(); }) {
+            for (const auto* ch : n.raw_children())
+              if (ch) in.kids.push_back(ch->raw_id());
+          } else {
+            for (auto ref : n.child)
+              if (ref != 0xffffffffu) in.kids.push_back(ref);
           }
-          direct.insert({n.raw_corner(), n.raw_k()});
+          nodes[n.raw_id()] = in;
         });
+        std::set<std::pair<Point<D>, int>> direct;
+        for (const auto& [id, n] : nodes) {
+          if (n.level != 0 || n.leaf) continue;
+          const Box<D> pb = cell_box(n.corner, n.k);
+          if (!stabbing(pb)) continue;
+          bool chain = false;
+          for (auto kid : n.kids) {
+            const Info& ch = nodes.at(kid);
+            if (ch.leaf) continue;
+            const Box<D> cb = cell_box(ch.corner, ch.k);
+            if (stabbing(cb) && same_part(pb, cb)) chain = true;
+          }
+          if (!chain) direct.insert({n.corner, n.k});
+        }
         std::set<std::pair<Point<D>, int>> found(crit.begin(), crit.end());
         CHECK(found.size() == crit.size(), "%s: a critical square was listed twice", tag);
         CHECK(found == direct, "%s: critical squares differ: %zu through the levels, %zu directly (eps %.1f)", tag,

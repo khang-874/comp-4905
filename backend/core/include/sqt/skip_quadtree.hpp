@@ -637,33 +637,13 @@ class SkipQuadtree {
     }
   }
 
-  struct Ball {
-    Point<D> c;
-    double r2, outer2;  // squared radius, and squared radius of the ball grown by eps
-  };
+  using Ball = sqt::Ball<D>;
   struct Kid {
     Node* n;
     Box<D> box;
     Point<D> corner;
     int kind;  // 0 leaf, 1 out (misses the ball), 2 in (inside the grown ball), 3 stabbing
   };
-
-  // True if the part of `p` inside the ball lies inside `ch`, a cell within p: no point of p outside ch is in the ball.
-  static bool covers_same(const Box<D>& p, const Box<D>& ch, const Ball& b) {
-    for (int d = 0; d < D; ++d) {
-      if (ch.lo[d] > p.lo[d]) {
-        Box<D> s = p;
-        s.hi[d] = ch.lo[d] - 1;
-        if (dist2(b.c, s) <= b.r2) return false;
-      }
-      if (ch.hi[d] < p.hi[d]) {
-        Box<D> s = p;
-        s.lo[d] = ch.hi[d] + 1;
-        if (dist2(b.c, s) <= b.r2) return false;
-      }
-    }
-    return true;
-  }
 
   // p is a stabbing cell whose head has been read. Follows the run of cells that cover the same part of the ball
   // down to its last cell, a critical square, and starts a new run at each stabbing child of that square. Turns
@@ -702,7 +682,7 @@ class SkipQuadtree {
     }
     for (int i = 0; i < nk; ++i) {
       Kid& k = kids[static_cast<std::size_t>(i)];
-      if (k.kind == 3 && covers_same(pb, k.box, b)) {  // p is not critical: the run goes on
+      if (k.kind == 3 && covers_same_part(pb, k.box, b)) {  // p is not critical: the run goes on
         if (!init_red.count(k.n)) find_critical(k.n, b, init_red, seen, green, red, count, out, critical);
         return;
       }
