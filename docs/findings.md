@@ -285,8 +285,42 @@ so u = 2n has replaced every original point. Locate misses per operation, L1 / l
   (n = 1,000,000), about 430 to 690 ns per node. Relaying out every n updates therefore adds roughly 1.4 us
   (n = 100,000) to 2.2 us (n = 1,000,000) per update; every 4n updates, a quarter of that. A locate takes about 400 to
   800 ns here, so this is a real cost against a single update and should be weighed, not assumed free.
-- Limits: one seed; the update mix is erase-insert pairs on uniform points; the relayout's own cache misses and the
+- Limits: one seed; the update mix is erase-insert pairs on uniform points; the relayout's own cache misses (measured in
+  the next section) and the
   cost of a relayout running while the tree is in use (it blocks all operations as written) are not measured.
+
+## What `relayout()` costs, with its own cache misses
+
+Measured 2026-11-07 with `sqt_bench --mode relayout --variant tower32 --alloc arena --n 10000,30000,100000,300000,1000000
+--repeats 5 --pin 2 --seed S` for S = 1 to 5 (result files `results/archlinux-2026-11-07T00-25-06.json` to `...T00-28-46.json`, label "relayout cost seed
+S"). The tree is `compact32` (so the first relayout is the first one), Release build with the NullTracer, uniform 2D
+points; times and hardware counters (user space) around the single `relayout()` call, median of 5 repeats per seed,
+then mean ± sd over the 5 seeds. Three cases: **fresh** (first relayout of a freshly built tree), **again** (a second
+relayout of the same tree, already in tower order) and **churned** (relayout after n updates, as in the update
+experiment). The relayout itself is untraced, so there is no simulated figure for it; these are real counters.
+
+| n | nodes | case | ms | ns per node | L1d misses / node | LLC misses / node | dTLB misses / node |
+|---|---|---|---|---|---|---|---|
+| 10,000 | 32,378 | fresh | 6.4 ± 0.3 | 199 ± 9 | 15.4 ± 0.1 | 0.15 ± 0.05 | 0.01 |
+| 10,000 | 32,543 | churned | 6.0 ± 0.1 | 184 ± 3 | 14.5 ± 0.1 | 0.09 ± 0.01 | 0.01 |
+| 100,000 | 324,539 | fresh | 129.9 ± 2.1 | 400 ± 7 | 20.8 ± 0.1 | 3.88 ± 0.07 | 0.93 ± 0.02 |
+| 100,000 | 323,861 | churned | 121.3 ± 2.3 | 375 ± 7 | 19.6 ± 0.1 | 3.51 ± 0.06 | 0.84 ± 0.01 |
+| 100,000 | 324,539 | again | 104.0 ± 2.2 | 320 ± 6 | 15.7 ± 0.1 | 2.48 ± 0.05 | 0.53 ± 0.01 |
+| 1,000,000 | 3,245,128 | fresh | 2282 ± 15 | 703 ± 4 | 29.5 ± 0.2 | 8.64 ± 0.05 | 5.06 ± 0.09 |
+| 1,000,000 | 3,245,366 | churned | 2024 ± 12 | 624 ± 4 | 26.6 ± 0.2 | 7.34 ± 0.03 | 3.82 ± 0.02 |
+| 1,000,000 | 3,245,128 | again | 1622 ± 8 | 500 ± 2 | 19.8 ± 0.2 | 5.04 ± 0.05 | 1.95 ± 0.02 |
+
+(30,000 and 300,000 points are in the result files: 261 and 570 ns per node for the first relayout.)
+
+- The cost per node is not constant. It grows from about 200 ns (n = 10,000) to 700 ns (n = 1,000,000), and it grows
+  with the relayout's own misses: L1 15 to 30, last-level 0.15 to 8.6 and dTLB 0.01 to 5 per node. The relayout does
+  random lookups (a `std::map` of the level-0 leaves and an `unordered_map` of the towers), so it is itself a
+  pointer-chasing program and is slowed by the cache in the same way as a baseline search. Total time grows faster
+  than n log n over this range for that reason.
+- A relayout of a tree already in tower order is 11% to 29% cheaper, and one after n updates is 6% to 11% cheaper
+  than the first (fresh) one, because their input is less scattered.
+- The 138 ms and 2.2 s in the section above are consistent (130 and 2282 ms here).
+- Limits: one machine, uniform points, `relayout()` not tuned; it blocks every operation while it runs.
 
 ## Range queries: the box, the paper's ball, and the paper's critical-square search
 
