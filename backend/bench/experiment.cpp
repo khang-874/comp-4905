@@ -364,7 +364,8 @@ json layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, const 
 
 json run_layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, const std::vector<LayoutSpec>& specs) {
   if (cfg.op == "insert" || cfg.op == "erase")
-    throw std::invalid_argument("layouts need a read-only operation (locate, range, range_ball, range_critical or nn), not " + cfg.op);
+    throw std::invalid_argument(
+        "layouts need a read-only operation (locate, range, range_ball, range_critical or nn), not " + cfg.op);
   for (const LayoutSpec& spec : specs) {
     Order order{};
     if (!parse_order(spec.order, &order)) throw std::invalid_argument("unknown layout order: " + spec.order);
@@ -549,6 +550,105 @@ json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
   if (cfg.variant == "compact32") return hardware<Compact32SkipQuadtree>(cfg, repeats, pin_cpu);
   if (cfg.variant == "tower32") return hardware<Tower32SkipQuadtree>(cfg, repeats, pin_cpu);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
+}
+
+namespace {
+
+// Pins the calling thread to a CPU; a negative cpu leaves affinity alone.
+void pin_to_cpu(int cpu) {
+  if (cpu < 0) return;
+  cpu_set_t set;
+  CPU_ZERO(&set);
+  CPU_SET(cpu, &set);
+  sched_setaffinity(0, sizeof(set), &set);
+}
+
+// Times one relayout() under the counters. Returns {ms, counter values}.
+template <class Tree>
+std::pair<double, std::vector<CounterValue>> timed_relayout(Tree& tree, PerfCounters& counters) {
+  auto t0 = std::chrono::steady_clock::now();
+  counters.start();
+  tree.relayout();
+  counters.stop();
+  auto t1 = std::chrono::steady_clock::now();
+  return {std::chrono::duration<double, std::milli>(t1 - t0).count(), counters.read()};
+}
+
+struct RelayoutSamples {
+  std::vector<double> ms;
+  std::vector<std::string> names;
+  std::vector<std::vector<double>> per_node;  // per counter, one value per repeat
+
+  void add(double t_ms, const std::vector<CounterValue>& vals, double nodes) {
+    ms.push_back(t_ms);
+    if (names.empty()) {
+      for (const auto& v : vals) names.push_back(v.name);
+      per_node.resize(vals.size());
+    }
+    for (std::size_t i = 0; i < vals.size(); ++i)
+      if (vals[i].available) per_node[i].push_back(vals[i].value / nodes);
+  }
+
+  json to_json(double nodes) const {
+    json counters = json::object();
+    for (std::size_t i = 0; i < names.size(); ++i)
+      counters[names[i]] =
+          per_node[i].empty() ? json(nullptr) : json{{"per_node", median(per_node[i])}, {"runs", per_node[i]}};
+    return {{"nodes", nodes},
+            {"ms", median(ms)},
+            {"ms_runs", ms},
+            {"ns_per_node", median(ms) * 1e6 / nodes},
+            {"counters", counters}};
+  }
+};
+
+}  // namespace
+
+json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu) {
+  if (cfg.dist == "csv") throw std::invalid_argument("relayout runs need a generated distribution, not csv");
+  if (cfg.alloc != "arena") throw std::invalid_argument("relayout runs need --alloc arena");
+  using Tree = Compact32SkipQuadtree<D, NullTracer>;
+  pin_to_cpu(pin_cpu);
+  RunConfig pool_cfg = cfg;
+  pool_cfg.n = 2 * cfg.n;  // the first n points are stored, the rest are fresh ones to insert
+  auto all = make_points<D>(pool_cfg);
+  std::vector<Point<D>> live(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(cfg.n));
+  std::vector<Point<D>> fresh(all.begin() + static_cast<std::ptrdiff_t>(cfg.n), all.end());
+
+  PerfCounters counters;
+  RelayoutSamples fresh_s, again_s, churned_s;
+  double nodes = 0, churned_nodes = 0;
+  for (int rep = 0; rep < std::max(repeats, 1); ++rep) {
+    auto alloc = make_allocator(cfg.alloc, sizeof(Tree::Node), 4 * all.size(), cfg.seed);
+    NullTracer tracer;
+    Tree tree(*alloc, tracer, cfg.seed);
+    for (const auto& p : live) tree.insert(p);
+    nodes = static_cast<double>(tree.node_count());
+    auto [ms, vals] = timed_relayout(tree, counters);
+    fresh_s.add(ms, vals, nodes);
+    std::tie(ms, vals) = timed_relayout(tree, counters);  // already in tower order
+    again_s.add(ms, vals, nodes);
+
+    // n updates: erase an original point and insert a fresh one, n / 2 times.
+    std::vector<std::size_t> order(live.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::mt19937_64 rng(cfg.seed + 2000);
+    std::shuffle(order.begin(), order.end(), rng);
+    for (std::size_t k = 0; k < cfg.n / 2 && k < fresh.size(); ++k) {
+      tree.erase(live[order[k]]);
+      tree.insert(fresh[k]);
+    }
+    churned_nodes = static_cast<double>(tree.node_count());
+    std::tie(ms, vals) = timed_relayout(tree, counters);
+    churned_s.add(ms, vals, churned_nodes);
+  }
+  json out = {{"fresh", fresh_s.to_json(nodes)},
+              {"again", again_s.to_json(nodes)},
+              {"churned", churned_s.to_json(churned_nodes)},
+              {"repeats", std::max(repeats, 1)},
+              {"pinned_cpu", pin_cpu}};
+  if (!counters.any_available()) out["error"] = counters.error();
+  return out;
 }
 
 std::vector<CacheModel> default_models(const MachineInfo& m, const std::vector<std::uint64_t>& blocks,

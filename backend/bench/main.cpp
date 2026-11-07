@@ -77,7 +77,7 @@ static void usage() {
       "  --variant LIST    baseline,compact,compact32,tower32 (default baseline; others need --alloc arena)\n"
       "  --op LIST         locate,insert,erase,range,range_ball,range_critical,nn (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
-      "  --mode M          sim | hw | both | breakdown | layout | churn (default both)\n"
+      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout (default both)\n"
       "  --churn LIST      update fractions for --mode churn (default 0,0.1,0.25,0.5,1,2)\n"
       "  --layout LIST     orders for --mode layout          (default built,bfs,dfs,veb,tower-dfs,tower-veb)\n"
       "  --node-size LIST  N or LEAF/NODE bytes, for layout  (default 64)\n"
@@ -164,6 +164,22 @@ static void print_churn(const nlohmann::json& r) {
   }
 }
 
+// Prints a run_relayout result: per case, time and counters per node.
+static void print_relayout(const nlohmann::json& r) {
+  for (const char* c : {"fresh", "again", "churned"}) {
+    const auto& x = r[c];
+    std::printf("\n  %-8s %9.0f nodes %8.1f ms %6.0f ns/node", c, x["nodes"].get<double>(), x["ms"].get<double>(),
+                x["ns_per_node"].get<double>());
+    for (const char* k : {"L1d-load-misses", "LLC-load-misses", "dTLB-load-misses"}) {
+      const auto& v = x["counters"].value(k, nlohmann::json());
+      if (v.is_null())
+        std::printf(" %s=n/a", k);
+      else
+        std::printf(" %s=%.2f", k, v["per_node"].get<double>());
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   std::map<std::string, std::string> opt{{"n", "10000,100000"},
                                          {"dist", "uniform"},
@@ -219,10 +235,12 @@ int main(int argc, char** argv) {
   const auto pin = parse_num<int>("pin", opt["pin"]);
   auto models = default_models(machine, blocks, sizes);
   const std::string& mode = opt["mode"];
-  if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown" && mode != "layout" && mode != "churn")
+  if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown" && mode != "layout" && mode != "churn" &&
+      mode != "relayout")
     bad_value("mode", mode);
   bool do_sim = mode == "sim" || mode == "both", do_hw = mode == "hw" || mode == "both";
-  bool do_breakdown = mode == "breakdown", do_layout = mode == "layout", do_churn = mode == "churn";
+  bool do_breakdown = mode == "breakdown", do_layout = mode == "layout", do_churn = mode == "churn",
+       do_relayout = mode == "relayout";
   std::vector<double> churn_fractions;
   if (do_churn)
     for (const auto& f : split(opt["churn"])) churn_fractions.push_back(parse_num<double>("churn", f));
@@ -300,6 +318,15 @@ int main(int argc, char** argv) {
               }
               std::printf("  %s model, locate misses per operation", models[0].name.c_str());
               print_churn(run["churn"]);
+            }
+            if (do_relayout) {
+              try {
+                run["relayout"] = run_relayout(cfg, repeats, pin);
+              } catch (const std::invalid_argument& e) {
+                std::fprintf(stderr, "\n%s\n", e.what());
+                return 2;
+              }
+              print_relayout(run["relayout"]);
             }
             if (do_layout) {
               try {

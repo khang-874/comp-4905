@@ -160,6 +160,12 @@ std::vector<std::string> variant_names();
 nlohmann::json run_churn(const RunConfig& cfg, const std::vector<CacheModel>& models,
                          const std::vector<double>& fractions);
 
+// What relayout() costs. On the uninstrumented compact32 tree (a Release build), `repeats` times on a fresh tree:
+// times the first relayout of a freshly built tree ("fresh"), then of the same tree after n updates (erase-insert
+// pairs, as run_churn) ("churned"), under the hardware counters. Per case: nodes, ms and counter values per node
+// (medians over the repeats, `runs` lists them). A counter that could not be read is null.
+nlohmann::json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu);
+
 // Runs `queries` operations on the uninstrumented tree under hardware
 // counters, `repeats` times on a fresh tree. pin_cpu < 0 leaves affinity alone.
 nlohmann::json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu);
