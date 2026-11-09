@@ -322,6 +322,57 @@ experiment). The relayout itself is untraced, so there is no simulated figure fo
 - The 138 ms and 2.2 s in the section above are consistent (130 and 2282 ms here).
 - Limits: one machine, uniform points, `relayout()` not tuned; it blocks every operation while it runs.
 
+## How often to relayout: the amortized cost
+
+Measured 2026-11-09 with `sqt_bench --mode amortize --variant tower32 --alloc arena --n N --pin 2 --seed S` for
+N = 10,000, 100,000, 1,000,000 and S = 1 to 5 (15 result files, label "amortize seed S"). Release build, NullTracer,
+uniform 2D points, hardware counters, mean over the 5 seeds. The tree is compact32. It does 4n updates (erase a random
+stored point, insert a fresh one) and is relaid out every `period * n` updates (`once` = only after the build, `off` =
+never, i.e. compact32). Every n / 4 updates, 20,000 locates are timed; "locate" is the mean over these checkpoints.
+Update time excludes the relayouts. Wall time on a laptop with other programs running: the standard deviation is
+about 5% at n = 1,000,000 but 10% to 25% at 100,000 and below, so read the small sizes as a trend only.
+
+n = 1,000,000 (ns, mean of 5 seeds; ± is the sd over seeds):
+
+| period | update | relayout per update | locate | L1 / locate | LLC / locate | longest relayout |
+|---|---|---|---|---|---|---|
+| off | 1818 ± 64 | 0 | 1307 ± 43 | 46.0 | 10.8 | none |
+| once | 1549 ± 261 | 580 ± 16 | 1059 ± 128 | 40.6 | 7.4 | 2.3 s |
+| 4n | 1426 ± 58 | 553 ± 29 | 999 ± 59 | 40.4 | 7.1 | 2.2 s |
+| 2n | 1297 ± 47 | 1058 ± 39 | 894 ± 42 | 38.2 | 6.1 | 2.2 s |
+| n | 1193 ± 19 | 2021 ± 86 | 816 ± 13 | 36.4 | 5.3 | 2.3 s |
+| n/2 | 1163 ± 59 | 3916 ± 212 | 792 ± 49 | 35.4 | 4.8 | 2.4 s |
+| n/4 | 1115 ± 75 | 7314 ± 473 | 758 ± 60 | 34.8 | 4.5 | 2.4 s |
+
+Cost per update in ns when the workload does k locates per update (update + relayout share + k * locate), n = 1,000,000:
+
+| k | off | once | 4n | 2n | n | n/2 | n/4 | best |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 1818 | 2129 | 1979 | 2355 | 3214 | 5079 | 8429 | off |
+| 1 | 3125 | 3188 | 2978 | 3249 | 4029 | 5871 | 9187 | 4n |
+| 3 | 5739 | 5307 | 4976 | 5038 | 5660 | 7454 | 10703 | 4n |
+| 10 | 14886 | 12720 | 11968 | 11297 | 11370 | 12995 | 16009 | 2n |
+| 100 | 132497 | 108035 | 101865 | 91767 | 84777 | 84237 | 84227 | n/4 |
+
+- **Rebuilding pays only when searches are frequent.** With no searches (k = 0) never rebuilding is cheapest. From about
+  one locate per update a rare rebuild (every 4n) pays off, and the best period gets shorter as searches get more
+  frequent: 2n at k = 10, n/4 at k = 100, where the cost per update is 36% below never rebuilding. At n = 100,000 the
+  same pattern holds with a smaller gain (best period 4n at k = 3 to 10, n at k = 100, 15% below `off`); at n = 10,000
+  rebuilding does not pay unless k is about 100 (4n, 4% below).
+- **Updates get faster too.** An update starts with a search, so a better layout also cuts update time: 1115 ns at
+  n/4 against 1818 ns for `off` at n = 1,000,000.
+- **The layout wears slowly.** A tree laid out once is 19% faster to search than one never laid out (1059 against
+  1307 ns), and one relaid out every n/4 updates is 42% faster (758 ns); the last-level misses fall from 10.8 to 4.5
+  per locate.
+- **The cost of one rebuild per update is not constant.** At period n it is about 0.7 us (n = 10,000), 1.3 us
+  (100,000) and 2.0 us (1,000,000). log2 n only grows 1.5 times over this range, but the cost grew 2.9 times, because the
+  relayout itself slows down as the tree outgrows the cache (previous section). So the amortized cost per update is
+  O(log n) in the number of steps, but the constant depends on the cache.
+- **The pause is real.** The update that triggers a relayout waits 2.2 to 2.4 s at n = 1,000,000 (150 to 200 ms at
+  100,000). That is an average-cost result and not a worst-case one.
+- Limits: one machine; uniform points; locate-and-update mix only; times are noisy at the small sizes; the relayout is
+  the untuned map-based one (see "What `relayout()` costs").
+
 ## Range queries: the box, the paper's ball, and the paper's critical-square search
 
 Measured 2026-11-02 with a throwaway program (not in the repository; it builds the baseline tree with a
