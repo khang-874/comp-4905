@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <nanoflann.hpp>
+#include <set>
 #include <stdexcept>
 
 #include "experiment.hpp"
@@ -139,10 +140,19 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
   }
   const std::size_t n = cfg.n;
   RunConfig pool_cfg = cfg;
-  pool_cfg.n = 2 * n;  // n stored, n fresh for the update scenario
-  const auto all = make_points<D>(pool_cfg);
+  pool_cfg.n = 3 * n;  // n stored, n fresh for the update scenario, and room for the repeats
+  // Some distributions repeat points (nested: about 13%). The skip quadtree stores a set and nanoflann a multiset, so
+  // keep the first occurrence of each point: the first n distinct points are stored, the next n are for updates.
+  std::vector<Point<D>> all;
+  {
+    std::set<Point<D>> seen;
+    for (const auto& p : make_points<D>(pool_cfg))
+      if (seen.insert(p).second) all.push_back(p);
+    if (all.size() < 2 * n) throw std::invalid_argument("too many repeated points for this distribution and size");
+  }
   const std::vector<Point<D>> pts(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(n));
-  const std::vector<Point<D>> fresh(all.begin() + static_cast<std::ptrdiff_t>(n), all.end());
+  const std::vector<Point<D>> fresh(all.begin() + static_cast<std::ptrdiff_t>(n),
+                                    all.begin() + static_cast<std::ptrdiff_t>(2 * n));
   KdData data;
   for (const auto& p : pts) data.pts.push_back({double(p[0]), double(p[1])});
 
