@@ -166,6 +166,15 @@ nlohmann::json run_churn(const RunConfig& cfg, const std::vector<CacheModel>& mo
 // (medians over the repeats, `runs` lists them). A counter that could not be read is null.
 nlohmann::json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu);
 
+// The cost of keeping the tower layout up to date, in wall time. On the uninstrumented compact32 tree, 4 * n updates
+// (erase a random stored point, insert a fresh one, as run_churn) with a relayout() every `period` * n updates:
+// `period` > 0 relays out every period * n updates (and once after the build), 0 only once after the build (tower32
+// without rebuilds), < 0 never (compact32). Every n / 4 updates, 20000 locates are timed under the hardware counters,
+// and the mean over these checkpoints is the cost of a search averaged over the run. Reports the update time without
+// the relayouts, the relayout time shared among the updates, and the longest relayout (the pause an update that
+// triggers it sees). One run, no repeats: the seeds are the repeats.
+nlohmann::json run_amortize(const RunConfig& cfg, double period, int pin_cpu);
+
 // Runs `queries` operations on the uninstrumented tree under hardware
 // counters, `repeats` times on a fresh tree. pin_cpu < 0 leaves affinity alone.
 nlohmann::json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu);

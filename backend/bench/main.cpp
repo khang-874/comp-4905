@@ -77,7 +77,9 @@ static void usage() {
       "  --variant LIST    baseline,compact,compact32,tower32 (default baseline; others need --alloc arena)\n"
       "  --op LIST         locate,insert,erase,range,range_ball,range_critical,nn (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
-      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout (default both)\n"
+      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize (default both)\n"
+      "  --period LIST     for --mode amortize: relayout every X*n updates; 0 = once, off = never (default "
+      "0,0.25,0.5,1,2,4,off)\n"
       "  --churn LIST      update fractions for --mode churn (default 0,0.1,0.25,0.5,1,2)\n"
       "  --layout LIST     orders for --mode layout          (default built,bfs,dfs,veb,tower-dfs,tower-veb)\n"
       "  --node-size LIST  N or LEAF/NODE bytes, for layout  (default 64)\n"
@@ -192,6 +194,7 @@ int main(int argc, char** argv) {
                                          {"layout", "built,bfs,dfs,veb,tower-dfs,tower-veb"},
                                          {"node-size", "64"},
                                          {"churn", "0,0.1,0.25,0.5,1,2"},
+                                         {"period", "0,0.25,0.5,1,2,4,off"},
                                          {"queries", "200000"},
                                          {"sim-queries", "20000"},
                                          {"warmup-frac", "0.2"},
@@ -236,11 +239,14 @@ int main(int argc, char** argv) {
   auto models = default_models(machine, blocks, sizes);
   const std::string& mode = opt["mode"];
   if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown" && mode != "layout" && mode != "churn" &&
-      mode != "relayout")
+      mode != "relayout" && mode != "amortize")
     bad_value("mode", mode);
   bool do_sim = mode == "sim" || mode == "both", do_hw = mode == "hw" || mode == "both";
   bool do_breakdown = mode == "breakdown", do_layout = mode == "layout", do_churn = mode == "churn",
-       do_relayout = mode == "relayout";
+       do_relayout = mode == "relayout", do_amortize = mode == "amortize";
+  std::vector<double> periods;
+  if (do_amortize)
+    for (const auto& x : split(opt["period"])) periods.push_back(x == "off" ? -1.0 : parse_num<double>("period", x));
   std::vector<double> churn_fractions;
   if (do_churn)
     for (const auto& f : split(opt["churn"])) churn_fractions.push_back(parse_num<double>("churn", f));
@@ -318,6 +324,27 @@ int main(int argc, char** argv) {
               }
               std::printf("  %s model, locate misses per operation", models[0].name.c_str());
               print_churn(run["churn"]);
+            }
+            if (do_amortize) {
+              run["amortize"] = nlohmann::json::array();
+              for (double period : periods) {
+                try {
+                  run["amortize"].push_back(run_amortize(cfg, period, pin));
+                } catch (const std::invalid_argument& e) {
+                  std::fprintf(stderr, "\n%s\n", e.what());
+                  return 2;
+                }
+                const auto& a = run["amortize"].back();
+                std::printf("\n  period %-5s update %6.0f ns + relayout %6.0f ns per update; locate %6.0f ns",
+                            period < 0 ? "off" : std::to_string(period).substr(0, 4).c_str(),
+                            a["update_ns"].get<double>(), a["relayout_ns_per_update"].get<double>(),
+                            a["locate"]["ns"].get<double>());
+                if (a["locate"].contains("L1d-load-misses"))
+                  std::printf(" L1=%.2f LLC=%.2f", a["locate"]["L1d-load-misses"].get<double>(),
+                              a["locate"]["LLC-load-misses"].get<double>());
+                std::printf("  longest relayout %.0f ms", a["max_pause_ms"].get<double>());
+                std::fflush(stdout);
+              }
             }
             if (do_relayout) {
               try {

@@ -651,6 +651,108 @@ json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu) {
   return out;
 }
 
+json run_amortize(const RunConfig& cfg, double period, int pin_cpu) {
+  if (cfg.dist == "csv") throw std::invalid_argument("amortize runs need a generated distribution, not csv");
+  if (cfg.alloc != "arena") throw std::invalid_argument("amortize runs need --alloc arena");
+  using Tree = Compact32SkipQuadtree<D, NullTracer>;
+  pin_to_cpu(pin_cpu);
+  const std::size_t n = cfg.n;
+  const std::size_t total = 4 * n;                           // updates
+  const std::size_t step = std::max<std::size_t>(n / 4, 2);  // updates between checkpoints, even
+  std::size_t every = period > 0 ? std::max<std::size_t>(2, static_cast<std::size_t>(period * double(n))) : 0;
+  every -= every % 2;  // updates come in erase-insert pairs
+  RunConfig pool_cfg = cfg;
+  pool_cfg.n = 3 * n;  // n stored, 2n fresh: one fresh point per erase-insert pair
+  auto all = make_points<D>(pool_cfg);
+  std::vector<Point<D>> live(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(n));
+  std::vector<Point<D>> fresh(all.begin() + static_cast<std::ptrdiff_t>(n), all.end());
+  auto alloc = make_allocator(cfg.alloc, sizeof(Tree::Node), 8 * all.size(), cfg.seed);
+  NullTracer tracer;
+  Tree tree(*alloc, tracer, cfg.seed);
+  for (const auto& p : live) tree.insert(p);
+
+  PerfCounters counters;
+  using Clock = std::chrono::steady_clock;
+  auto since_ms = [](Clock::time_point t0) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+  };
+  double relayout_ms = 0, max_pause_ms = 0, update_ms = 0;
+  std::size_t relayouts = 0;
+  auto relayout = [&] {
+    auto t0 = Clock::now();
+    tree.relayout();
+    double ms = since_ms(t0);
+    relayout_ms += ms;
+    max_pause_ms = std::max(max_pause_ms, ms);
+    ++relayouts;
+  };
+  if (period >= 0) relayout();  // tower32: laid out once after the build
+
+  std::mt19937_64 rng(cfg.seed + 2000);
+  std::size_t checkpoints = 0;
+  double loc_ns = 0, loc_l1 = 0, loc_llc = 0, loc_tlb = 0;
+  bool have_counters = true;
+  json cps = json::array();
+  std::uint64_t checksum = 0;
+  for (std::size_t done = 0; done < total; done += step) {
+    // The tree as it is now: time and count a batch of locates.
+    auto qs = generate_queries<D>(cfg.query_mode, live, 20000, cfg.seed + 3000 + done);
+    auto t0 = Clock::now();
+    counters.start();
+    for (const auto& q : qs) checksum += tree.contains(q);
+    counters.stop();
+    double ns = since_ms(t0) * 1e6 / double(qs.size());
+    auto vals = counters.read();
+    json cp = {{"updates", done}, {"ns_per_locate", ns}};
+    loc_ns += ns;
+    ++checkpoints;
+    for (const auto& v : vals) {
+      if (!v.available) {
+        have_counters = false;
+        continue;
+      }
+      double per = v.value / double(qs.size());
+      cp[v.name] = per;
+      if (v.name == "L1d-load-misses") loc_l1 += per;
+      if (v.name == "LLC-load-misses") loc_llc += per;
+      if (v.name == "dTLB-load-misses") loc_tlb += per;
+    }
+    cps.push_back(std::move(cp));
+    // The next `step` updates, with a relayout at every multiple of `every`.
+    auto tu = Clock::now();
+    for (std::size_t k = 0; k < step / 2; ++k) {
+      std::size_t u = done + 2 * k;
+      if (every && u > 0 && u % every == 0) {
+        update_ms += since_ms(tu);
+        relayout();
+        tu = Clock::now();
+      }
+      std::size_t i = static_cast<std::size_t>(rng() % live.size());
+      tree.erase(live[i]);
+      tree.insert(fresh[(done / 2 + k) % fresh.size()]);
+      live[i] = fresh[(done / 2 + k) % fresh.size()];
+    }
+    update_ms += since_ms(tu);
+  }
+  double upd = double(total);
+  json loc = {{"ns", loc_ns / double(checkpoints)}, {"checkpoints", cps}};
+  if (have_counters) {
+    loc["L1d-load-misses"] = loc_l1 / double(checkpoints);
+    loc["LLC-load-misses"] = loc_llc / double(checkpoints);
+    loc["dTLB-load-misses"] = loc_tlb / double(checkpoints);
+  }
+  return {{"period", period},
+          {"updates", total},
+          {"relayouts", relayouts},
+          {"update_ns", update_ms * 1e6 / upd},
+          {"relayout_ns_per_update", relayout_ms * 1e6 / upd},
+          {"relayout_ms_total", relayout_ms},
+          {"max_pause_ms", max_pause_ms},
+          {"locate", loc},
+          {"pinned_cpu", pin_cpu},
+          {"checksum", checksum}};
+}
+
 std::vector<CacheModel> default_models(const MachineInfo& m, const std::vector<std::uint64_t>& blocks,
                                        const std::vector<std::uint64_t>& sizes) {
   std::vector<CacheModel> models{{"machine", m.caches}};
