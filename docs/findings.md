@@ -403,6 +403,42 @@ the 5 seeds (each the median of 5 repeats), uniform 2D points:
 - Limits: one machine, uniform points, untuned; the sort is `std::sort` on 64-bit Morton keys for 2D and a comparison
   sort for other dimensions.
 
+## Rebuilding with `bulk_build` instead of `relayout()`
+
+Measured 2026-11-09 with `sqt_bench --mode amortize --variant tower32 --alloc arena --n N --period 0.25,0.25b,0.5,0.5b,...
+--pin 3 --seed S` (files labelled "amortize-pair seed S"; N = 100,000 with S = 1 to 5 and N = 1,000,000 with S = 1 to 3).
+Same experiment as the previous section, but each period is run twice, back to back, once rebuilding with
+`relayout()` and once (`b`) with `rebuild()`, i.e. `bulk_build` of the tree's own points, so both see the same load on
+the machine. The laptop was busy with other programs (a first run of the `b` periods alone, on a quieter machine for
+one mode and a busier one for the other, gave misleading differences and is not used), so the figures are medians over
+the seeds, in ns.
+
+n = 100,000 (median of 5 seeds):
+
+| period | rebuild per update: relayout / bulk | update: relayout / bulk | locate: relayout / bulk | longest pause: relayout / bulk |
+|---|---|---|---|---|
+| n/4 | 5085 / 945 | 693 / 721 | 422 / 436 | 157 / 28 ms |
+| n/2 | 2643 / 477 | 751 / 753 | 481 / 478 | 156 / 26 ms |
+| n | 1422 / 255 | 769 / 755 | 464 / 480 | 161 / 27 ms |
+| 2n | 718 / 124 | 838 / 801 | 491 / 489 | 149 / 26 ms |
+| 4n | 373 / 65 | 862 / 836 | 526 / 497 | 149 / 26 ms |
+| never | 0 | 965 | 586 | none |
+
+n = 1,000,000 (median of 3 seeds): rebuild per update 8256 / 1136 (n/4), 2317 / 288 (n), 619 / 78 (4n); longest pause
+2.5 to 2.8 s with `relayout()` and 0.31 to 0.35 s with `bulk_build`; update and locate times equal within 3% except
+locate at n/4 and n (931 / 940, 905 / 911 ns) and never rebuilding (2020 update, 1474 locate).
+
+- **The result of a bulk rebuild is as good as a relayout.** Search and update times after the two are within noise (at
+  most 6%), as expected, since the layout is the same.
+- **A bulk rebuild is 5 to 8 times cheaper**, and its longest pause is 5.6 times shorter (28 against 157 ms at
+  n = 100,000) to 8 times shorter (0.31 against 2.5 s at n = 1,000,000).
+- **Consequence for how often to rebuild.** Cost per update with k locates per update, best period, against never
+  rebuilding: at n = 1,000,000 the bulk rebuild wins at every k, from 23% cheaper at k = 0 to 38% cheaper at k = 100
+  (best period n for all of them); at n = 100,000 it is 7% cheaper at k = 0, 15% at k = 10 and 24% at k = 100. With
+  `relayout()` the same comparison only won from about k = 1 at 1,000,000 points and not at k = 0.
+- **Rebuilding draws fresh skip heights**, so the tree is a different random tree afterwards with the same points.
+- Limits: one machine, uniform points, noisy wall times; the 1,000,000-point figures use 3 seeds.
+
 ## Range queries: the box, the paper's ball, and the paper's critical-square search
 
 Measured 2026-11-02 with a throwaway program (not in the repository; it builds the baseline tree with a
