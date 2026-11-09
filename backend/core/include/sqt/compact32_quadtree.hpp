@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -31,7 +32,6 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
-#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -377,6 +377,182 @@ class Compact32Impl {
     for (Ref& r : roots_) r = imap[r];
   }
 
+  // Builds the whole tree from `pts` in one pass, already in tower order, instead of inserting the points one by one
+  // and calling relayout(). The tree must be empty. Points get their heights from the same random sequence as
+  // insert(), in input order, so for distinct points the result is the tree that inserting them in this order and
+  // then calling relayout() gives, node for node (the tests check this); duplicates are dropped. Steps: sort the
+  // points in Morton order; for each level build its compressed quadtree from the sorted points that reach it
+  // (a node is the smallest cell containing a run of points; the run splits into quadrants by binary search); link
+  // each node to its copy one level down by walking the two levels' preorders together; place the nodes in tower
+  // order. Time O(n log n) for the sort, then O(n) expected. Untraced.
+  void bulk_build(const std::vector<Point<D>>& pts) {
+    assert(size_ == 0 && "bulk_build needs an empty tree");
+    const std::size_t total_in = pts.size();
+    if (total_in == 0) return;
+    std::vector<std::uint32_t> order(total_in);
+    for (std::size_t i = 0; i < total_in; ++i) order[i] = static_cast<std::uint32_t>(i);
+    if constexpr (D == 2) {
+      auto spread = [](std::uint64_t v) {
+        v = (v | (v << 16)) & 0x0000ffff0000ffffULL;
+        v = (v | (v << 8)) & 0x00ff00ff00ff00ffULL;
+        v = (v | (v << 4)) & 0x0f0f0f0f0f0f0f0fULL;
+        v = (v | (v << 2)) & 0x3333333333333333ULL;
+        v = (v | (v << 1)) & 0x5555555555555555ULL;
+        return v;
+      };
+      std::vector<std::pair<std::uint64_t, std::uint32_t>> keyed(total_in);
+      for (std::size_t i = 0; i < total_in; ++i) keyed[i] = {spread(pts[i][0]) | spread(pts[i][1]) << 1, order[i]};
+      std::sort(keyed.begin(), keyed.end());
+      for (std::size_t i = 0; i < total_in; ++i) order[i] = keyed[i].second;
+    } else {
+      std::sort(order.begin(), order.end(), [&](std::uint32_t a, std::uint32_t b) {
+        const int k = enclosing_k(pts[a], pts[b]);
+        if (k == 0) return a < b;
+        return quadrant(pts[a], k) < quadrant(pts[b], k);
+      });
+    }
+    // Keep the first of each run of equal points (the ties are ordered by input position), and draw the heights in
+    // input order for the kept points only, as inserting them one by one would.
+    std::vector<char> keep(total_in, 0);
+    for (std::size_t g = 0; g < total_in; ++g) keep[order[g]] = g == 0 || !(pts[order[g - 1]] == pts[order[g]]);
+    std::vector<int> height(total_in, 0);
+    for (std::size_t i = 0; i < total_in; ++i)
+      if (keep[i]) height[i] = random_height();
+    std::vector<Point<D>> P;  // distinct points in Morton order
+    std::vector<int> H;
+    for (std::uint32_t i : order) {
+      if (!keep[i]) continue;
+      P.push_back(pts[i]);
+      H.push_back(height[i]);
+    }
+    const std::size_t m = P.size();
+    const int nlev = *std::max_element(H.begin(), H.end()) + 1;
+
+    // sel[L]: the points that reach level L, as positions in P, in order.
+    std::vector<std::vector<std::uint32_t>> sel(static_cast<std::size_t>(nlev));
+    sel[0].resize(m);
+    for (std::size_t g = 0; g < m; ++g) sel[0][g] = static_cast<std::uint32_t>(g);
+    for (int L = 1; L < nlev; ++L)
+      for (std::uint32_t g : sel[static_cast<std::size_t>(L - 1)])
+        if (H[g] >= L) sel[static_cast<std::size_t>(L)].push_back(g);
+
+    struct TNode {
+      Point<D> corner;
+      int k;
+      int nchild;
+      std::uint32_t down;
+      std::array<Ref, kFanout> child;
+    };
+    std::vector<std::vector<TNode>> nodes(static_cast<std::size_t>(nlev));
+    // The compressed quadtree of one level; a node's cell is the smallest one containing its run [lo, hi) of points.
+    auto make = [&](auto&& self, std::vector<TNode>& out, const std::vector<std::uint32_t>& sl, std::size_t lo,
+                    std::size_t hi) -> Ref {
+      if (hi - lo == 1) return static_cast<Ref>(lo) | kLeafBit;
+      const int k = enclosing_k(P[sl[lo]], P[sl[hi - 1]]);
+      const std::size_t id = out.size();
+      TNode t{align(P[sl[lo]], k), k, 0, kNil, {}};
+      t.child.fill(kNil);
+      out.push_back(t);
+      for (std::size_t a = lo; a < hi;) {
+        const int q = quadrant(P[sl[a]], k);
+        const auto end = std::partition_point(sl.begin() + static_cast<std::ptrdiff_t>(a),
+                                              sl.begin() + static_cast<std::ptrdiff_t>(hi),
+                                              [&](std::uint32_t g) { return quadrant(P[g], k) == q; });
+        const std::size_t b = static_cast<std::size_t>(end - sl.begin());
+        const Ref c = self(self, out, sl, a, b);
+        out[id].child[static_cast<std::size_t>(q)] = c;
+        ++out[id].nchild;
+        a = b;
+      }
+      return static_cast<Ref>(id);
+    };
+    for (int L = 0; L < nlev; ++L) {
+      auto& out = nodes[static_cast<std::size_t>(L)];
+      const auto& sl = sel[static_cast<std::size_t>(L)];
+      TNode root{Point<D>{}, kCoordBits, 0, kNil, {}};  // the root is the whole domain, whatever it holds
+      root.child.fill(kNil);
+      out.push_back(root);
+      for (std::size_t a = 0; a < sl.size();) {
+        const int q = quadrant(P[sl[a]], kCoordBits);
+        const auto end = std::partition_point(sl.begin() + static_cast<std::ptrdiff_t>(a), sl.end(),
+                                              [&](std::uint32_t g) { return quadrant(P[g], kCoordBits) == q; });
+        const std::size_t b = static_cast<std::size_t>(end - sl.begin());
+        const Ref c = make(make, out, sl, a, b);
+        out[0].child[static_cast<std::size_t>(q)] = c;
+        ++out[0].nchild;
+        a = b;
+      }
+    }
+    // down links: a cell of level L is also a cell of level L - 1, and both levels list their cells in preorder.
+    std::vector<std::vector<std::uint32_t>> up(static_cast<std::size_t>(nlev));
+    for (int L = 0; L + 1 < nlev; ++L)
+      up[static_cast<std::size_t>(L)].assign(nodes[static_cast<std::size_t>(L)].size(), kNil);
+    for (int L = 1; L < nlev; ++L) {
+      auto& hi = nodes[static_cast<std::size_t>(L)];
+      const auto& lo = nodes[static_cast<std::size_t>(L - 1)];
+      std::size_t j = 0;
+      for (std::size_t i = 0; i < hi.size(); ++i) {
+        while (!(lo[j].k == hi[i].k && lo[j].corner == hi[i].corner)) ++j;
+        hi[i].down = static_cast<std::uint32_t>(j);
+        up[static_cast<std::size_t>(L - 1)][j] = static_cast<std::uint32_t>(i);
+      }
+    }
+    // Tower order: each level-0 node, then its copies up the levels; internal nodes and leaves in separate pools.
+    std::vector<std::vector<Ref>> final_i(static_cast<std::size_t>(nlev)), final_l(static_cast<std::size_t>(nlev));
+    for (int L = 0; L < nlev; ++L) {
+      final_i[static_cast<std::size_t>(L)].assign(nodes[static_cast<std::size_t>(L)].size(), kNil);
+      final_l[static_cast<std::size_t>(L)].assign(sel[static_cast<std::size_t>(L)].size(), kNil);
+    }
+    std::vector<std::pair<int, std::uint32_t>> iorder, lorder;  // (level, index in that level)
+    for (std::uint32_t b = 0; b < nodes[0].size(); ++b) {
+      int L = 0;
+      std::uint32_t idx = b;
+      for (;;) {
+        final_i[static_cast<std::size_t>(L)][idx] = static_cast<Ref>(iorder.size());
+        iorder.push_back({L, idx});
+        if (L + 1 >= nlev || up[static_cast<std::size_t>(L)][idx] == kNil) break;
+        idx = up[static_cast<std::size_t>(L)][idx];
+        ++L;
+      }
+    }
+    std::vector<std::uint32_t> cursor(static_cast<std::size_t>(nlev), 0);
+    for (std::uint32_t g = 0; g < m; ++g)
+      for (int L = 0; L <= H[g]; ++L) {
+        const std::uint32_t rank = L == 0 ? g : cursor[static_cast<std::size_t>(L)]++;
+        final_l[static_cast<std::size_t>(L)][rank] = static_cast<Ref>(lorder.size()) | kLeafBit;
+        lorder.push_back({L, rank});
+      }
+    std::vector<Node> ni(iorder.size());
+    std::vector<std::uint8_t> nl(iorder.size());
+    for (std::size_t i = 0; i < iorder.size(); ++i) {
+      const auto [L, idx] = iorder[i];
+      const TNode& t = nodes[static_cast<std::size_t>(L)][idx];
+      Node& x = ni[i];
+      x.corner = t.corner;
+      x.k = static_cast<std::uint8_t>(t.k);
+      x.nchild = static_cast<std::uint8_t>(t.nchild);
+      x.down = L == 0 ? kNil : final_i[static_cast<std::size_t>(L - 1)][t.down];
+      for (std::size_t q = 0; q < kFanout; ++q) {
+        const Ref c = t.child[q];
+        x.child[q] = c == kNil    ? kNil
+                     : is_leaf(c) ? final_l[static_cast<std::size_t>(L)][c & ~kLeafBit]
+                                  : final_i[static_cast<std::size_t>(L)][c];
+      }
+      nl[i] = static_cast<std::uint8_t>(L);
+    }
+    std::vector<Leaf> li(lorder.size());
+    std::vector<std::uint8_t> ll(lorder.size());
+    for (std::size_t i = 0; i < lorder.size(); ++i) {
+      const auto [L, rank] = lorder[i];
+      li[i].corner = P[sel[static_cast<std::size_t>(L)][rank]];
+      ll[i] = static_cast<std::uint8_t>(L);
+    }
+    mem_.load(ni, nl, li, ll);
+    roots_.assign(static_cast<std::size_t>(nlev), kNil);
+    for (int L = 0; L < nlev; ++L) roots_[static_cast<std::size_t>(L)] = final_i[static_cast<std::size_t>(L)][0];
+    size_ = m;
+  }
+
   // Untraced structural check, as SkipQuadtree::check_invariants. A leaf has no `down` to check; parents are not
   // stored, so the check walks from the roots instead.
   bool check_invariants(std::string* err = nullptr) const {
@@ -577,6 +753,20 @@ class Compact32Impl {
       leaves_.swap(nl);
       node_level_.swap(nnl);
       leaf_level_.swap(nll);
+    }
+
+    // Replaces every node with the given ones, which land at pool index 0, 1, 2, ... in the order given. Untraced.
+    void load(const std::vector<Node>& ni, const std::vector<std::uint8_t>& nl, const std::vector<Leaf>& li,
+              const std::vector<std::uint8_t>& ll) {
+      compact_detail::Pool<Node> np;
+      compact_detail::Pool<Leaf> lp;
+      for (const Node& x : ni) *np.at(np.alloc()) = x;
+      for (const Leaf& x : li) *lp.at(lp.alloc()) = x;
+      nodes_.swap(np);
+      leaves_.swap(lp);
+      node_level_ = nl;
+      leaf_level_ = ll;
+      count_ = ni.size() + li.size();
     }
 
    private:

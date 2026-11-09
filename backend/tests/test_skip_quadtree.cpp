@@ -18,14 +18,14 @@ using namespace sqt;
 
 static int failures = 0;
 
-#define CHECK(cond, ...)                                  \
-  do {                                                    \
-    if (!(cond)) {                                        \
-      std::printf("FAIL %s:%d: ", __FILE__, __LINE__);    \
-      std::printf(__VA_ARGS__);                           \
-      std::printf("\n");                                  \
-      if (++failures > 20) std::exit(1);                  \
-    }                                                     \
+#define CHECK(cond, ...)                               \
+  do {                                                 \
+    if (!(cond)) {                                     \
+      std::printf("FAIL %s:%d: ", __FILE__, __LINE__); \
+      std::printf(__VA_ARGS__);                        \
+      std::printf("\n");                               \
+      if (++failures > 20) std::exit(1);               \
+    }                                                  \
   } while (0)
 
 template <template <int, class> class TreeT, int D, class Tracer>
@@ -125,7 +125,8 @@ static void run(const std::string& variant, const std::string& dist, const std::
           }
         }
         for (const auto& p : got)
-          CHECK(dist2(c, p) <= outer2 * (1 + 1e-9), "%s: critical-square query reported a far point (eps %.1f)", tag, eps);
+          CHECK(dist2(c, p) <= outer2 * (1 + 1e-9), "%s: critical-square query reported a far point (eps %.1f)", tag,
+                eps);
         if (eps == 0.0) CHECK(cnt == inside, "%s: exact critical-square count %zu vs %zu", tag, cnt, inside);
 
         // The critical squares of level 0 found through the skip levels must be the ones a direct search of
@@ -230,6 +231,46 @@ static void run(const std::string& variant, const std::string& dist, const std::
   CHECK(!tree.approx_nn(Point<D>{}, 0.0).has_value(), "%s: nn on empty tree", tag);
 }
 
+// bulk_build must give the tree that inserting the points in order and then calling relayout() gives, node for node.
+template <int D>
+static void bulk_matches_relayout(const std::string& dist, std::size_t n, std::uint64_t seed) {
+  using Tree = Compact32SkipQuadtree<D, NullTracer>;
+  auto alloc = make_allocator("arena", sizeof(typename Tree::Node), 4 * n, seed);
+  NullTracer tracer;
+  auto pts = generate_points<D>(dist, n, seed);
+  Tree a(*alloc, tracer, seed), b(*alloc, tracer, seed);
+  for (const auto& p : pts) a.insert(p);
+  a.relayout();
+  b.bulk_build(pts);
+  std::string err, tag = "bulk/" + dist;
+  CHECK(b.check_invariants(&err), "%s: invariants: %s", tag.c_str(), err.c_str());
+  CHECK(a.size() == b.size() && a.levels() == b.levels() && a.node_count() == b.node_count(), "%s: shape", tag.c_str());
+  auto dump = [](const Tree& t) {
+    std::vector<std::vector<std::uint64_t>> v;
+    t.for_each_node([&](const auto& x) {
+      std::vector<std::uint64_t> row{x.id,
+                                     static_cast<std::uint64_t>(x.k),
+                                     static_cast<std::uint64_t>(x.level),
+                                     static_cast<std::uint64_t>(x.nchild),
+                                     x.leaf,
+                                     x.down};
+      for (auto c : x.corner) row.push_back(c);
+      for (auto c : x.child) row.push_back(c);
+      v.push_back(std::move(row));
+    });
+    return v;
+  };
+  CHECK(dump(a) == dump(b), "%s: bulk tree differs from insert + relayout", tag.c_str());
+  for (const auto& p : pts) CHECK(b.contains(p), "%s: stored point not found", tag.c_str());
+  // The bulk tree is an ordinary tree afterwards: updates keep it valid.
+  std::mt19937_64 rng(seed);
+  for (std::size_t i = 0; i < n / 4; ++i) {
+    b.erase(pts[i]);
+    b.insert(pts[n - 1 - i]);
+  }
+  CHECK(b.check_invariants(&err), "%s: after updates: %s", tag.c_str(), err.c_str());
+}
+
 int main() {
   static_assert(sizeof(SkipQuadtree<2>::Node) == 64, "2D node should be one cache line");
   static_assert(sizeof(CompactSkipQuadtree<2>::Node) == 64, "2D internal node should be one cache line");
@@ -260,6 +301,13 @@ int main() {
     run<Tower32SkipQuadtree, 3, NullTracer>("tower32", dist, "arena", 2000, 11);
     for (std::uint64_t seed = 1; seed <= 5; ++seed)
       run<Tower32SkipQuadtree, 2, NullTracer>("tower32", dist, "arena", 200, seed);
+  }
+  for (const auto& dist : distribution_names()) {
+    bulk_matches_relayout<2>(dist, 3000, 42);
+    bulk_matches_relayout<3>(dist, 2000, 11);
+    for (std::uint64_t seed = 1; seed <= 5; ++seed) bulk_matches_relayout<2>(dist, 200, seed);
+    bulk_matches_relayout<2>(dist, 1, 3);
+    bulk_matches_relayout<2>(dist, 2, 3);
   }
   if (failures) {
     std::printf("%d failure(s)\n", failures);
