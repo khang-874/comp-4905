@@ -1,0 +1,2034 @@
+{
+ "created": "2026-11-09T18:25:52",
+ "label": "amortize-pair seed 5",
+ "machine": {
+  "caches": [
+   {
+    "assoc": 12,
+    "block": 64,
+    "name": "L1",
+    "size": 49152
+   },
+   {
+    "assoc": 8,
+    "block": 64,
+    "name": "L2",
+    "size": 524288
+   },
+   {
+    "assoc": 16,
+    "block": 64,
+    "name": "L3",
+    "size": 4194304
+   }
+  ],
+  "caches_detected": true,
+  "compiler": "gcc 16.2.1 20260810",
+  "cores": 4,
+  "cpu": "Intel(R) Core(TM) i3-1005G1 CPU @ 1.20GHz",
+  "host": "archlinux",
+  "kernel": "Linux 7.2.14-arch1-1 x86_64",
+  "thp": "always"
+ },
+ "runs": [
+  {
+   "amortize": [
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 20.815837499999997,
+      "LLC-load-misses": 1.5856343750000002,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 22.3038,
+        "L1d-loads": 363.77285,
+        "LLC-load-misses": 2.11255,
+        "cycles": 2116.65665,
+        "dTLB-load-misses": 0.7852,
+        "instructions": 1810.50155,
+        "ns_per_locate": 648.6504,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 20.4659,
+        "L1d-loads": 364.59065,
+        "LLC-load-misses": 1.2425,
+        "cycles": 1354.22245,
+        "dTLB-load-misses": 0.06625,
+        "instructions": 1815.39945,
+        "ns_per_locate": 403.7605,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 20.90325,
+        "L1d-loads": 364.34545,
+        "LLC-load-misses": 1.55235,
+        "cycles": 1563.70875,
+        "dTLB-load-misses": 0.2077,
+        "instructions": 1813.76315,
+        "ns_per_locate": 472.93625,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 22.31625,
+        "L1d-loads": 363.24325,
+        "LLC-load-misses": 2.2533,
+        "cycles": 1916.8246,
+        "dTLB-load-misses": 0.511,
+        "instructions": 1806.46255,
+        "ns_per_locate": 583.7328,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 20.8704,
+        "L1d-loads": 363.655,
+        "LLC-load-misses": 1.53505,
+        "cycles": 1580.70655,
+        "dTLB-load-misses": 0.2378,
+        "instructions": 1809.23235,
+        "ns_per_locate": 475.7438,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 21.6945,
+        "L1d-loads": 363.7656,
+        "LLC-load-misses": 1.8291,
+        "cycles": 1868.60355,
+        "dTLB-load-misses": 0.31575,
+        "instructions": 1810.1871,
+        "ns_per_locate": 567.09715,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 20.24035,
+        "L1d-loads": 363.52665,
+        "LLC-load-misses": 1.0145,
+        "cycles": 1291.13095,
+        "dTLB-load-misses": 0.03615,
+        "instructions": 1808.66765,
+        "ns_per_locate": 384.4029,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 20.56515,
+        "L1d-loads": 362.1231,
+        "LLC-load-misses": 1.3524,
+        "cycles": 1435.22125,
+        "dTLB-load-misses": 0.1768,
+        "instructions": 1800.41315,
+        "ns_per_locate": 429.0814,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 20.35755,
+        "L1d-loads": 317.87365,
+        "LLC-load-misses": 1.53475,
+        "cycles": 1528.02415,
+        "dTLB-load-misses": 0.1442,
+        "instructions": 1605.88385,
+        "ns_per_locate": 461.9414,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 19.9653,
+        "L1d-loads": 317.9847,
+        "LLC-load-misses": 1.14625,
+        "cycles": 1258.14945,
+        "dTLB-load-misses": 0.06715,
+        "instructions": 1606.52955,
+        "ns_per_locate": 380.27275,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 20.44135,
+        "L1d-loads": 318.02645,
+        "LLC-load-misses": 1.59505,
+        "cycles": 1445.43965,
+        "dTLB-load-misses": 0.227,
+        "instructions": 1606.85505,
+        "ns_per_locate": 432.2625,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 20.1917,
+        "L1d-loads": 317.0863,
+        "LLC-load-misses": 1.33755,
+        "cycles": 1431.00975,
+        "dTLB-load-misses": 0.1765,
+        "instructions": 1601.58975,
+        "ns_per_locate": 430.08655,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 20.5778,
+        "L1d-loads": 316.96055,
+        "LLC-load-misses": 2.1293,
+        "cycles": 1770.64685,
+        "dTLB-load-misses": 0.24935,
+        "instructions": 1601.7555,
+        "ns_per_locate": 533.83465,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 21.2707,
+        "L1d-loads": 316.8711,
+        "LLC-load-misses": 1.91485,
+        "cycles": 1801.88245,
+        "dTLB-load-misses": 0.2687,
+        "instructions": 1601.01645,
+        "ns_per_locate": 554.7001,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 20.58205,
+        "L1d-loads": 316.8417,
+        "LLC-load-misses": 1.56155,
+        "cycles": 1497.68275,
+        "dTLB-load-misses": 0.17395,
+        "instructions": 1601.0444,
+        "ns_per_locate": 446.76255,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 20.30735,
+        "L1d-loads": 318.18605,
+        "LLC-load-misses": 1.2591,
+        "cycles": 1294.35515,
+        "dTLB-load-misses": 0.08615,
+        "instructions": 1608.8336,
+        "ns_per_locate": 389.1118,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.233103125,
+      "ns": 474.64859375
+     },
+     "max_pause_ms": 162.944808,
+     "period": 0.25,
+     "pinned_cpu": 3,
+     "rebuild": false,
+     "relayout_ms_total": 2098.489174,
+     "relayout_ns_per_update": 5246.222935,
+     "relayouts": 16,
+     "update_ns": 721.3235175000001,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 20.8411125,
+      "LLC-load-misses": 1.404628125,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 19.99845,
+        "L1d-loads": 347.7222,
+        "LLC-load-misses": 1.58955,
+        "cycles": 1563.5387,
+        "dTLB-load-misses": 0.2374,
+        "instructions": 1737.54305,
+        "ns_per_locate": 473.1545,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 20.3916,
+        "L1d-loads": 348.00035,
+        "LLC-load-misses": 1.4291,
+        "cycles": 1437.40415,
+        "dTLB-load-misses": 0.1431,
+        "instructions": 1740.34355,
+        "ns_per_locate": 433.15895,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 20.70635,
+        "L1d-loads": 332.3628,
+        "LLC-load-misses": 1.41195,
+        "cycles": 1368.9439,
+        "dTLB-load-misses": 0.10905,
+        "instructions": 1670.1499,
+        "ns_per_locate": 418.0624,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 21.19695,
+        "L1d-loads": 394.5173,
+        "LLC-load-misses": 1.617,
+        "cycles": 1601.06755,
+        "dTLB-load-misses": 0.2652,
+        "instructions": 1946.731,
+        "ns_per_locate": 490.4563,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 21.4404,
+        "L1d-loads": 377.30455,
+        "LLC-load-misses": 1.5988,
+        "cycles": 1574.4463,
+        "dTLB-load-misses": 0.1838,
+        "instructions": 1867.00875,
+        "ns_per_locate": 475.57065,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 20.9478,
+        "L1d-loads": 347.6397,
+        "LLC-load-misses": 1.5892,
+        "cycles": 1593.2431,
+        "dTLB-load-misses": 0.1543,
+        "instructions": 1737.3685,
+        "ns_per_locate": 477.3699,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 20.8676,
+        "L1d-loads": 331.6031,
+        "LLC-load-misses": 1.30715,
+        "cycles": 1373.9174,
+        "dTLB-load-misses": 0.1463,
+        "instructions": 1665.8568,
+        "ns_per_locate": 410.7463,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 20.64145,
+        "L1d-loads": 347.78525,
+        "LLC-load-misses": 1.0518,
+        "cycles": 1277.496,
+        "dTLB-load-misses": 0.04825,
+        "instructions": 1739.10305,
+        "ns_per_locate": 383.25615,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 20.90685,
+        "L1d-loads": 362.94195,
+        "LLC-load-misses": 1.27485,
+        "cycles": 1370.4945,
+        "dTLB-load-misses": 0.16675,
+        "instructions": 1805.74515,
+        "ns_per_locate": 414.78725,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 20.49475,
+        "L1d-loads": 301.61875,
+        "LLC-load-misses": 1.3358,
+        "cycles": 1399.96835,
+        "dTLB-load-misses": 0.15265,
+        "instructions": 1533.9356,
+        "ns_per_locate": 426.0349,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 22.05035,
+        "L1d-loads": 363.19835,
+        "LLC-load-misses": 1.63025,
+        "cycles": 1602.01015,
+        "dTLB-load-misses": 0.427,
+        "instructions": 1806.13495,
+        "ns_per_locate": 483.3563,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 20.73765,
+        "L1d-loads": 316.67695,
+        "LLC-load-misses": 1.3188,
+        "cycles": 1353.23615,
+        "dTLB-load-misses": 0.136,
+        "instructions": 1600.4812,
+        "ns_per_locate": 410.9501,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 20.4424,
+        "L1d-loads": 362.9009,
+        "LLC-load-misses": 0.9712,
+        "cycles": 1310.48145,
+        "dTLB-load-misses": 0.07325,
+        "instructions": 1804.9888,
+        "ns_per_locate": 392.9113,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 20.9076,
+        "L1d-loads": 320.82305,
+        "LLC-load-misses": 1.42075,
+        "cycles": 1364.20685,
+        "dTLB-load-misses": 0.1448,
+        "instructions": 1625.75735,
+        "ns_per_locate": 419.67275,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 20.8315,
+        "L1d-loads": 332.1069,
+        "LLC-load-misses": 1.4497,
+        "cycles": 1435.4526,
+        "dTLB-load-misses": 0.12835,
+        "instructions": 1667.7607,
+        "ns_per_locate": 432.2682,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 20.8961,
+        "L1d-loads": 348.30905,
+        "LLC-load-misses": 1.47815,
+        "cycles": 1487.43445,
+        "dTLB-load-misses": 0.1329,
+        "instructions": 1741.41645,
+        "ns_per_locate": 444.6064,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.16556875,
+      "ns": 436.647646875
+     },
+     "max_pause_ms": 27.590847,
+     "period": 0.25,
+     "pinned_cpu": 3,
+     "rebuild": true,
+     "relayout_ms_total": 385.397355,
+     "relayout_ns_per_update": 963.4933875,
+     "relayouts": 16,
+     "update_ns": 726.8210325000001,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 20.954284375,
+      "LLC-load-misses": 1.670715625,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 20.8227,
+        "L1d-loads": 363.7727,
+        "LLC-load-misses": 1.6262,
+        "cycles": 1576.8118,
+        "dTLB-load-misses": 0.3764,
+        "instructions": 1810.5014,
+        "ns_per_locate": 484.84565,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 20.80335,
+        "L1d-loads": 364.5907,
+        "LLC-load-misses": 1.4082,
+        "cycles": 1522.2441,
+        "dTLB-load-misses": 0.15045,
+        "instructions": 1815.3995,
+        "ns_per_locate": 454.9238,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 21.8807,
+        "L1d-loads": 364.34555,
+        "LLC-load-misses": 2.41125,
+        "cycles": 2081.72885,
+        "dTLB-load-misses": 0.3419,
+        "instructions": 1813.76325,
+        "ns_per_locate": 629.9749,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 20.3674,
+        "L1d-loads": 363.24295,
+        "LLC-load-misses": 1.2114,
+        "cycles": 1343.06595,
+        "dTLB-load-misses": 0.0821,
+        "instructions": 1806.46225,
+        "ns_per_locate": 405.3667,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 20.6268,
+        "L1d-loads": 363.65485,
+        "LLC-load-misses": 1.0532,
+        "cycles": 1366.8411,
+        "dTLB-load-misses": 0.03735,
+        "instructions": 1809.2322,
+        "ns_per_locate": 407.25755,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 20.73345,
+        "L1d-loads": 363.7656,
+        "LLC-load-misses": 1.3842,
+        "cycles": 1509.2538,
+        "dTLB-load-misses": 0.1758,
+        "instructions": 1810.1871,
+        "ns_per_locate": 458.1843,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 21.31185,
+        "L1d-loads": 363.5269,
+        "LLC-load-misses": 1.72715,
+        "cycles": 1672.00805,
+        "dTLB-load-misses": 0.1865,
+        "instructions": 1808.6679,
+        "ns_per_locate": 509.2263,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 22.06105,
+        "L1d-loads": 362.12315,
+        "LLC-load-misses": 1.7312,
+        "cycles": 1781.88975,
+        "dTLB-load-misses": 0.57275,
+        "instructions": 1800.4132,
+        "ns_per_locate": 536.7005,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 20.4461,
+        "L1d-loads": 317.87355,
+        "LLC-load-misses": 1.24505,
+        "cycles": 1312.82385,
+        "dTLB-load-misses": 0.09465,
+        "instructions": 1605.88375,
+        "ns_per_locate": 395.52485,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 19.96905,
+        "L1d-loads": 317.9846,
+        "LLC-load-misses": 1.18255,
+        "cycles": 1286.3298,
+        "dTLB-load-misses": 0.08465,
+        "instructions": 1606.52945,
+        "ns_per_locate": 384.8401,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 21.87565,
+        "L1d-loads": 318.0269,
+        "LLC-load-misses": 2.88125,
+        "cycles": 2207.68645,
+        "dTLB-load-misses": 0.3513,
+        "instructions": 1606.8555,
+        "ns_per_locate": 673.9927,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 20.4687,
+        "L1d-loads": 317.0863,
+        "LLC-load-misses": 1.5658,
+        "cycles": 1447.17415,
+        "dTLB-load-misses": 0.2484,
+        "instructions": 1601.58975,
+        "ns_per_locate": 432.6914,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 20.22665,
+        "L1d-loads": 316.96045,
+        "LLC-load-misses": 1.14605,
+        "cycles": 1277.08955,
+        "dTLB-load-misses": 0.0347,
+        "instructions": 1601.7554,
+        "ns_per_locate": 381.0073,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 22.2196,
+        "L1d-loads": 316.87115,
+        "LLC-load-misses": 2.05855,
+        "cycles": 1889.1143,
+        "dTLB-load-misses": 0.4082,
+        "instructions": 1601.0165,
+        "ns_per_locate": 584.22975,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 20.93465,
+        "L1d-loads": 316.84175,
+        "LLC-load-misses": 1.674,
+        "cycles": 1503.34495,
+        "dTLB-load-misses": 0.2174,
+        "instructions": 1601.04445,
+        "ns_per_locate": 457.72965,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 20.52085,
+        "L1d-loads": 318.1863,
+        "LLC-load-misses": 2.4254,
+        "cycles": 1783.10325,
+        "dTLB-load-misses": 0.10015,
+        "instructions": 1608.83385,
+        "ns_per_locate": 537.5077,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.21641875000000002,
+      "ns": 483.375196875
+     },
+     "max_pause_ms": 157.323188,
+     "period": 0.5,
+     "pinned_cpu": 3,
+     "rebuild": false,
+     "relayout_ms_total": 1092.952697,
+     "relayout_ns_per_update": 2732.3817425,
+     "relayouts": 8,
+     "update_ns": 760.75348,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 22.147546874999996,
+      "LLC-load-misses": 2.68769375,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 21.08145,
+        "L1d-loads": 347.72235,
+        "LLC-load-misses": 2.2171,
+        "cycles": 1971.53915,
+        "dTLB-load-misses": 0.55765,
+        "instructions": 1737.5432,
+        "ns_per_locate": 598.5163,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 21.7629,
+        "L1d-loads": 348.00085,
+        "LLC-load-misses": 2.9739,
+        "cycles": 2356.98555,
+        "dTLB-load-misses": 0.47535,
+        "instructions": 1740.34405,
+        "ns_per_locate": 767.7337,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 21.69885,
+        "L1d-loads": 317.7537,
+        "LLC-load-misses": 2.75395,
+        "cycles": 2147.70435,
+        "dTLB-load-misses": 0.4144,
+        "instructions": 1607.04425,
+        "ns_per_locate": 643.56795,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 22.4686,
+        "L1d-loads": 331.91935,
+        "LLC-load-misses": 2.4475,
+        "cycles": 2088.3601,
+        "dTLB-load-misses": 0.4983,
+        "instructions": 1666.95505,
+        "ns_per_locate": 631.75725,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 21.3661,
+        "L1d-loads": 331.88775,
+        "LLC-load-misses": 2.29085,
+        "cycles": 1743.4065,
+        "dTLB-load-misses": 0.14725,
+        "instructions": 1667.1207,
+        "ns_per_locate": 529.08965,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 23.9369,
+        "L1d-loads": 394.27645,
+        "LLC-load-misses": 2.15865,
+        "cycles": 1984.39635,
+        "dTLB-load-misses": 0.5261,
+        "instructions": 1946.0459,
+        "ns_per_locate": 593.86005,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 22.64475,
+        "L1d-loads": 394.02755,
+        "LLC-load-misses": 2.96355,
+        "cycles": 2258.9879,
+        "dTLB-load-misses": 0.50065,
+        "instructions": 1944.4745,
+        "ns_per_locate": 899.99895,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 21.05915,
+        "L1d-loads": 333.25745,
+        "LLC-load-misses": 2.01015,
+        "cycles": 1646.1707,
+        "dTLB-load-misses": 0.147,
+        "instructions": 1675.03925,
+        "ns_per_locate": 497.68735,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 23.0199,
+        "L1d-loads": 333.3592,
+        "LLC-load-misses": 3.19505,
+        "cycles": 2439.33655,
+        "dTLB-load-misses": 0.46605,
+        "instructions": 1675.6113,
+        "ns_per_locate": 731.908,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 20.753,
+        "L1d-loads": 347.5985,
+        "LLC-load-misses": 2.3217,
+        "cycles": 1761.7444,
+        "dTLB-load-misses": 0.15455,
+        "instructions": 1737.54085,
+        "ns_per_locate": 533.35105,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 21.0733,
+        "L1d-loads": 348.37,
+        "LLC-load-misses": 2.34845,
+        "cycles": 1670.9315,
+        "dTLB-load-misses": 0.06845,
+        "instructions": 1741.38755,
+        "ns_per_locate": 500.945,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 21.19715,
+        "L1d-loads": 332.05615,
+        "LLC-load-misses": 2.34035,
+        "cycles": 1647.2171,
+        "dTLB-load-misses": 0.2088,
+        "instructions": 1667.68835,
+        "ns_per_locate": 492.4682,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 22.387,
+        "L1d-loads": 346.90985,
+        "LLC-load-misses": 3.11475,
+        "cycles": 2181.20135,
+        "dTLB-load-misses": 0.35945,
+        "instructions": 1733.7302,
+        "ns_per_locate": 662.1971,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 24.5104,
+        "L1d-loads": 361.94505,
+        "LLC-load-misses": 3.53395,
+        "cycles": 2710.8119,
+        "dTLB-load-misses": 1.2074,
+        "instructions": 1799.93335,
+        "ns_per_locate": 3652.3688,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 24.44,
+        "L1d-loads": 361.91015,
+        "LLC-load-misses": 3.6972,
+        "cycles": 2797.599,
+        "dTLB-load-misses": 0.66095,
+        "instructions": 1799.4532,
+        "ns_per_locate": 845.98065,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 20.9613,
+        "L1d-loads": 333.4729,
+        "LLC-load-misses": 2.636,
+        "cycles": 1740.1933,
+        "dTLB-load-misses": 0.18995,
+        "instructions": 1677.1009,
+        "ns_per_locate": 525.88585,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.4113937499999999,
+      "ns": 819.2072406250002
+     },
+     "max_pause_ms": 34.273728,
+     "period": 0.5,
+     "pinned_cpu": 3,
+     "rebuild": true,
+     "relayout_ms_total": 247.32917400000002,
+     "relayout_ns_per_update": 618.322935,
+     "relayouts": 8,
+     "update_ns": 1015.4336225,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 21.87574375,
+      "LLC-load-misses": 3.0406968750000005,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 20.6908,
+        "L1d-loads": 363.77275,
+        "LLC-load-misses": 2.35085,
+        "cycles": 2006.0264,
+        "dTLB-load-misses": 0.27985,
+        "instructions": 1810.50145,
+        "ns_per_locate": 607.70985,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 23.5249,
+        "L1d-loads": 364.59105,
+        "LLC-load-misses": 2.90325,
+        "cycles": 2268.18485,
+        "dTLB-load-misses": 0.58375,
+        "instructions": 1815.39985,
+        "ns_per_locate": 685.0808,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 22.8945,
+        "L1d-loads": 364.34565,
+        "LLC-load-misses": 3.2462,
+        "cycles": 2594.3695,
+        "dTLB-load-misses": 0.37225,
+        "instructions": 1813.76335,
+        "ns_per_locate": 783.58265,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 24.5167,
+        "L1d-loads": 363.2434,
+        "LLC-load-misses": 3.90895,
+        "cycles": 2813.64,
+        "dTLB-load-misses": 0.66025,
+        "instructions": 1806.4627,
+        "ns_per_locate": 851.4128,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 21.85735,
+        "L1d-loads": 363.65515,
+        "LLC-load-misses": 3.2978,
+        "cycles": 2046.77115,
+        "dTLB-load-misses": 0.1416,
+        "instructions": 1809.2325,
+        "ns_per_locate": 618.1262,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 21.15755,
+        "L1d-loads": 363.7657,
+        "LLC-load-misses": 2.7278,
+        "cycles": 2041.15165,
+        "dTLB-load-misses": 0.27895,
+        "instructions": 1810.1872,
+        "ns_per_locate": 615.21435,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 21.86425,
+        "L1d-loads": 363.52705,
+        "LLC-load-misses": 3.0663,
+        "cycles": 2218.2251,
+        "dTLB-load-misses": 0.3537,
+        "instructions": 1808.66805,
+        "ns_per_locate": 669.02035,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 21.937,
+        "L1d-loads": 362.1233,
+        "LLC-load-misses": 2.8908,
+        "cycles": 1968.7905,
+        "dTLB-load-misses": 0.2647,
+        "instructions": 1800.41335,
+        "ns_per_locate": 593.69285,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 21.6276,
+        "L1d-loads": 317.87375,
+        "LLC-load-misses": 3.0909,
+        "cycles": 1903.42645,
+        "dTLB-load-misses": 0.1739,
+        "instructions": 1605.88395,
+        "ns_per_locate": 576.5713,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 21.2662,
+        "L1d-loads": 317.985,
+        "LLC-load-misses": 3.16025,
+        "cycles": 2297.17015,
+        "dTLB-load-misses": 0.4265,
+        "instructions": 1606.52985,
+        "ns_per_locate": 694.1137,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 20.7988,
+        "L1d-loads": 318.0266,
+        "LLC-load-misses": 2.7353,
+        "cycles": 1876.2869,
+        "dTLB-load-misses": 0.1801,
+        "instructions": 1606.8552,
+        "ns_per_locate": 562.1286,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 20.8547,
+        "L1d-loads": 317.0865,
+        "LLC-load-misses": 2.7629,
+        "cycles": 1693.8848,
+        "dTLB-load-misses": 0.079,
+        "instructions": 1601.58995,
+        "ns_per_locate": 509.22525,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 22.70845,
+        "L1d-loads": 316.96085,
+        "LLC-load-misses": 3.5477,
+        "cycles": 2345.96005,
+        "dTLB-load-misses": 0.5673,
+        "instructions": 1601.7558,
+        "ns_per_locate": 714.1637,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 21.2176,
+        "L1d-loads": 316.87115,
+        "LLC-load-misses": 2.7923,
+        "cycles": 2008.59625,
+        "dTLB-load-misses": 0.4391,
+        "instructions": 1601.0165,
+        "ns_per_locate": 607.92755,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 21.09825,
+        "L1d-loads": 316.8418,
+        "LLC-load-misses": 2.86775,
+        "cycles": 1834.53845,
+        "dTLB-load-misses": 0.28035,
+        "instructions": 1601.0445,
+        "ns_per_locate": 550.45195,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 21.99725,
+        "L1d-loads": 318.1864,
+        "LLC-load-misses": 3.3021,
+        "cycles": 2114.3271,
+        "dTLB-load-misses": 0.34595,
+        "instructions": 1608.83395,
+        "ns_per_locate": 638.98275,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.33920312500000005,
+      "ns": 642.337790625
+     },
+     "max_pause_ms": 221.745098,
+     "period": 1.0,
+     "pinned_cpu": 3,
+     "rebuild": false,
+     "relayout_ms_total": 737.721695,
+     "relayout_ns_per_update": 1844.3042375,
+     "relayouts": 4,
+     "update_ns": 1059.9137724999996,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 22.434803125000002,
+      "LLC-load-misses": 3.139037500000001,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 21.5352,
+        "L1d-loads": 347.7222,
+        "LLC-load-misses": 2.0224,
+        "cycles": 1897.8245,
+        "dTLB-load-misses": 0.5412,
+        "instructions": 1737.54305,
+        "ns_per_locate": 573.8891,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 20.92655,
+        "L1d-loads": 348.00055,
+        "LLC-load-misses": 2.3898,
+        "cycles": 1975.1028,
+        "dTLB-load-misses": 0.34495,
+        "instructions": 1740.34375,
+        "ns_per_locate": 601.24095,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 21.59295,
+        "L1d-loads": 317.7538,
+        "LLC-load-misses": 3.0436,
+        "cycles": 2102.0033,
+        "dTLB-load-misses": 0.2975,
+        "instructions": 1607.04435,
+        "ns_per_locate": 636.536,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 21.61985,
+        "L1d-loads": 316.4495,
+        "LLC-load-misses": 3.5989,
+        "cycles": 2313.0846,
+        "dTLB-load-misses": 0.2226,
+        "instructions": 1598.6404,
+        "ns_per_locate": 703.5448,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 22.16255,
+        "L1d-loads": 316.35985,
+        "LLC-load-misses": 3.6233,
+        "cycles": 2337.85215,
+        "dTLB-load-misses": 0.3284,
+        "instructions": 1598.551,
+        "ns_per_locate": 711.7729,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 21.6669,
+        "L1d-loads": 377.3602,
+        "LLC-load-misses": 2.66625,
+        "cycles": 1934.5482,
+        "dTLB-load-misses": 0.25415,
+        "instructions": 1868.05725,
+        "ns_per_locate": 583.573,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 22.29245,
+        "L1d-loads": 377.1209,
+        "LLC-load-misses": 3.17915,
+        "cycles": 2185.9037,
+        "dTLB-load-misses": 0.30285,
+        "instructions": 1866.86385,
+        "ns_per_locate": 657.7566,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 22.0782,
+        "L1d-loads": 347.0127,
+        "LLC-load-misses": 3.00055,
+        "cycles": 1845.35935,
+        "dTLB-load-misses": 0.1349,
+        "instructions": 1734.15045,
+        "ns_per_locate": 556.83465,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 22.39355,
+        "L1d-loads": 347.05595,
+        "LLC-load-misses": 3.4819,
+        "cycles": 1986.48845,
+        "dTLB-load-misses": 0.22325,
+        "instructions": 1734.4198,
+        "ns_per_locate": 599.9932,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 21.41905,
+        "L1d-loads": 392.64035,
+        "LLC-load-misses": 2.7798,
+        "cycles": 2064.9137,
+        "dTLB-load-misses": 0.28665,
+        "instructions": 1935.7924,
+        "ns_per_locate": 624.0284,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 27.1491,
+        "L1d-loads": 392.8317,
+        "LLC-load-misses": 3.80915,
+        "cycles": 2937.2055,
+        "dTLB-load-misses": 1.6431,
+        "instructions": 1936.6647,
+        "ns_per_locate": 898.82145,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 23.4788,
+        "L1d-loads": 392.6774,
+        "LLC-load-misses": 3.88855,
+        "cycles": 3135.48865,
+        "dTLB-load-misses": 0.55555,
+        "instructions": 1935.0432,
+        "ns_per_locate": 961.60075,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 22.8487,
+        "L1d-loads": 392.1755,
+        "LLC-load-misses": 3.22205,
+        "cycles": 2176.5136,
+        "dTLB-load-misses": 0.2273,
+        "instructions": 1932.2655,
+        "ns_per_locate": 653.9204,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 21.19935,
+        "L1d-loads": 347.74055,
+        "LLC-load-misses": 2.51635,
+        "cycles": 1802.16575,
+        "dTLB-load-misses": 0.26285,
+        "instructions": 1737.8936,
+        "ns_per_locate": 541.02655,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 22.01965,
+        "L1d-loads": 347.65175,
+        "LLC-load-misses": 3.15735,
+        "cycles": 2152.38225,
+        "dTLB-load-misses": 0.38695,
+        "instructions": 1737.4299,
+        "ns_per_locate": 651.2779,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 24.574,
+        "L1d-loads": 347.7586,
+        "LLC-load-misses": 3.8455,
+        "cycles": 2719.43465,
+        "dTLB-load-misses": 0.91035,
+        "instructions": 1737.77435,
+        "ns_per_locate": 829.87015,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.43265937499999996,
+      "ns": 674.1054250000001
+     },
+     "max_pause_ms": 29.372001,
+     "period": 1.0,
+     "pinned_cpu": 3,
+     "rebuild": true,
+     "relayout_ms_total": 110.20262,
+     "relayout_ns_per_update": 275.50655,
+     "relayouts": 4,
+     "update_ns": 1031.3780875,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 22.154234374999998,
+      "LLC-load-misses": 3.4087375,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 20.74945,
+        "L1d-loads": 363.77265,
+        "LLC-load-misses": 2.4191,
+        "cycles": 1946.22095,
+        "dTLB-load-misses": 0.32775,
+        "instructions": 1810.50135,
+        "ns_per_locate": 582.493,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 21.74345,
+        "L1d-loads": 364.59085,
+        "LLC-load-misses": 2.6624,
+        "cycles": 2009.417,
+        "dTLB-load-misses": 0.2422,
+        "instructions": 1815.39965,
+        "ns_per_locate": 609.30985,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 21.618,
+        "L1d-loads": 364.3455,
+        "LLC-load-misses": 2.8626,
+        "cycles": 1895.15515,
+        "dTLB-load-misses": 0.2488,
+        "instructions": 1813.7632,
+        "ns_per_locate": 571.7925,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 22.36875,
+        "L1d-loads": 363.2432,
+        "LLC-load-misses": 3.27615,
+        "cycles": 2134.95805,
+        "dTLB-load-misses": 0.33105,
+        "instructions": 1806.4625,
+        "ns_per_locate": 646.77115,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 22.7234,
+        "L1d-loads": 363.6553,
+        "LLC-load-misses": 3.48815,
+        "cycles": 2304.9843,
+        "dTLB-load-misses": 0.44415,
+        "instructions": 1809.23265,
+        "ns_per_locate": 701.98305,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 22.90485,
+        "L1d-loads": 363.7658,
+        "LLC-load-misses": 3.611,
+        "cycles": 2236.4637,
+        "dTLB-load-misses": 0.31245,
+        "instructions": 1810.1873,
+        "ns_per_locate": 679.5862,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 22.972,
+        "L1d-loads": 363.5269,
+        "LLC-load-misses": 3.75065,
+        "cycles": 2144.8966,
+        "dTLB-load-misses": 0.20155,
+        "instructions": 1808.6679,
+        "ns_per_locate": 647.0002,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 23.26055,
+        "L1d-loads": 362.12355,
+        "LLC-load-misses": 4.25965,
+        "cycles": 2555.65775,
+        "dTLB-load-misses": 0.43495,
+        "instructions": 1800.4136,
+        "ns_per_locate": 779.93665,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 23.54075,
+        "L1d-loads": 317.8739,
+        "LLC-load-misses": 4.3126,
+        "cycles": 2431.0523,
+        "dTLB-load-misses": 0.4812,
+        "instructions": 1605.8841,
+        "ns_per_locate": 746.53395,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 20.59745,
+        "L1d-loads": 317.98495,
+        "LLC-load-misses": 2.73975,
+        "cycles": 1865.65465,
+        "dTLB-load-misses": 0.24715,
+        "instructions": 1606.5298,
+        "ns_per_locate": 565.4667,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 21.80305,
+        "L1d-loads": 318.0269,
+        "LLC-load-misses": 3.27655,
+        "cycles": 2262.22725,
+        "dTLB-load-misses": 0.4854,
+        "instructions": 1606.8555,
+        "ns_per_locate": 687.01685,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 20.899,
+        "L1d-loads": 317.0864,
+        "LLC-load-misses": 2.92225,
+        "cycles": 1849.7753,
+        "dTLB-load-misses": 0.13625,
+        "instructions": 1601.58985,
+        "ns_per_locate": 555.1547,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 21.582,
+        "L1d-loads": 316.9607,
+        "LLC-load-misses": 3.18275,
+        "cycles": 1854.58395,
+        "dTLB-load-misses": 0.19835,
+        "instructions": 1601.75565,
+        "ns_per_locate": 559.53185,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 22.59625,
+        "L1d-loads": 316.87125,
+        "LLC-load-misses": 3.95345,
+        "cycles": 2364.91345,
+        "dTLB-load-misses": 0.43345,
+        "instructions": 1601.0166,
+        "ns_per_locate": 719.1593,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 21.56325,
+        "L1d-loads": 316.84195,
+        "LLC-load-misses": 3.45845,
+        "cycles": 1932.21635,
+        "dTLB-load-misses": 0.0878,
+        "instructions": 1601.04465,
+        "ns_per_locate": 583.08735,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 23.54555,
+        "L1d-loads": 318.1865,
+        "LLC-load-misses": 4.3643,
+        "cycles": 2575.67205,
+        "dTLB-load-misses": 0.50155,
+        "instructions": 1608.83405,
+        "ns_per_locate": 788.7279,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.31962812499999993,
+      "ns": 651.4719499999999
+     },
+     "max_pause_ms": 196.726045,
+     "period": 2.0,
+     "pinned_cpu": 3,
+     "rebuild": false,
+     "relayout_ms_total": 387.40058799999997,
+     "relayout_ns_per_update": 968.50147,
+     "relayouts": 2,
+     "update_ns": 1074.3372975,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 22.7893,
+      "LLC-load-misses": 3.639887500000001,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 20.15985,
+        "L1d-loads": 347.7223,
+        "LLC-load-misses": 2.28395,
+        "cycles": 1812.777,
+        "dTLB-load-misses": 0.20245,
+        "instructions": 1737.54315,
+        "ns_per_locate": 556.5416,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 20.4695,
+        "L1d-loads": 348.0005,
+        "LLC-load-misses": 2.7045,
+        "cycles": 1787.0915,
+        "dTLB-load-misses": 0.16875,
+        "instructions": 1740.3437,
+        "ns_per_locate": 557.56985,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 20.7644,
+        "L1d-loads": 317.75355,
+        "LLC-load-misses": 2.65835,
+        "cycles": 1663.04745,
+        "dTLB-load-misses": 0.08265,
+        "instructions": 1607.0441,
+        "ns_per_locate": 496.02595,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 22.30405,
+        "L1d-loads": 316.4494,
+        "LLC-load-misses": 3.58445,
+        "cycles": 2237.7755,
+        "dTLB-load-misses": 0.3886,
+        "instructions": 1598.6403,
+        "ns_per_locate": 685.2034,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 22.31735,
+        "L1d-loads": 316.35985,
+        "LLC-load-misses": 3.64625,
+        "cycles": 2361.98275,
+        "dTLB-load-misses": 0.34495,
+        "instructions": 1598.551,
+        "ns_per_locate": 723.9797,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 21.6704,
+        "L1d-loads": 316.909,
+        "LLC-load-misses": 3.6371,
+        "cycles": 2065.62765,
+        "dTLB-load-misses": 0.13105,
+        "instructions": 1600.85205,
+        "ns_per_locate": 623.67855,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 23.0406,
+        "L1d-loads": 316.72595,
+        "LLC-load-misses": 4.0739,
+        "cycles": 2522.14975,
+        "dTLB-load-misses": 0.3496,
+        "instructions": 1599.63555,
+        "ns_per_locate": 771.35635,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 22.1091,
+        "L1d-loads": 318.60495,
+        "LLC-load-misses": 3.8087,
+        "cycles": 1997.09985,
+        "dTLB-load-misses": 0.1233,
+        "instructions": 1610.3968,
+        "ns_per_locate": 603.125,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 23.5326,
+        "L1d-loads": 316.5756,
+        "LLC-load-misses": 4.743,
+        "cycles": 2858.39875,
+        "dTLB-load-misses": 0.4622,
+        "instructions": 1599.76015,
+        "ns_per_locate": 881.7673,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 21.74725,
+        "L1d-loads": 395.04455,
+        "LLC-load-misses": 2.76035,
+        "cycles": 1970.2943,
+        "dTLB-load-misses": 0.27065,
+        "instructions": 1950.2447,
+        "ns_per_locate": 595.2671,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 23.9602,
+        "L1d-loads": 392.96635,
+        "LLC-load-misses": 3.56965,
+        "cycles": 2642.3021,
+        "dTLB-load-misses": 0.7005,
+        "instructions": 1938.12975,
+        "ns_per_locate": 810.0815499999999,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 22.14875,
+        "L1d-loads": 392.42855,
+        "LLC-load-misses": 3.2293,
+        "cycles": 1991.2186,
+        "dTLB-load-misses": 0.1554,
+        "instructions": 1934.76425,
+        "ns_per_locate": 601.1555,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 25.9273,
+        "L1d-loads": 394.29035,
+        "LLC-load-misses": 4.5811,
+        "cycles": 3156.7323,
+        "dTLB-load-misses": 0.93265,
+        "instructions": 1945.60185,
+        "ns_per_locate": 988.43815,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 23.3692,
+        "L1d-loads": 394.15445,
+        "LLC-load-misses": 3.6496,
+        "cycles": 2319.82265,
+        "dTLB-load-misses": 0.2826,
+        "instructions": 1945.01165,
+        "ns_per_locate": 703.2502,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 25.52565,
+        "L1d-loads": 394.1201,
+        "LLC-load-misses": 4.59055,
+        "cycles": 2958.73855,
+        "dTLB-load-misses": 0.5537,
+        "instructions": 1944.70925,
+        "ns_per_locate": 903.8371,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 25.5826,
+        "L1d-loads": 394.66205,
+        "LLC-load-misses": 4.71745,
+        "cycles": 2917.73495,
+        "dTLB-load-misses": 0.7404,
+        "instructions": 1948.47535,
+        "ns_per_locate": 909.47585,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.36809062500000006,
+      "ns": 713.172071875
+     },
+     "max_pause_ms": 32.603824,
+     "period": 2.0,
+     "pinned_cpu": 3,
+     "rebuild": true,
+     "relayout_ms_total": 59.63658100000001,
+     "relayout_ns_per_update": 149.09145250000003,
+     "relayouts": 2,
+     "update_ns": 1085.976085,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 22.810234375,
+      "LLC-load-misses": 3.527903125,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 21.08605,
+        "L1d-loads": 363.77265,
+        "LLC-load-misses": 2.181,
+        "cycles": 2001.70715,
+        "dTLB-load-misses": 0.42415,
+        "instructions": 1810.50135,
+        "ns_per_locate": 600.48865,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 21.49215,
+        "L1d-loads": 364.59095,
+        "LLC-load-misses": 2.3845,
+        "cycles": 2009.3026,
+        "dTLB-load-misses": 0.3209,
+        "instructions": 1815.39975,
+        "ns_per_locate": 610.64775,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 21.32145,
+        "L1d-loads": 364.3454,
+        "LLC-load-misses": 2.47875,
+        "cycles": 1872.561,
+        "dTLB-load-misses": 0.19395,
+        "instructions": 1813.7631,
+        "ns_per_locate": 564.2236,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 21.35635,
+        "L1d-loads": 363.243,
+        "LLC-load-misses": 2.4002,
+        "cycles": 1744.14205,
+        "dTLB-load-misses": 0.0429,
+        "instructions": 1806.4623,
+        "ns_per_locate": 521.2793,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 22.6766,
+        "L1d-loads": 363.6553,
+        "LLC-load-misses": 3.0468,
+        "cycles": 2335.2538,
+        "dTLB-load-misses": 0.3521,
+        "instructions": 1809.23265,
+        "ns_per_locate": 710.7508,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 22.4244,
+        "L1d-loads": 363.76575,
+        "LLC-load-misses": 2.83795,
+        "cycles": 2105.5276,
+        "dTLB-load-misses": 0.2145,
+        "instructions": 1810.18725,
+        "ns_per_locate": 637.89545,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 25.18415,
+        "L1d-loads": 363.52725,
+        "LLC-load-misses": 4.00285,
+        "cycles": 2884.2083,
+        "dTLB-load-misses": 0.7637,
+        "instructions": 1808.66825,
+        "ns_per_locate": 892.77915,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 23.4489,
+        "L1d-loads": 362.12365,
+        "LLC-load-misses": 4.4651,
+        "cycles": 2911.9837,
+        "dTLB-load-misses": 0.45935,
+        "instructions": 1800.4137,
+        "ns_per_locate": 897.2333,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 22.58215,
+        "L1d-loads": 317.8738,
+        "LLC-load-misses": 3.4712,
+        "cycles": 2147.4389,
+        "dTLB-load-misses": 0.26895,
+        "instructions": 1605.884,
+        "ns_per_locate": 649.92245,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 23.08375,
+        "L1d-loads": 317.98505,
+        "LLC-load-misses": 3.74485,
+        "cycles": 2360.22,
+        "dTLB-load-misses": 0.43625,
+        "instructions": 1606.5299,
+        "ns_per_locate": 721.36395,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 23.19835,
+        "L1d-loads": 318.02685,
+        "LLC-load-misses": 3.7499,
+        "cycles": 2255.10565,
+        "dTLB-load-misses": 0.37365,
+        "instructions": 1606.85545,
+        "ns_per_locate": 680.2651,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 22.928,
+        "L1d-loads": 317.08675,
+        "LLC-load-misses": 4.3576,
+        "cycles": 2641.93665,
+        "dTLB-load-misses": 0.34805,
+        "instructions": 1601.5902,
+        "ns_per_locate": 815.63465,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 22.59105,
+        "L1d-loads": 316.96085,
+        "LLC-load-misses": 3.84965,
+        "cycles": 2257.41365,
+        "dTLB-load-misses": 0.19585,
+        "instructions": 1601.7558,
+        "ns_per_locate": 684.1499,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 24.52285,
+        "L1d-loads": 316.8715,
+        "LLC-load-misses": 5.10365,
+        "cycles": 3053.82655,
+        "dTLB-load-misses": 0.74545,
+        "instructions": 1601.01685,
+        "ns_per_locate": 977.4195,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 24.12905,
+        "L1d-loads": 316.8422,
+        "LLC-load-misses": 4.5547,
+        "cycles": 2839.6796,
+        "dTLB-load-misses": 0.48495,
+        "instructions": 1601.0449,
+        "ns_per_locate": 871.93015,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 22.9385,
+        "L1d-loads": 318.18645,
+        "LLC-load-misses": 3.81775,
+        "cycles": 2238.54865,
+        "dTLB-load-misses": 0.1361,
+        "instructions": 1608.834,
+        "ns_per_locate": 681.97345,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.36005000000000004,
+      "ns": 719.872321875
+     },
+     "max_pause_ms": 190.524497,
+     "period": 4.0,
+     "pinned_cpu": 3,
+     "rebuild": false,
+     "relayout_ms_total": 190.524497,
+     "relayout_ns_per_update": 476.3112425,
+     "relayouts": 1,
+     "update_ns": 1115.6231550000002,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 22.846443750000002,
+      "LLC-load-misses": 3.79325,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 20.55205,
+        "L1d-loads": 347.72235,
+        "LLC-load-misses": 1.9828,
+        "cycles": 1922.26205,
+        "dTLB-load-misses": 0.31165,
+        "instructions": 1737.5432,
+        "ns_per_locate": 584.1961,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 20.8688,
+        "L1d-loads": 348.0004,
+        "LLC-load-misses": 2.18935,
+        "cycles": 1891.3182,
+        "dTLB-load-misses": 0.26415,
+        "instructions": 1740.3436,
+        "ns_per_locate": 566.95445,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 21.1593,
+        "L1d-loads": 317.75375,
+        "LLC-load-misses": 2.3961,
+        "cycles": 1848.26615,
+        "dTLB-load-misses": 0.2226,
+        "instructions": 1607.0443,
+        "ns_per_locate": 563.69685,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 21.85705,
+        "L1d-loads": 316.44945,
+        "LLC-load-misses": 3.0887,
+        "cycles": 2322.87565,
+        "dTLB-load-misses": 0.3058,
+        "instructions": 1598.64035,
+        "ns_per_locate": 715.92035,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 22.2754,
+        "L1d-loads": 316.3599,
+        "LLC-load-misses": 3.3351,
+        "cycles": 2336.8974,
+        "dTLB-load-misses": 0.36195,
+        "instructions": 1598.55105,
+        "ns_per_locate": 719.68715,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 22.0918,
+        "L1d-loads": 316.90895,
+        "LLC-load-misses": 2.9406,
+        "cycles": 2033.86015,
+        "dTLB-load-misses": 0.2802,
+        "instructions": 1600.852,
+        "ns_per_locate": 615.4132,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 22.46125,
+        "L1d-loads": 316.7257,
+        "LLC-load-misses": 3.2342,
+        "cycles": 2196.7391,
+        "dTLB-load-misses": 0.35355,
+        "instructions": 1599.6353,
+        "ns_per_locate": 659.97445,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 22.8321,
+        "L1d-loads": 318.6049,
+        "LLC-load-misses": 3.4546,
+        "cycles": 2109.57975,
+        "dTLB-load-misses": 0.3413,
+        "instructions": 1610.39675,
+        "ns_per_locate": 632.7382,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 23.01365,
+        "L1d-loads": 316.57545,
+        "LLC-load-misses": 3.9718,
+        "cycles": 2365.0684,
+        "dTLB-load-misses": 0.36995,
+        "instructions": 1599.76,
+        "ns_per_locate": 718.81425,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 22.30905,
+        "L1d-loads": 316.8814,
+        "LLC-load-misses": 3.7125,
+        "cycles": 2137.95015,
+        "dTLB-load-misses": 0.15245,
+        "instructions": 1601.5167,
+        "ns_per_locate": 647.1715,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 23.28535,
+        "L1d-loads": 332.0155,
+        "LLC-load-misses": 3.53305,
+        "cycles": 2451.58445,
+        "dTLB-load-misses": 0.40455,
+        "instructions": 1668.33605,
+        "ns_per_locate": 755.05885,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 28.14035,
+        "L1d-loads": 331.98985,
+        "LLC-load-misses": 5.665,
+        "cycles": 3222.95165,
+        "dTLB-load-misses": 1.0671,
+        "instructions": 1668.04615,
+        "ns_per_locate": 964.6289,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 23.66595,
+        "L1d-loads": 331.9944,
+        "LLC-load-misses": 5.2822,
+        "cycles": 2716.8168,
+        "dTLB-load-misses": 0.3485,
+        "instructions": 1668.0635,
+        "ns_per_locate": 848.29155,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 22.84755,
+        "L1d-loads": 378.27905,
+        "LLC-load-misses": 4.7598,
+        "cycles": 2350.43285,
+        "dTLB-load-misses": 0.11215,
+        "instructions": 1873.9941,
+        "ns_per_locate": 710.98165,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 23.8791,
+        "L1d-loads": 378.04035,
+        "LLC-load-misses": 5.78825,
+        "cycles": 3006.5681,
+        "dTLB-load-misses": 0.3341,
+        "instructions": 1872.2329,
+        "ns_per_locate": 937.48465,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 24.30435,
+        "L1d-loads": 377.78535,
+        "LLC-load-misses": 5.35795,
+        "cycles": 2567.1042,
+        "dTLB-load-misses": 0.3084,
+        "instructions": 1870.58985,
+        "ns_per_locate": 774.97455,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.34614999999999996,
+      "ns": 713.499165625
+     },
+     "max_pause_ms": 29.651901,
+     "period": 4.0,
+     "pinned_cpu": 3,
+     "rebuild": true,
+     "relayout_ms_total": 29.651901,
+     "relayout_ns_per_update": 74.1297525,
+     "relayouts": 1,
+     "update_ns": 1139.9004174999998,
+     "updates": 400000
+    },
+    {
+     "checksum": 0,
+     "locate": {
+      "L1d-load-misses": 24.353821875,
+      "LLC-load-misses": 6.75881875,
+      "checkpoints": [
+       {
+        "L1d-load-misses": 26.76995,
+        "L1d-loads": 363.77365,
+        "LLC-load-misses": 7.1931,
+        "cycles": 4177.8676,
+        "dTLB-load-misses": 1.1468,
+        "instructions": 1810.50235,
+        "ns_per_locate": 1331.99135,
+        "updates": 0
+       },
+       {
+        "L1d-load-misses": 22.238,
+        "L1d-loads": 364.59115,
+        "LLC-load-misses": 5.43555,
+        "cycles": 2645.47165,
+        "dTLB-load-misses": 0.2442,
+        "instructions": 1815.39995,
+        "ns_per_locate": 806.0352,
+        "updates": 25000
+       },
+       {
+        "L1d-load-misses": 24.98995,
+        "L1d-loads": 364.3461,
+        "LLC-load-misses": 6.81855,
+        "cycles": 3501.5895,
+        "dTLB-load-misses": 0.93815,
+        "instructions": 1813.7638,
+        "ns_per_locate": 1080.3085,
+        "updates": 50000
+       },
+       {
+        "L1d-load-misses": 25.3768,
+        "L1d-loads": 363.24355,
+        "LLC-load-misses": 6.54335,
+        "cycles": 3246.5429,
+        "dTLB-load-misses": 1.05405,
+        "instructions": 1806.46285,
+        "ns_per_locate": 1020.83075,
+        "updates": 75000
+       },
+       {
+        "L1d-load-misses": 25.45445,
+        "L1d-loads": 363.65575,
+        "LLC-load-misses": 7.21855,
+        "cycles": 3692.227,
+        "dTLB-load-misses": 1.04625,
+        "instructions": 1809.2331,
+        "ns_per_locate": 1186.9746,
+        "updates": 100000
+       },
+       {
+        "L1d-load-misses": 23.7512,
+        "L1d-loads": 363.7662,
+        "LLC-load-misses": 6.5452,
+        "cycles": 3421.73415,
+        "dTLB-load-misses": 0.4067,
+        "instructions": 1810.1877,
+        "ns_per_locate": 1059.0968,
+        "updates": 125000
+       },
+       {
+        "L1d-load-misses": 24.1568,
+        "L1d-loads": 363.52735,
+        "LLC-load-misses": 6.47685,
+        "cycles": 3177.40695,
+        "dTLB-load-misses": 0.58435,
+        "instructions": 1808.66835,
+        "ns_per_locate": 992.3229,
+        "updates": 150000
+       },
+       {
+        "L1d-load-misses": 23.56735,
+        "L1d-loads": 362.1238,
+        "LLC-load-misses": 6.62795,
+        "cycles": 3252.47195,
+        "dTLB-load-misses": 0.44445,
+        "instructions": 1800.41385,
+        "ns_per_locate": 1033.2037,
+        "updates": 175000
+       },
+       {
+        "L1d-load-misses": 24.57835,
+        "L1d-loads": 317.87415,
+        "LLC-load-misses": 6.65775,
+        "cycles": 3211.1194,
+        "dTLB-load-misses": 0.70075,
+        "instructions": 1605.88435,
+        "ns_per_locate": 989.9667,
+        "updates": 200000
+       },
+       {
+        "L1d-load-misses": 23.19185,
+        "L1d-loads": 317.9853,
+        "LLC-load-misses": 6.74035,
+        "cycles": 3080.4293,
+        "dTLB-load-misses": 0.3876,
+        "instructions": 1606.53015,
+        "ns_per_locate": 984.42,
+        "updates": 225000
+       },
+       {
+        "L1d-load-misses": 25.77445,
+        "L1d-loads": 318.02735,
+        "LLC-load-misses": 7.61035,
+        "cycles": 3747.61495,
+        "dTLB-load-misses": 0.94795,
+        "instructions": 1606.85595,
+        "ns_per_locate": 1223.5361,
+        "updates": 250000
+       },
+       {
+        "L1d-load-misses": 23.63135,
+        "L1d-loads": 317.08705,
+        "LLC-load-misses": 7.01025,
+        "cycles": 3306.6791,
+        "dTLB-load-misses": 0.4774,
+        "instructions": 1601.5905,
+        "ns_per_locate": 1066.3511,
+        "updates": 275000
+       },
+       {
+        "L1d-load-misses": 24.6386,
+        "L1d-loads": 316.96135,
+        "LLC-load-misses": 7.53095,
+        "cycles": 3596.05825,
+        "dTLB-load-misses": 0.7444,
+        "instructions": 1601.7563,
+        "ns_per_locate": 1223.45635,
+        "updates": 300000
+       },
+       {
+        "L1d-load-misses": 23.3147,
+        "L1d-loads": 316.8714,
+        "LLC-load-misses": 6.33565,
+        "cycles": 2916.1823,
+        "dTLB-load-misses": 0.2542,
+        "instructions": 1601.01675,
+        "ns_per_locate": 887.5821,
+        "updates": 325000
+       },
+       {
+        "L1d-load-misses": 24.0905,
+        "L1d-loads": 316.8424,
+        "LLC-load-misses": 7.0011,
+        "cycles": 3243.01185,
+        "dTLB-load-misses": 0.48395,
+        "instructions": 1601.0451,
+        "ns_per_locate": 1062.7907,
+        "updates": 350000
+       },
+       {
+        "L1d-load-misses": 24.13685,
+        "L1d-loads": 318.18655,
+        "LLC-load-misses": 6.3956,
+        "cycles": 2786.233,
+        "dTLB-load-misses": 0.3451,
+        "instructions": 1608.8341,
+        "ns_per_locate": 839.69215,
+        "updates": 375000
+       }
+      ],
+      "dTLB-load-misses": 0.63789375,
+      "ns": 1049.2849375
+     },
+     "max_pause_ms": 0.0,
+     "period": -1.0,
+     "pinned_cpu": 3,
+     "rebuild": false,
+     "relayout_ms_total": 0.0,
+     "relayout_ns_per_update": 0.0,
+     "relayouts": 0,
+     "update_ns": 1462.85739,
+     "updates": 400000
+    }
+   ],
+   "config": {
+    "alloc": "arena",
+    "dist": "uniform",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "uniform",
+    "range_frac": 0.01,
+    "seed": 5,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   }
+  }
+ ],
+ "schema": 1
+}
