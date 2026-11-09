@@ -651,7 +651,7 @@ json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu) {
   return out;
 }
 
-json run_amortize(const RunConfig& cfg, double period, int pin_cpu) {
+json run_amortize(const RunConfig& cfg, double period, int pin_cpu, bool rebuild) {
   if (cfg.dist == "csv") throw std::invalid_argument("amortize runs need a generated distribution, not csv");
   if (cfg.alloc != "arena") throw std::invalid_argument("amortize runs need --alloc arena");
   using Tree = Compact32SkipQuadtree<D, NullTracer>;
@@ -680,7 +680,10 @@ json run_amortize(const RunConfig& cfg, double period, int pin_cpu) {
   std::size_t relayouts = 0;
   auto relayout = [&] {
     auto t0 = Clock::now();
-    tree.relayout();
+    if (rebuild)
+      tree.rebuild();
+    else
+      tree.relayout();
     double ms = since_ms(t0);
     relayout_ms += ms;
     max_pause_ms = std::max(max_pause_ms, ms);
@@ -742,6 +745,7 @@ json run_amortize(const RunConfig& cfg, double period, int pin_cpu) {
     loc["dTLB-load-misses"] = loc_tlb / double(checkpoints);
   }
   return {{"period", period},
+          {"rebuild", rebuild},
           {"updates", total},
           {"relayouts", relayouts},
           {"update_ns", update_ms * 1e6 / upd},
@@ -751,6 +755,42 @@ json run_amortize(const RunConfig& cfg, double period, int pin_cpu) {
           {"locate", loc},
           {"pinned_cpu", pin_cpu},
           {"checksum", checksum}};
+}
+
+json run_build(const RunConfig& cfg, int repeats, int pin_cpu) {
+  if (cfg.dist == "csv") throw std::invalid_argument("build runs need a generated distribution, not csv");
+  if (cfg.alloc != "arena") throw std::invalid_argument("build runs need --alloc arena");
+  using Tree = Compact32SkipQuadtree<D, NullTracer>;
+  pin_to_cpu(pin_cpu);
+  auto pts = make_points<D>(cfg);
+  using Clock = std::chrono::steady_clock;
+  auto since_ms = [](Clock::time_point t0) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+  };
+  std::vector<double> ins, rel, bulk;
+  std::size_t nodes = 0;
+  for (int rep = 0; rep < std::max(repeats, 1); ++rep) {
+    auto alloc = make_allocator(cfg.alloc, sizeof(Tree::Node), 4 * pts.size(), cfg.seed);
+    NullTracer tracer;
+    {
+      Tree t(*alloc, tracer, cfg.seed);
+      auto t0 = Clock::now();
+      for (const auto& p : pts) t.insert(p);
+      ins.push_back(since_ms(t0));
+      t0 = Clock::now();
+      t.relayout();
+      rel.push_back(since_ms(t0));
+    }
+    Tree t(*alloc, tracer, cfg.seed);
+    auto t0 = Clock::now();
+    t.bulk_build(pts);
+    bulk.push_back(since_ms(t0));
+    nodes = t.node_count();
+  }
+  auto entry = [&](const std::vector<double>& v) { return json{{"ms", median(v)}, {"runs", v}}; };
+  return {{"points", pts.size()},   {"nodes", nodes},      {"insert", entry(ins)},
+          {"relayout", entry(rel)}, {"bulk", entry(bulk)}, {"repeats", std::max(repeats, 1)},
+          {"pinned_cpu", pin_cpu}};
 }
 
 std::vector<CacheModel> default_models(const MachineInfo& m, const std::vector<std::uint64_t>& blocks,

@@ -553,6 +553,39 @@ class Compact32Impl {
     size_ = m;
   }
 
+  // The stored points, in Morton order. Untraced.
+  std::vector<Point<D>> points() const {
+    std::vector<Point<D>> out;
+    out.reserve(size_);
+    std::vector<Ref> stack{roots_[0]};
+    while (!stack.empty()) {
+      const Ref r = stack.back();
+      stack.pop_back();
+      if (is_leaf(r)) {
+        out.push_back(mem_.leaf(r).corner);
+        continue;
+      }
+      const Node& n = mem_.node(r);
+      for (int q = kFanout; q-- > 0;)
+        if (n.child[static_cast<std::size_t>(q)] != kNil) stack.push_back(n.child[static_cast<std::size_t>(q)]);
+    }
+    return out;
+  }
+
+  // Throws the tree away and builds it again from its points with bulk_build, which also draws fresh heights. The
+  // alternative to relayout(): the same layout, from the point set instead of from the old nodes. Untraced.
+  void rebuild() {
+    const std::vector<Point<D>> pts = points();
+    Node root{};
+    root.k = static_cast<std::uint8_t>(kCoordBits);
+    root.down = kNil;
+    root.child.fill(kNil);
+    mem_.load({root}, {0}, {}, {});
+    roots_.assign(1, 0);
+    size_ = 0;
+    bulk_build(pts);
+  }
+
   // Untraced structural check, as SkipQuadtree::check_invariants. A leaf has no `down` to check; parents are not
   // stored, so the check walks from the roots instead.
   bool check_invariants(std::string* err = nullptr) const {

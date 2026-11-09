@@ -269,6 +269,12 @@ static void bulk_matches_relayout(const std::string& dist, std::size_t n, std::u
     b.insert(pts[n - 1 - i]);
   }
   CHECK(b.check_invariants(&err), "%s: after updates: %s", tag.c_str(), err.c_str());
+  // rebuild() keeps the points.
+  const auto before = b.points();
+  b.rebuild();
+  CHECK(b.check_invariants(&err), "%s: after rebuild: %s", tag.c_str(), err.c_str());
+  CHECK(b.size() == before.size(), "%s: size after rebuild", tag.c_str());
+  for (const auto& p : before) CHECK(b.contains(p), "%s: point lost by rebuild", tag.c_str());
 }
 
 int main() {
