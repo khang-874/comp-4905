@@ -439,6 +439,64 @@ locate at n/4 and n (931 / 940, 905 / 911 ns) and never rebuilding (2020 update,
 - **Rebuilding draws fresh skip heights**, so the tree is a different random tree afterwards with the same points.
 - Limits: one machine, uniform points, noisy wall times; the 1,000,000-point figures use 3 seeds.
 
+## Against a kd-tree (nanoflann), 100,000 points
+
+Measured 2026-11-09 with `sqt_bench --mode kd --variant tower32 --alloc arena --n 100000 --dist D --query-mode Q --pin 3
+--seed S` for the four distributions, Q = `data` (queries at stored points) and `uniform`, S = 1 and 2 (files labelled
+"kd3 Q seed S"; a third seed was stopped after two runs and is not used). The skip quadtree is tower32 built with
+`bulk_build`; the kd-tree is nanoflann 2.0.1 (`backend/third_party/nanoflann`, BSD), single-threaded static
+`KDTreeSingleIndexAdaptor`, L2, leaf size 10, with coordinates stored as doubles. Both are untraced, Release build, CPU
+pinned, wall time and hardware counters around each batch (median of 3 passes after a warm-up; medians over the 2 seeds
+below). The laptop was busy with other programs, so treat a ratio within about 20% of 1 as a tie. Exact queries
+(eps = 0 for ours) return the same number of points as the kd-tree on all 50 sampled queries of every scenario (0
+mismatches in 16 runs). Boxes have side s (fraction of the domain) and aspect ratio a (width / height, axis-aligned);
+balls have diameter s; both are centred at a query point. Ours is the box query `approx_range`, the ball query
+`approx_range_ball` and, last column, the paper's critical-square search.
+
+Time of the skip quadtree divided by time of the kd-tree (above 1: the kd-tree is faster):
+
+| data, queries | locate | nearest | box .001 | box .01 | box .1 | box .01, a = 100 | box .1, a = 100 | ball .01 | ball .1 | critical squares .1 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| uniform, stored | 1.26 | 3.00 | 1.91 | 1.63 | 2.18 | 1.18 | 1.56 | 2.53 | 2.95 | 9.60 |
+| uniform, uniform | 1.33 | 3.33 | 1.47 | 1.58 | 2.16 | 1.52 | 1.58 | 2.40 | 2.87 | 9.35 |
+| clustered, stored | 1.04 | 2.17 | 1.46 | 1.33 | 2.18 | 1.59 | 2.19 | 2.65 | 2.77 | 3.27 |
+| clustered, uniform | 1.08 | 5.62 | 2.34 | 1.97 | 2.21 | 1.50 | 2.09 | 2.76 | 2.74 | 4.13 |
+| diagonal, stored | 1.12 | 2.46 | 1.67 | 2.32 | 2.11 | 1.72 | 2.27 | 2.98 | 2.93 | 3.25 |
+| diagonal, uniform | 1.02 | 3.93 | 2.13 | 1.87 | 2.47 | 1.63 | 2.27 | 1.70 | 2.75 | 3.60 |
+| nested, stored | 0.66 | 1.66 | 2.40 | 2.39 | 2.32 | 2.34 | 2.31 | 2.85 | 2.89 | 2.99 |
+| nested, uniform | 0.65 | 3.21 | 1.76 | 1.56 | 2.21 | 1.42 | 1.65 | 2.87 | 2.73 | 8.58 |
+
+- **The kd-tree is faster for almost every static query**: nearest neighbour 1.7 to 5.6 times, balls about 2.7 times,
+  boxes 1.2 to 2.5 times. Our paper-style search (critical squares) is 3 to 10 times slower than the kd-tree. Exact
+  lookup of a stored point is a tie (0.65 to 1.33), and ours is faster on the `nested` data (heavy clusters).
+- **Cache misses go the other way on large queries.** For queries with about 750 to 70,000 results (side or diameter
+  .1), ours has 33% to 43% fewer L1 misses on every distribution, for example 8,234 against 14,397 for a ball of diameter
+  .1 on clustered data, and up to 74% fewer last-level misses on boxes (84 against 321, clustered). It is still 2 to 3
+  times slower: about 21 ns per reported point against 10 ns for the kd-tree (clustered, box .1). So at this size the
+  time is not decided by misses. I have not found where it goes; the reporting walk visits a node or leaf per point and the
+  kd-tree scans contiguous buckets, but I have not tested that.
+- **The aspect-ratio hypothesis is not supported.** I expected the kd-tree to do worse on boxes with a square shape and
+  dense results, because its cells can be long and thin while the quadtree's are square. In time it did not: with a = 1
+  the kd-tree is faster by 1.3 to 2.4 times on every data set, clustered included. Going from a = 1 to a = 100 changes
+  the ratio by less than the noise on three of the four data sets (e.g. box .1: 2.18 to 1.56 on uniform data, 2.18 to
+  2.19 on clustered, 2.32 to 2.31 on nested); the only clear trend is that thin boxes are somewhat less bad for us on
+  uniform data and on the diagonal. Only boxes along an axis were tested, not rotated ones.
+- **Updates and the tree after updates** (n erase-insert pairs, against nanoflann's logarithmic forest; its newer
+  incremental adaptor took 161 us per update at 80,000 points in my use and is not used): the kd-tree takes 388 to 615 ns
+  per update against 784 to 1111 ns for ours (about 2 times as fast). After the updates, ours (not rebuilt) answers
+  nearest-neighbour queries at stored points in 0.41 to 0.70 times the forest's time; at uniform query points it is
+  0.99 to 1.28 times.
+- **Build and memory.** Building from the point set takes 14 to 18 ms for the kd-tree and 29 ms for `bulk_build`
+  (1.6 to 2.1 times), and `rebuild()` of an existing tree takes 26 to 28 ms. Ours uses 56 bytes per point against 21
+  for the kd-tree's index plus the points it indexes (16 bytes per point as doubles, 8 as integers).
+- **What I would conclude.** On this machine and at this size the kd-tree is the faster structure for static
+  queries and for updates, by about 1.5 to 3 times. The skip quadtree is competitive on exact lookup and on nearest
+  neighbour after updates, and it touches clearly fewer cache lines on large range queries, but that does not yet turn
+  into time. The cache advantage may matter more at sizes where both structures exceed the last-level cache (not tested here).
+- Limits: n = 100,000 only; 2 seeds; 2D; uniform, clustered, diagonal and nested generators; axis-aligned boxes only;
+  a noisy laptop; the kd-tree stores doubles; one leaf size; the nearest-neighbour query of ours is the simplified one
+  (the paper's version has none).
+
 ## Range queries: the box, the paper's ball, and the paper's critical-square search
 
 Measured 2026-11-02 with a throwaway program (not in the repository; it builds the baseline tree with a
