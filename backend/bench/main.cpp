@@ -77,7 +77,8 @@ static void usage() {
       "  --variant LIST    baseline,compact,compact32,tower32 (default baseline; others need --alloc arena)\n"
       "  --op LIST         locate,insert,erase,range,range_ball,range_critical,nn (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
-      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize | build (default both)\n"
+      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize | build | kd (default "
+      "both)\n"
       "  --period LIST     for --mode amortize: relayout every X*n updates; 0 = once, off = never (default "
       "0,0.25,0.5,1,2,4,off)\n"
       "  --churn LIST      update fractions for --mode churn (default 0,0.1,0.25,0.5,1,2)\n"
@@ -239,11 +240,12 @@ int main(int argc, char** argv) {
   auto models = default_models(machine, blocks, sizes);
   const std::string& mode = opt["mode"];
   if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown" && mode != "layout" && mode != "churn" &&
-      mode != "relayout" && mode != "amortize" && mode != "build")
+      mode != "relayout" && mode != "amortize" && mode != "build" && mode != "kd")
     bad_value("mode", mode);
   bool do_sim = mode == "sim" || mode == "both", do_hw = mode == "hw" || mode == "both";
   bool do_breakdown = mode == "breakdown", do_layout = mode == "layout", do_churn = mode == "churn",
-       do_relayout = mode == "relayout", do_amortize = mode == "amortize", do_build = mode == "build";
+       do_relayout = mode == "relayout", do_amortize = mode == "amortize", do_build = mode == "build",
+       do_kd = mode == "kd";
   std::vector<std::pair<double, bool>> periods;  // (period, rebuild with bulk_build instead of relayout)
   if (do_amortize)
     for (auto x : split(opt["period"])) {
@@ -328,6 +330,21 @@ int main(int argc, char** argv) {
               }
               std::printf("  %s model, locate misses per operation", models[0].name.c_str());
               print_churn(run["churn"]);
+            }
+            if (do_kd) {
+              try {
+                run["kd"] = run_kd(cfg, pin);
+              } catch (const std::invalid_argument& e) {
+                std::fprintf(stderr, "\n%s\n", e.what());
+                return 2;
+              }
+              for (const auto& r : run["kd"]["rows"]) {
+                std::printf("\n  %-13s %-30s %-12s %-26s %10.0f ns", r["group"].get<std::string>().c_str(),
+                            r["what"].get<std::string>().c_str(), r["structure"].get<std::string>().c_str(),
+                            r["detail"].get<std::string>().c_str(), r["ns_per_op"].get<double>());
+                if (r.contains("results_per_op")) std::printf("  results %9.1f", r["results_per_op"].get<double>());
+                if (r.contains("mismatch")) std::printf("  mismatch %d/50", r["mismatch"].get<int>());
+              }
             }
             if (do_build) {
               try {

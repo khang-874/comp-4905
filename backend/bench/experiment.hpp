@@ -166,6 +166,12 @@ nlohmann::json run_churn(const RunConfig& cfg, const std::vector<CacheModel>& mo
 // (medians over the repeats, `runs` lists them). A counter that could not be read is null.
 nlohmann::json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu);
 
+// The tower32 tree (bulk_build) against nanoflann's kd-tree at n = cfg.n points: build time and memory, exact lookup,
+// nearest neighbour, box and ball queries of several sizes and aspect ratios, and erase-insert pairs. Wall time and
+// hardware counters per operation, the number of results, and for exact queries how many of 50 sampled queries
+// disagree between the two (`mismatch`). Untraced, Release build. Queries come from cfg.query_mode.
+nlohmann::json run_kd(const RunConfig& cfg, int pin_cpu);
+
 // What building the tower32 tree costs, in wall time (ms; medians over `repeats`, `runs` lists them): inserting the n
 // points one by one into compact32 ("insert"), then relayout() of that tree ("relayout"), and bulk_build() of the same
 // points into an empty tree ("bulk"). Release build, NullTracer.
