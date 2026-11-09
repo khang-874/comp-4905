@@ -1,0 +1,296 @@
+{
+ "created": "2026-11-09T02:32:28",
+ "label": "build seed 4",
+ "machine": {
+  "caches": [
+   {
+    "assoc": 12,
+    "block": 64,
+    "name": "L1",
+    "size": 49152
+   },
+   {
+    "assoc": 8,
+    "block": 64,
+    "name": "L2",
+    "size": 524288
+   },
+   {
+    "assoc": 16,
+    "block": 64,
+    "name": "L3",
+    "size": 4194304
+   }
+  ],
+  "caches_detected": true,
+  "compiler": "gcc 16.2.1 20260810",
+  "cores": 4,
+  "cpu": "Intel(R) Core(TM) i3-1005G1 CPU @ 1.20GHz",
+  "host": "archlinux",
+  "kernel": "Linux 7.2.14-arch1-1 x86_64",
+  "thp": "always"
+ },
+ "runs": [
+  {
+   "build": {
+    "bulk": {
+     "ms": 2.509569,
+     "runs": [
+      2.836575,
+      2.509569,
+      2.495189,
+      2.398629,
+      2.771057
+     ]
+    },
+    "insert": {
+     "ms": 2.642339,
+     "runs": [
+      3.853387,
+      2.642339,
+      3.167592,
+      2.605722,
+      2.63572
+     ]
+    },
+    "nodes": 32506,
+    "pinned_cpu": 2,
+    "points": 10000,
+    "relayout": {
+     "ms": 6.740574,
+     "runs": [
+      6.500748,
+      6.740574,
+      7.964475,
+      6.762726,
+      5.937319
+     ]
+    },
+    "repeats": 5
+   },
+   "config": {
+    "alloc": "arena",
+    "dist": "uniform",
+    "eps": 0.1,
+    "n": 10000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "uniform",
+    "range_frac": 0.01,
+    "seed": 4,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   }
+  },
+  {
+   "build": {
+    "bulk": {
+     "ms": 7.762046,
+     "runs": [
+      7.762046,
+      7.60093,
+      7.837305,
+      7.528343,
+      7.815311
+     ]
+    },
+    "insert": {
+     "ms": 10.557071,
+     "runs": [
+      11.802659,
+      10.372722,
+      10.557071,
+      9.97519,
+      10.73155
+     ]
+    },
+    "nodes": 97744,
+    "pinned_cpu": 2,
+    "points": 30000,
+    "relayout": {
+     "ms": 25.583894,
+     "runs": [
+      26.144361,
+      25.583894,
+      27.04406,
+      24.235186,
+      24.091061
+     ]
+    },
+    "repeats": 5
+   },
+   "config": {
+    "alloc": "arena",
+    "dist": "uniform",
+    "eps": 0.1,
+    "n": 30000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "uniform",
+    "range_frac": 0.01,
+    "seed": 4,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   }
+  },
+  {
+   "build": {
+    "bulk": {
+     "ms": 26.402026,
+     "runs": [
+      26.402026,
+      26.006832,
+      26.665274,
+      27.038306,
+      26.166862
+     ]
+    },
+    "insert": {
+     "ms": 47.976752,
+     "runs": [
+      48.056095,
+      50.667925,
+      47.976752,
+      45.497277,
+      45.215245
+     ]
+    },
+    "nodes": 324633,
+    "pinned_cpu": 2,
+    "points": 100000,
+    "relayout": {
+     "ms": 127.600905,
+     "runs": [
+      134.484067,
+      134.079266,
+      127.600905,
+      124.562524,
+      125.68244
+     ]
+    },
+    "repeats": 5
+   },
+   "config": {
+    "alloc": "arena",
+    "dist": "uniform",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "uniform",
+    "range_frac": 0.01,
+    "seed": 4,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   }
+  },
+  {
+   "build": {
+    "bulk": {
+     "ms": 87.817555,
+     "runs": [
+      85.951766,
+      88.654472,
+      87.817555,
+      89.166135,
+      87.0139
+     ]
+    },
+    "insert": {
+     "ms": 203.832899,
+     "runs": [
+      201.903079,
+      203.832899,
+      209.335882,
+      204.416173,
+      203.774666
+     ]
+    },
+    "nodes": 973536,
+    "pinned_cpu": 2,
+    "points": 300000,
+    "relayout": {
+     "ms": 504.68302,
+     "runs": [
+      511.891602,
+      503.244256,
+      506.330956,
+      498.460834,
+      504.68302
+     ]
+    },
+    "repeats": 5
+   },
+   "config": {
+    "alloc": "arena",
+    "dist": "uniform",
+    "eps": 0.1,
+    "n": 300000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "uniform",
+    "range_frac": 0.01,
+    "seed": 4,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   }
+  },
+  {
+   "build": {
+    "bulk": {
+     "ms": 314.569234,
+     "runs": [
+      314.633549,
+      316.036184,
+      314.569234,
+      312.723189,
+      311.800725
+     ]
+    },
+    "insert": {
+     "ms": 1009.477134,
+     "runs": [
+      1007.977622,
+      1009.477134,
+      1011.252632,
+      1002.381191,
+      1012.795497
+     ]
+    },
+    "nodes": 3245767,
+    "pinned_cpu": 2,
+    "points": 1000000,
+    "relayout": {
+     "ms": 2130.29118,
+     "runs": [
+      2130.29118,
+      2132.09607,
+      2107.404807,
+      2141.605986,
+      2075.307432
+     ]
+    },
+    "repeats": 5
+   },
+   "config": {
+    "alloc": "arena",
+    "dist": "uniform",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "uniform",
+    "range_frac": 0.01,
+    "seed": 4,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   }
+  }
+ ],
+ "schema": 1
+}
