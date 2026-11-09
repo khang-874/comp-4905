@@ -32,7 +32,9 @@ struct KdData {
 };
 using Metric = nanoflann::L2_Simple_Adaptor<double, KdData>;
 using KdStatic = nanoflann::KDTreeSingleIndexAdaptor<Metric, KdData, 2>;
-using KdDynamic = nanoflann::KDTreeSingleIndexIncrementalAdaptor<Metric, KdData, 2>;
+// The logarithmic forest of static kd-trees. The newer incremental adaptor was far slower to update here (161 us per
+// update at 80,000 points against 0.5 us), for a reason I did not track down, so it is not used.
+using KdDynamic = nanoflann::KDTreeSingleIndexDynamicAdaptor<Metric, KdData, 2>;
 using Sqt = Tower32SkipQuadtree<D, NullTracer>;
 
 double median(std::vector<double> v) {
@@ -290,8 +292,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
   {
     std::vector<Point<D>> live = pts;
     data.pts.reserve(2 * n);
-    KdDynamic dyn(2, data);
-    dyn.addPoints(0, static_cast<std::uint32_t>(n - 1));
+    KdDynamic dyn(2, data);  // the constructor adds the n points of `data`
     std::vector<std::uint32_t> kdid(n);
     for (std::size_t i = 0; i < n; ++i) kdid[i] = static_cast<std::uint32_t>(i);
     Sqt t(*alloc, tracer, cfg.seed);
@@ -315,7 +316,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
       dyn.removePoint(kdid[order[k]]);
       data.pts.push_back({double(fresh[k][0]), double(fresh[k][1])});
       const auto id = static_cast<std::uint32_t>(data.pts.size() - 1);
-      dyn.addPoint(id);
+      dyn.addPoints(id, id);
       kdid[order[k]] = id;
     }
     const double kd_ns = since_ms(t0) * 1e6 / double(2 * pairs);
@@ -327,7 +328,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     a["structure"] = "sqt";
     a["ns_per_op"] = sq_ns;
     b["structure"] = "kd";
-    b["detail"] = "incremental kd-tree";
+    b["detail"] = "logarithmic forest";
     b["ns_per_op"] = kd_ns;
     rows.push_back(a);
     rows.push_back(b);
@@ -340,7 +341,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
                          qs.size()));
     };
     after("sqt", t);
-    rows.push_back(row("after updates", "nearest neighbour", "kd", "incremental, eps 0",
+    rows.push_back(row("after updates", "nearest neighbour", "kd", "logarithmic forest, eps 0",
                        measure(pc, qs.size(), [&](std::size_t i) { return kd_nn(dyn, qs[i], 0.0f); }), qs.size()));
     {
       auto t1 = Clock::now();
@@ -354,20 +355,6 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
       rows.push_back(c);
     }
     after("sqt rebuilt", t);
-    const std::size_t q = 500;
-    std::vector<Box<D>> boxes;
-    for (std::size_t i = 0; i < q; ++i) boxes.push_back(make_box(qs[i], 0.01, 0.01));
-    std::vector<Point<D>> sout;
-    std::vector<std::uint32_t> kout;
-    rows.push_back(row("after updates", "box side 0.01, aspect 1", "sqt rebuilt", "eps 0",
-                       measure(pc, q,
-                               [&](std::size_t i) {
-                                 sout.clear();
-                                 return t.approx_range(boxes[i], 0.0, &sout);
-                               }),
-                       q));
-    rows.push_back(row("after updates", "box side 0.01, aspect 1", "kd", "incremental, exact",
-                       measure(pc, q, [&](std::size_t i) { return kd_box(dyn, boxes[i], kout); }), q));
   }
 
   return {{"rows", rows}, {"n", n}, {"pinned_cpu", pin_cpu}};
