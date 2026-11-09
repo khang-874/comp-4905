@@ -373,6 +373,36 @@ Cost per update in ns when the workload does k locates per update (update + rela
 - Limits: one machine; uniform points; locate-and-update mix only; times are noisy at the small sizes; the relayout is
   the untuned map-based one (see "What `relayout()` costs").
 
+## Building the tower layout in one pass
+
+`Compact32Impl::bulk_build(points)` (`compact32_quadtree.hpp`) builds the tower32 tree from a point set directly:
+sort the points in Morton order, build each skip level's compressed quadtree from the sorted points that reach it,
+link every cell to its copy one level down by walking two levels together, and write the nodes in tower order. For
+distinct points and the same seed it gives exactly the tree that inserting the points in order and then calling
+`relayout()` gives, node for node and reference for reference (a test checks this on all four distributions, in 2D and
+3D, under the address and undefined-behaviour sanitizers). `rebuild()` is `bulk_build` of the tree's own points.
+
+Measured 2026-11-09 with `sqt_bench --mode build --variant tower32 --alloc arena --n 10000,30000,100000,300000,1000000
+--repeats 5 --pin 2 --seed S`, S = 1 to 5 (files labelled "build seed S"). Wall time in ms, Release build, mean ± sd over
+the 5 seeds (each the median of 5 repeats), uniform 2D points:
+
+| n | insert one by one | then `relayout()` | `bulk_build` | bulk / relayout | bulk / insert |
+|---|---|---|---|---|---|
+| 10,000 | 3.0 ± 0.3 | 7.3 ± 0.9 | 2.7 ± 0.3 | 0.37 | 0.9 |
+| 30,000 | 10.2 ± 0.6 | 25.3 ± 1.3 | 7.7 ± 0.1 | 0.31 | 0.75 |
+| 100,000 | 45.5 ± 2.0 | 126.8 ± 1.7 | 26.2 ± 0.2 | 0.21 | 0.58 |
+| 300,000 | 202.7 ± 6.1 | 506.5 ± 5.9 | 87.2 ± 0.8 | 0.17 | 0.43 |
+| 1,000,000 | 1007.5 ± 9.4 | 2107.3 ± 16.8 | 317.9 ± 3.4 | 0.15 | 0.32 |
+
+- The bulk build is 2.7 to 6.6 times faster than a relayout and 1.1 to 3.2 times faster than the inserts alone, so
+  building the finished tower tree from the points costs less than building the plain tree. It costs about 260 to
+  320 ns per point at every size, whereas the relayout grows from 730 to 2100 ns per point: it has no map lookups,
+  only a sort and sequential passes over arrays.
+- It needs the points in memory (the tree's own are collected by a walk of level 0) and about 100 to 150 bytes per
+  node of temporary arrays while it runs.
+- Limits: one machine, uniform points, untuned; the sort is `std::sort` on 64-bit Morton keys for 2D and a comparison
+  sort for other dimensions.
+
 ## Range queries: the box, the paper's ball, and the paper's critical-square search
 
 Measured 2026-11-02 with a throwaway program (not in the repository; it builds the baseline tree with a
