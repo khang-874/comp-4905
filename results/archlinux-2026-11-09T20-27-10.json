@@ -1,0 +1,138 @@
+{
+ "created": "2026-11-09T20:27:10",
+ "label": "walk branch-free seed 2",
+ "machine": {
+  "caches": [
+   {
+    "assoc": 12,
+    "block": 64,
+    "name": "L1",
+    "size": 49152
+   },
+   {
+    "assoc": 8,
+    "block": 64,
+    "name": "L2",
+    "size": 524288
+   },
+   {
+    "assoc": 16,
+    "block": 64,
+    "name": "L3",
+    "size": 4194304
+   }
+  ],
+  "caches_detected": true,
+  "compiler": "gcc 16.2.1 20260810",
+  "cores": 4,
+  "cpu": "Intel(R) Core(TM) i3-1005G1 CPU @ 1.20GHz",
+  "host": "archlinux",
+  "kernel": "Linux 7.2.14-arch1-1 x86_64",
+  "thp": "always"
+ },
+ "runs": [
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "diagonal",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "walk": {
+    "n": 100000,
+    "pinned_cpu": 3,
+    "rows": [
+     {
+      "branch_misses_per_result": 2.6645509559589926,
+      "cycles_per_result": 194.9896859103001,
+      "instructions_per_result": 286.1155862541031,
+      "mode": "count",
+      "ns_per_result": 58.26992423888863,
+      "queries": 2000,
+      "results_per_op": 32.1405,
+      "what": "box side 0.001"
+     },
+     {
+      "branch_misses_per_result": 2.806785830960937,
+      "cycles_per_result": 211.73536503788057,
+      "instructions_per_result": 309.06291128016056,
+      "mode": "list",
+      "ns_per_result": 63.39913815902055,
+      "queries": 2000,
+      "results_per_op": 32.1405,
+      "what": "box side 0.001"
+     },
+     {
+      "branch_misses_per_result": 0.20683176319088156,
+      "cycles_per_result": 41.956982718949384,
+      "instructions_per_result": 63.38050297961531,
+      "mode": "count",
+      "ns_per_result": 12.449742643220139,
+      "queries": 2000,
+      "results_per_op": 905.0665,
+      "what": "box side 0.010"
+     },
+     {
+      "branch_misses_per_result": 0.23425681980274377,
+      "cycles_per_result": 51.27332963931379,
+      "instructions_per_result": 88.41630145409205,
+      "mode": "list",
+      "ns_per_result": 15.208209010056168,
+      "queries": 2000,
+      "results_per_op": 905.0665,
+      "what": "box side 0.010"
+     },
+     {
+      "branch_misses_per_result": 0.02048696412470512,
+      "cycles_per_result": 32.262659842419986,
+      "instructions_per_result": 47.81735866025952,
+      "mode": "count",
+      "ns_per_result": 9.732515247176185,
+      "queries": 2000,
+      "results_per_op": 9666.708,
+      "what": "box side 0.100"
+     },
+     {
+      "branch_misses_per_result": 0.030595576074088512,
+      "cycles_per_result": 41.473802249949,
+      "instructions_per_result": 72.82809799364996,
+      "mode": "list",
+      "ns_per_result": 12.434933692007661,
+      "queries": 2000,
+      "results_per_op": 9666.708,
+      "what": "box side 0.100"
+     },
+     {
+      "branch_misses_per_result": 0.0008035749150354826,
+      "cycles_per_result": 31.224518694248992,
+      "instructions_per_result": 46.23557418613206,
+      "mode": "count",
+      "ns_per_result": 9.366633623958453,
+      "queries": 20,
+      "results_per_op": 72986.35,
+      "what": "box side 1.000"
+     },
+     {
+      "branch_misses_per_result": 0.009381891271450072,
+      "cycles_per_result": 47.01205430878514,
+      "instructions_per_result": 71.23809246523494,
+      "mode": "list",
+      "ns_per_result": 14.669921841549824,
+      "queries": 20,
+      "results_per_op": 72986.35,
+      "what": "box side 1.000"
+     }
+    ]
+   }
+  }
+ ],
+ "schema": 1
+}
