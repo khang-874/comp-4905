@@ -77,7 +77,8 @@ static void usage() {
       "  --variant LIST    baseline,compact,compact32,tower32 (default baseline; others need --alloc arena)\n"
       "  --op LIST         locate,insert,erase,range,range_ball,range_critical,nn (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
-      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize | build | kd (default "
+      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize | build | kd | walk "
+      "(default "
       "both)\n"
       "  --period LIST     for --mode amortize: relayout every X*n updates; 0 = once, off = never (default "
       "0,0.25,0.5,1,2,4,off)\n"
@@ -240,12 +241,12 @@ int main(int argc, char** argv) {
   auto models = default_models(machine, blocks, sizes);
   const std::string& mode = opt["mode"];
   if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown" && mode != "layout" && mode != "churn" &&
-      mode != "relayout" && mode != "amortize" && mode != "build" && mode != "kd")
+      mode != "relayout" && mode != "amortize" && mode != "build" && mode != "kd" && mode != "walk")
     bad_value("mode", mode);
   bool do_sim = mode == "sim" || mode == "both", do_hw = mode == "hw" || mode == "both";
   bool do_breakdown = mode == "breakdown", do_layout = mode == "layout", do_churn = mode == "churn",
        do_relayout = mode == "relayout", do_amortize = mode == "amortize", do_build = mode == "build",
-       do_kd = mode == "kd";
+       do_kd = mode == "kd", do_walk = mode == "walk";
   std::vector<std::pair<double, bool>> periods;  // (period, rebuild with bulk_build instead of relayout)
   if (do_amortize)
     for (auto x : split(opt["period"])) {
@@ -345,6 +346,21 @@ int main(int argc, char** argv) {
                 if (r.contains("results_per_op")) std::printf("  results %9.1f", r["results_per_op"].get<double>());
                 if (r.contains("mismatch")) std::printf("  mismatch %d/50", r["mismatch"].get<int>());
               }
+            }
+            if (do_walk) {
+              try {
+                run["walk"] = run_walk(cfg, pin);
+              } catch (const std::invalid_argument& e) {
+                std::fprintf(stderr, "\n%s\n", e.what());
+                return 2;
+              }
+              const auto num = [](const nlohmann::json& v) { return v.is_null() ? -1.0 : v.get<double>(); };
+              for (const auto& r : run["walk"]["rows"])
+                std::printf(
+                    "\n  %-15s %-5s %9.1f results  %6.1f ns  %6.1f cycles  %5.1f instr  %5.2f branch misses per result",
+                    r["what"].get<std::string>().c_str(), r["mode"].get<std::string>().c_str(),
+                    r["results_per_op"].get<double>(), r["ns_per_result"].get<double>(), num(r["cycles_per_result"]),
+                    num(r["instructions_per_result"]), num(r["branch_misses_per_result"]));
             }
             if (do_build) {
               try {

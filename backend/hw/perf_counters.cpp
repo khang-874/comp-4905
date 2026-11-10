@@ -7,6 +7,7 @@
 
 #include <cerrno>
 #include <cstring>
+#include <iterator>
 
 namespace sqt {
 
@@ -38,8 +39,10 @@ const EventSpec kEvents[] = {
 
 }  // namespace
 
-PerfCounters::PerfCounters() {
-  for (const EventSpec& e : kEvents) {
+PerfCounters::PerfCounters(bool branch_misses) {
+  std::vector<EventSpec> events(std::begin(kEvents), std::end(kEvents));
+  if (branch_misses) events.push_back({"branch-misses", PERF_TYPE_HARDWARE, PERF_COUNT_HW_BRANCH_MISSES});
+  for (const EventSpec& e : events) {
     perf_event_attr attr{};
     attr.size = sizeof(attr);
     attr.type = e.type;

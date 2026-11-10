@@ -172,6 +172,11 @@ nlohmann::json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu);
 // disagree between the two (`mismatch`). Untraced, Release build. Queries come from cfg.query_mode.
 nlohmann::json run_kd(const RunConfig& cfg, int pin_cpu);
 
+// What a range query costs per reported point on the tower32 tree (bulk_build): for boxes of side .001, .01, .1 and 1
+// (as wide as the domain), counting and listing, wall time, cycles, instructions and mispredicted branches (medians
+// over 5 passes). A counter that could not be read is null. Untraced, Release build. Queries come from cfg.query_mode.
+nlohmann::json run_walk(const RunConfig& cfg, int pin_cpu);
+
 // What building the tower32 tree costs, in wall time (ms; medians over `repeats`, `runs` lists them): inserting the n
 // points one by one into compact32 ("insert"), then relayout() of that tree ("relayout"), and bulk_build() of the same
 // points into an empty tree ("bulk"). Release build, NullTracer.

@@ -21,7 +21,9 @@ struct CounterValue {
 
 class PerfCounters {
  public:
-  PerfCounters();
+  // branch_misses adds the "branch-misses" event. It is off by default: every extra event makes the others share the
+  // hardware counters, which scales them up from a shorter window.
+  explicit PerfCounters(bool branch_misses = false);
   ~PerfCounters();
   PerfCounters(const PerfCounters&) = delete;
   PerfCounters& operator=(const PerfCounters&) = delete;
