@@ -262,8 +262,38 @@ static void bulk_matches_relayout(const std::string& dist, std::size_t n, std::u
   };
   CHECK(dump(a) == dump(b), "%s: bulk tree differs from insert + relayout", tag.c_str());
   for (const auto& p : pts) CHECK(b.contains(p), "%s: stored point not found", tag.c_str());
-  // The bulk tree is an ordinary tree afterwards: updates keep it valid.
+  // Range, ball and critical-square queries on the bulk tree (which answers a whole cell from its sorted arrays in 2D)
+  // report what the insert-built tree (which walks the cell) reports.
   std::mt19937_64 rng(seed);
+  for (double eps : {0.0, 0.25}) {
+    for (int i = 0; i < 80; ++i) {
+      const Point<D> c = i % 2 ? pts[rng() % n] : generate_queries<D>("uniform", pts, 1, rng())[0];
+      const Box<D> bx = box_around<D>(c, std::pow(10.0, -static_cast<double>(i % 5)));
+      const double rad = 0.5 * static_cast<double>(bx.hi[0] - bx.lo[0] + 1);
+      std::vector<Point<D>> ga, gb;
+      CHECK(a.approx_range(bx, eps, &ga) == b.approx_range(bx, eps, &gb), "%s: box count differs", tag.c_str());
+      std::sort(ga.begin(), ga.end());
+      std::sort(gb.begin(), gb.end());
+      CHECK(ga == gb, "%s: box result differs (eps %.2f)", tag.c_str(), eps);
+      CHECK(a.approx_range(bx, eps) == gb.size(), "%s: box count without listing", tag.c_str());
+      CHECK(b.approx_range(bx, eps) == gb.size(), "%s: box count without listing (bulk)", tag.c_str());
+      ga.clear();
+      gb.clear();
+      CHECK(a.approx_range_ball(c, rad, eps, &ga) == b.approx_range_ball(c, rad, eps, &gb), "%s: ball count",
+            tag.c_str());
+      std::sort(ga.begin(), ga.end());
+      std::sort(gb.begin(), gb.end());
+      CHECK(ga == gb, "%s: ball result differs (eps %.2f)", tag.c_str(), eps);
+      ga.clear();
+      gb.clear();
+      CHECK(a.approx_range_ball_critical(c, rad, eps, &ga) == b.approx_range_ball_critical(c, rad, eps, &gb),
+            "%s: critical-square count", tag.c_str());
+      std::sort(ga.begin(), ga.end());
+      std::sort(gb.begin(), gb.end());
+      CHECK(ga == gb, "%s: critical-square result differs (eps %.2f)", tag.c_str(), eps);
+    }
+  }
+  // The bulk tree is an ordinary tree afterwards: updates keep it valid.
   for (std::size_t i = 0; i < n / 4; ++i) {
     b.erase(pts[i]);
     b.insert(pts[n - 1 - i]);
@@ -275,6 +305,14 @@ static void bulk_matches_relayout(const std::string& dist, std::size_t n, std::u
   CHECK(b.check_invariants(&err), "%s: after rebuild: %s", tag.c_str(), err.c_str());
   CHECK(b.size() == before.size(), "%s: size after rebuild", tag.c_str());
   for (const auto& p : before) CHECK(b.contains(p), "%s: point lost by rebuild", tag.c_str());
+  // After the updates dropped the arrays and the rebuild made them again, exact boxes still match a brute-force count.
+  for (int i = 0; i < 40; ++i) {
+    const Box<D> bx = box_around<D>(before[rng() % before.size()], std::pow(10.0, -static_cast<double>(i % 4)));
+    std::size_t inside = 0;
+    for (const auto& p : before) inside += box_contains(bx, p);
+    std::vector<Point<D>> got;
+    CHECK(b.approx_range(bx, 0.0, &got) == inside && got.size() == inside, "%s: box after rebuild", tag.c_str());
+  }
 }
 
 int main() {

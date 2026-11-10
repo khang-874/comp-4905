@@ -30,6 +30,7 @@
 #include <queue>
 #include <random>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -105,6 +106,7 @@ class Compact32Impl {
   }
 
   bool insert(const Point<D>& p) {
+    drop_scan();
     tr_->begin(Op::Insert);
     Ref path[kMaxLevels];
     Walk w;
@@ -130,6 +132,7 @@ class Compact32Impl {
   }
 
   bool erase(const Point<D>& p) {
+    drop_scan();
     tr_->begin(Op::Erase);
     Ref path[kMaxLevels];
     Walk w;
@@ -392,16 +395,8 @@ class Compact32Impl {
     std::vector<std::uint32_t> order(total_in);
     for (std::size_t i = 0; i < total_in; ++i) order[i] = static_cast<std::uint32_t>(i);
     if constexpr (D == 2) {
-      auto spread = [](std::uint64_t v) {
-        v = (v | (v << 16)) & 0x0000ffff0000ffffULL;
-        v = (v | (v << 8)) & 0x00ff00ff00ff00ffULL;
-        v = (v | (v << 4)) & 0x0f0f0f0f0f0f0f0fULL;
-        v = (v | (v << 2)) & 0x3333333333333333ULL;
-        v = (v | (v << 1)) & 0x5555555555555555ULL;
-        return v;
-      };
       std::vector<std::pair<std::uint64_t, std::uint32_t>> keyed(total_in);
-      for (std::size_t i = 0; i < total_in; ++i) keyed[i] = {spread(pts[i][0]) | spread(pts[i][1]) << 1, order[i]};
+      for (std::size_t i = 0; i < total_in; ++i) keyed[i] = {morton(pts[i]), order[i]};
       std::sort(keyed.begin(), keyed.end());
       for (std::size_t i = 0; i < total_in; ++i) order[i] = keyed[i].second;
     } else {
@@ -551,6 +546,11 @@ class Compact32Impl {
     roots_.assign(static_cast<std::size_t>(nlev), kNil);
     for (int L = 0; L < nlev; ++L) roots_[static_cast<std::size_t>(L)] = final_i[static_cast<std::size_t>(L)][0];
     size_ = m;
+    if constexpr (kScan) {
+      scan_pts_ = P;
+      scan_keys_.resize(m);
+      for (std::size_t g = 0; g < m; ++g) scan_keys_[g] = morton(P[g]);
+    }
   }
 
   // The stored points, in Morton order. Untraced.
@@ -953,6 +953,25 @@ class Compact32Impl {
   // range query. Instead the four children are classified with arithmetic: a leaf reference or kNil has the top bit
   // set, and a node reference does not. The walk is iterative; the next node goes on a stack and a leaf into a
   // buffer, each written unconditionally and counted only if it is real.
+  static constexpr std::size_t kScanMin = 8;
+  static constexpr bool kScan = D == 2 && std::is_same_v<Tracer, NullTracer>;
+  static std::uint64_t morton(const Point<2>& p) {
+    auto spread = [](std::uint64_t v) {
+      v = (v | (v << 16)) & 0x0000ffff0000ffffULL;
+      v = (v | (v << 8)) & 0x00ff00ff00ff00ffULL;
+      v = (v | (v << 4)) & 0x0f0f0f0f0f0f0f0fULL;
+      v = (v | (v << 2)) & 0x3333333333333333ULL;
+      v = (v | (v << 1)) & 0x5555555555555555ULL;
+      return v;
+    };
+    return spread(p[0]) | spread(p[1]) << 1;
+  }
+  void drop_scan() {
+    if constexpr (kScan) {
+      scan_keys_.clear();
+      scan_pts_.clear();
+    }
+  }
   static_assert(kLeafBit == 0x80000000u && kNil == 0xffffffffu, "count_all and report_all test the top bit");
   void count_all(Ref root, std::size_t& count) const {
     Ref st[kMaxLevels * kFanout + 8];
@@ -972,6 +991,21 @@ class Compact32Impl {
     count += cnt;
   }
   void report_all(Ref root, std::size_t& count, std::vector<Point<D>>* out) const {
+    if constexpr (kScan) {
+      // Two binary searches cost more than walking a small subtree, so only a cell that would hold at least
+      // kScanMin points if the points were spread evenly over the domain is answered from the arrays.
+      const auto h = mem_.known(root);
+      if (!scan_keys_.empty() && (size_ >> (2 * (kCoordBits - h.k))) >= kScanMin) {
+        // The points under a cell are one run of the Morton order: the cell is [corner, corner + 2^k) on each axis.
+        const std::uint64_t lo_key = morton(h.corner);
+        const std::uint64_t hi_key = h.k >= 32 ? ~std::uint64_t{0} : lo_key + ((std::uint64_t{1} << (2 * h.k)) - 1);
+        const auto lo = std::lower_bound(scan_keys_.begin(), scan_keys_.end(), lo_key) - scan_keys_.begin();
+        const auto hi = std::upper_bound(scan_keys_.begin() + lo, scan_keys_.end(), hi_key) - scan_keys_.begin();
+        count += static_cast<std::size_t>(hi - lo);
+        if (out) out->insert(out->end(), scan_pts_.begin() + lo, scan_pts_.begin() + hi);
+        return;
+      }
+    }
     if (!out) {
       count_all(root, count);
       return;
@@ -1126,6 +1160,10 @@ class Compact32Impl {
   std::mt19937_64 rng_;
   std::vector<Ref> roots_;  // roots_[i] is the root of level i
   std::size_t size_ = 0;
+  // The level-0 points in Morton order with their keys, made by bulk_build and dropped by the first insert or erase.
+  // They let report_all answer for a whole cell by two binary searches and a copy (D = 2, untraced trees only).
+  std::vector<std::uint64_t> scan_keys_;
+  std::vector<Point<D>> scan_pts_;
 };
 
 template <int D, class Tracer = NullTracer>
