@@ -473,8 +473,7 @@ Time of the skip quadtree divided by time of the kd-tree (above 1: the kd-tree i
   .1), ours has 33% to 43% fewer L1 misses on every distribution, for example 8,234 against 14,397 for a ball of diameter
   .1 on clustered data, and up to 74% fewer last-level misses on boxes (84 against 321, clustered). It is still 2 to 3
   times slower: about 21 ns per reported point against 10 ns for the kd-tree (clustered, box .1). So at this size the
-  time is not decided by misses. I have not found where it goes; the reporting walk visits a node or leaf per point and the
-  kd-tree scans contiguous buckets, but I have not tested that.
+  time is not decided by misses. The next section finds where it goes: mispredicted branches in the reporting walk.
 - **The aspect-ratio hypothesis is not supported.** I expected the kd-tree to do worse on boxes with a square shape and
   dense results, because its cells can be long and thin while the quadtree's are square. In time it did not: with a = 1
   the kd-tree is faster by 1.3 to 2.4 times on every data set, clustered included. Going from a = 1 to a = 100 changes
@@ -496,6 +495,53 @@ Time of the skip quadtree divided by time of the kd-tree (above 1: the kd-tree i
 - Limits: n = 100,000 only; 2 seeds; 2D; uniform, clustered, diagonal and nested generators; axis-aligned boxes only;
   a noisy laptop; the kd-tree stores doubles; one leaf size; the nearest-neighbour query of ours is the simplified one
   (the paper's version has none).
+
+## Why large range queries were slow: mispredicted branches
+
+Measured 2026-11-09 on the same machine with small programs (not saved in `results/`) that count branch mispredictions,
+instructions and cycles with `perf_event_open` around the queries, at n = 100,000, tower32 built with `bulk_build`,
+pinned to one CPU, best or median of repeated runs.
+
+**What the time was.** For a clustered box of side .1 (9,250 results) counting the points took 17.5 ns per result for
+the skip quadtree against 6.1 for the kd-tree, and listing them 19.8 against 6.9. Listing was not the difference:
+counting alone showed the same gap. Both executed about 37 instructions per result, so the quadtree was not doing more
+work. It needed 60 cycles per result against 25 for the kd-tree, and had 1.44 branch mispredictions per result against
+0.23.
+
+**Where.** Nearly all of the time is in `report_all`, the walk over a subtree that lies wholly inside the query
+(clustered, side .1: about 49 such subtrees of 116 nodes per query, against 89 nodes visited by the part that decides
+which cells are inside). The walk tested for every child whether it was empty, a leaf or a node. In a compressed
+quadtree that is random from one child to the next, so the branch was mispredicted about once per result. The walk
+was not scattered in memory: the visit order is forward through the nodes in 75% of steps within 2 nodes and in 99.6%
+within 8, and a sequential scan of the node pool costs 0.5 ns per slot. The same walk on a tree of 3,000 points runs at 2 ns
+per leaf because the predictor memorises the repeated pattern; at 10,000 points and more it cannot, and the time
+jumps to 10 to 17 ns per leaf.
+
+**The change.** `report_all` is now iterative and classifies the four children with arithmetic on the top bit of the
+reference (a leaf and "empty" have it set, a node does not): the node goes on a stack and the leaf into a buffer, both
+written unconditionally and counted only when real. Mispredictions fall from 1.44 to 0.03 per result and the counting
+walk from 17.5 to 10.0 ns per result; listing falls from 19.8 to 12.6. The tests pass. Results are listed in another
+order than before (sets are equal). Re-run with `--mode kd`, labels "kd4 Q seed S", 2 seeds, 4 distributions, 2 query
+modes. Time of the skip quadtree divided by the kd-tree's, for the large queries, range over the 8 data and query
+combinations (box and ball with eps = 0):
+
+| query | before | after |
+|---|---|---|
+| box .1 and box .1, a = 100 | 1.56 to 2.33 (clustered 2.18 to 2.30) | 1.49 to 1.83 |
+| ball .1 | 2.74 to 2.95 | 1.94 to 2.61 |
+
+- **The gap shrank by about a third but did not close.** A counting walk still takes 36 cycles per result against 20
+  for the kd-tree: what remains is a chain of dependent loads and stores (pop a node, load its four children, push)
+  at about one instruction per cycle, where the kd-tree scans a bucket in a loop the CPU can overlap. Prefetching a
+  node's children before using them did not help (13.9 against 13.6 ns per leaf), and neither did the iterative walk
+  alone without removing the branches (the mispredictions had to go).
+- **What this says about the cache.** The simulator counts misses and ranks the layouts correctly, but on a walk like
+  this the time is set by branch behaviour and the dependency chain, not by the misses. That explains why ours could
+  have 33% to 43% fewer L1 misses and still be slower.
+- **Not done:** the ball query's own boundary walk (`ball_visit`), where the ball is not wholly inside a cell, was
+  not changed; neither were the other variants (`baseline`, `compact`), whose walks keep the branches. A walk
+  whose nodes are stored in the order it visits them (a layout for reporting, not for locating) would remove the
+  dependency chain as well, by scanning a contiguous run of leaves.
 
 ## Range queries: the box, the paper's ball, and the paper's critical-square search
 
