@@ -539,9 +539,60 @@ combinations (box and ball with eps = 0):
   this the time is set by branch behaviour and the dependency chain, not by the misses. That explains why ours could
   have 33% to 43% fewer L1 misses and still be slower.
 - **Not done:** the ball query's own boundary walk (`ball_visit`), where the ball is not wholly inside a cell, was
-  not changed; neither were the other variants (`baseline`, `compact`), whose walks keep the branches. A walk
-  whose nodes are stored in the order it visits them (a layout for reporting, not for locating) would remove the
-  dependency chain as well, by scanning a contiguous run of leaves.
+  not changed; neither were the other variants (`baseline`, `compact`), whose walks keep the branches. The remaining
+  chain of dependent loads is removed for large cells in the next section.
+
+## Reporting a whole cell as one run of the Morton order
+
+Measured 2026-11-09 like the section above (labels "kd5 Q seed S" for the kd-tree comparison and "walk scan seed S" for
+`--mode walk`; 2 seeds, 4 distributions, n = 100,000, `kScanMin` = 8). After the branch-free walk, what remained was a
+chain of dependent loads over the nodes of a subtree. A subtree's leaves are not contiguous in the node pools (the tower
+order interleaves the levels), but the points under a cell are one run of the Morton order. `bulk_build` therefore keeps
+the level-0 points in Morton order together with their 64-bit keys (`scan_pts_`, `scan_keys_`). A cell lying wholly
+inside a query is then two binary searches: counting is the difference of the two positions, listing is a copy of the
+run. The arrays exist only for D = 2 on untraced trees (a traced tree must report the node reads), cost 16 bytes per point
+more (72 against 56 bytes per point), and the first `insert` or `erase` drops them, so a tree that has been updated
+walks again until the next `rebuild()`. Cells that would hold fewer than 8 points if the points were spread evenly over
+the domain still use the walk, because two binary searches cost more than walking a small subtree (with no threshold the
+box of side .01 on uniform data got 20% slower).
+
+Per reported point (`--mode walk`, clustered data, queries at stored points): box of side .1 (9,300 results) 9.9 ns when
+counting and 12.7 when listing before, 1.6 and about 3 after; side .01 (485 results) unchanged at about 21 ns; whole-domain
+box 0.3 ns. Time of the skip quadtree divided by the kd-tree's (below 1: ours is faster), box of side .1 and ball of
+diameter .1, "before" being the first comparison:
+
+| data, queries | box .1 before | box .1 now | ball .1 before | ball .1 now | results (box / ball) |
+|---|---|---|---|---|---|
+| uniform, stored | 2.18 | 1.29 | 2.95 | 2.10 | 953 / 753 |
+| uniform, uniform | 2.16 | 1.38 | 2.87 | 0.84 | 950 / 751 |
+| clustered, stored | 2.18 | **0.25** | 2.77 | **0.44** | 8,795 / 8,274 |
+| clustered, uniform | 2.21 | 0.78 | 2.74 | 1.17 | 977 / 805 |
+| diagonal, stored | 2.11 | **0.35** | 2.93 | **0.60** | 9,652 / 6,949 |
+| diagonal, uniform | 2.47 | 0.67 | 2.75 | 0.96 | 942 / 744 |
+| nested, stored | 2.32 | **0.06** | 2.89 | **0.08** | 71,555 / 69,951 |
+| nested, uniform | 2.21 | 1.01 | 2.73 | 1.43 | 311 / 304 |
+
+- **Dense results are now faster than the kd-tree**, as hypothesised at the start, but for a different reason than the
+  aspect ratio: ours answers a whole cell without visiting its points, while nanoflann's box search tests every point
+  of every bucket it reaches (`findWithinBox` has no "wholly inside" shortcut). On the clustered, diagonal and nested
+  data with queries at stored points (hundreds to tens of thousands of results) ours takes 0.06 to 0.6 times the
+  kd-tree's time (nested: 34 us against 548 us for 71,555 results). Queries that return a few hundred points or fewer
+  are still 0.7 to 1.4 times or more, because the boundary of the query dominates.
+- **It is not a fair fight in one respect.** The kd-tree could do the same: nanoflann stores no per-node counts, but a
+  kd-tree whose points sit in tree order can count and copy a wholly-inside subtree the same way. The comparison shows
+  that the quadtree's cells are easy to map to a contiguous run, not that a kd-tree cannot be.
+- **The price.** The arrays need an untraced D = 2 tree, 16 more bytes per point, and a rebuild after updates (the
+  one-pass `rebuild()` takes about 26 ms at 100,000 points). The amortized-cost section applies here too: the rebuild
+  now also restores the fast range queries.
+- **Small and medium queries, locate, nearest neighbour and updates are unchanged.** The critical-square search keeps
+  its 2 to 15 times gap on small queries (its cost is in the search for critical squares, not in reporting). Exact
+  results agree with the kd-tree (0 mismatches in 16 runs).
+- Correctness: the tests compare the bulk tree's box, ball and critical-square answers (counts and point sets, with
+  and without listing) with the insert-built tree's, and exact boxes with a brute-force count after updates and a
+  rebuild; a deliberately wrong count makes them fail. They also pass under the address and undefined-behaviour
+  sanitizers.
+- Limits: n = 100,000; 2 seeds; 2D; axis-aligned boxes; a noisy laptop; the first `insert` or `erase` after the build
+  removes the arrays, so this applies to a tree that is built, or rebuilt, and then queried.
 
 ## Range queries: the box, the paper's ball, and the paper's critical-square search
 
