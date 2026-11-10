@@ -1,0 +1,642 @@
+{
+ "created": "2026-11-09T19:50:37",
+ "label": "kd4 data seed 2",
+ "machine": {
+  "caches": [
+   {
+    "assoc": 12,
+    "block": 64,
+    "name": "L1",
+    "size": 49152
+   },
+   {
+    "assoc": 8,
+    "block": 64,
+    "name": "L2",
+    "size": 524288
+   },
+   {
+    "assoc": 16,
+    "block": 64,
+    "name": "L3",
+    "size": 4194304
+   }
+  ],
+  "caches_detected": true,
+  "compiler": "gcc 16.2.1 20260810",
+  "cores": 4,
+  "cpu": "Intel(R) Core(TM) i3-1005G1 CPU @ 1.20GHz",
+  "host": "archlinux",
+  "kernel": "Linux 7.2.14-arch1-1 x86_64",
+  "thp": "always"
+ },
+ "runs": [
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "nested",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "kd": {
+    "n": 100000,
+    "pinned_cpu": 3,
+    "rows": [
+     {
+      "build_ms": 26.131641,
+      "bytes_per_point": 55.55208,
+      "detail": "ms",
+      "group": "build",
+      "ns_per_op": 26131641.0,
+      "queries": 0,
+      "structure": "sqt",
+      "what": "build from the point set"
+     },
+     {
+      "build_ms": 16.095349,
+      "bytes_per_point": 20.80256,
+      "detail": "ms",
+      "group": "build",
+      "ns_per_op": 16095348.999999998,
+      "queries": 0,
+      "structure": "kd",
+      "what": "build from the point set"
+     },
+     {
+      "L1d-load-misses": 20.64405,
+      "LLC-load-misses": 1.0198,
+      "detail": "",
+      "group": "locate",
+      "ns_per_op": 359.9783,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "sqt",
+      "what": "find a stored point"
+     },
+     {
+      "L1d-load-misses": 34.9671,
+      "LLC-load-misses": 0.545,
+      "detail": "nearest at distance 0",
+      "group": "locate",
+      "ns_per_op": 528.22505,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "kd",
+      "what": "find a stored point"
+     },
+     {
+      "L1d-load-misses": 31.6683,
+      "LLC-load-misses": 1.55745,
+      "detail": "eps 0.0",
+      "group": "nn",
+      "ns_per_op": 953.858,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "sqt",
+      "what": "nearest neighbour"
+     },
+     {
+      "L1d-load-misses": 34.9081,
+      "LLC-load-misses": 0.42235,
+      "detail": "eps 0.0",
+      "group": "nn",
+      "ns_per_op": 519.7759,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "kd",
+      "what": "nearest neighbour"
+     },
+     {
+      "L1d-load-misses": 36.3087,
+      "LLC-load-misses": 2.39455,
+      "detail": "eps 0.1",
+      "group": "nn",
+      "ns_per_op": 1140.37885,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "sqt",
+      "what": "nearest neighbour"
+     },
+     {
+      "L1d-load-misses": 34.65085,
+      "LLC-load-misses": 0.3651,
+      "detail": "eps 0.1",
+      "group": "nn",
+      "ns_per_op": 513.06775,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "kd",
+      "what": "nearest neighbour"
+     },
+     {
+      "L1d-load-misses": 34473.998046875,
+      "LLC-load-misses": 1000.748046875,
+      "detail": "eps 0.0",
+      "group": "box",
+      "mismatch": 0,
+      "ns_per_op": 380907.099609375,
+      "queries": 512,
+      "results_per_op": 35107.005859375,
+      "structure": "sqt",
+      "what": "box side 0.001, aspect 1"
+     },
+     {
+      "L1d-load-misses": 35084.306640625,
+      "LLC-load-misses": 1102.345703125,
+      "detail": "eps 0.1",
+      "group": "box",
+      "ns_per_op": 391014.9296875,
+      "queries": 512,
+      "results_per_op": 35794.40625,
+      "structure": "sqt",
+      "what": "box side 0.001, aspect 1"
+     },
+     {
+      "L1d-load-misses": 51656.078125,
+      "LLC-load-misses": 245.212890625,
+      "detail": "exact",
+      "group": "box",
+      "ns_per_op": 247647.41796875,
+      "queries": 512,
+      "results_per_op": 35107.005859375,
+      "structure": "kd",
+      "what": "box side 0.001, aspect 1"
+     },
+     {
+      "L1d-load-misses": 29970.337758112095,
+      "LLC-load-misses": 732.1327433628319,
+      "detail": "eps 0.0",
+      "group": "box",
+      "mismatch": 0,
+      "ns_per_op": 327802.2433628319,
+      "queries": 678,
+      "results_per_op": 30338.38348082596,
+      "structure": "sqt",
+      "what": "box side 0.001, aspect 10"
+     },
+     {
+      "L1d-load-misses": 33389.47197640118,
+      "LLC-load-misses": 970.0353982300885,
+      "detail": "eps 0.1",
+      "group": "box",
+      "ns_per_op": 369870.0899705015,
+      "queries": 678,
+      "results_per_op": 34050.109144542774,
+      "structure": "sqt",
+      "what": "box side 0.001, aspect 10"
+     },
+     {
+      "L1d-load-misses": 44884.025073746314,
+      "LLC-load-misses": 130.12684365781712,
+      "detail": "exact",
+      "group": "box",
+      "ns_per_op": 208250.56194690266,
+      "queries": 678,
+      "results_per_op": 30338.38348082596,
+      "structure": "kd",
+      "what": "box side 0.001, aspect 10"
+     },
+     {
+      "L1d-load-misses": 24638.857900318133,
+      "LLC-load-misses": 461.69777306468717,
+      "detail": "eps 0.0",
+      "group": "box",
+      "mismatch": 0,
+      "ns_per_op": 263872.4570519618,
+      "queries": 943,
+      "results_per_op": 24755.427359490986,
+      "structure": "sqt",
+      "what": "box side 0.001, aspect 100"
+     },
+     {
+      "L1d-load-misses": 37281.74761399788,
+      "LLC-load-misses": 1287.5991516436904,
+      "detail": "eps 0.1",
+      "group": "box",
+      "ns_per_op": 424025.1484623542,
+      "queries": 943,
+      "results_per_op": 38071.61611876988,
+      "structure": "sqt",
+      "what": "box side 0.001, aspect 100"
+     },
+     {
+      "L1d-load-misses": 36984.30965005302,
+      "LLC-load-misses": 131.85471898197244,
+      "detail": "exact",
+      "group": "box",
+      "ns_per_op": 175309.16542948037,
+      "queries": 943,
+      "results_per_op": 24755.427359490986,
+      "structure": "kd",
+      "what": "box side 0.001, aspect 100"
+     },
+     {
+      "L1d-load-misses": 49869.6307277628,
+      "LLC-load-misses": 2591.7924528301887,
+      "detail": "eps 0.0",
+      "group": "box",
+      "mismatch": 0,
+      "ns_per_op": 617369.7843665768,
+      "queries": 371,
+      "results_per_op": 50726.609164420486,
+      "structure": "sqt",
+      "what": "box side 0.01, aspect 1"
+     },
+     {
+      "L1d-load-misses": 50203.36118598383,
+      "LLC-load-misses": 2464.3126684636118,
+      "detail": "eps 0.1",
+      "group": "box",
+      "ns_per_op": 610182.884097035,
+      "queries": 371,
+      "results_per_op": 51166.2371967655,
+      "structure": "sqt",
+      "what": "box side 0.01, aspect 1"
+     },
+     {
+      "L1d-load-misses": 74599.45552560646,
+      "LLC-load-misses": 258.7762803234501,
+      "detail": "exact",
+      "group": "box",
+      "ns_per_op": 350543.43935309973,
+      "queries": 371,
+      "results_per_op": 50726.609164420486,
+      "structure": "kd",
+      "what": "box side 0.01, aspect 1"
+     },
+     {
+      "L1d-load-misses": 45237.546116504855,
+      "LLC-load-misses": 2103.0703883495144,
+      "detail": "eps 0.0",
+      "group": "box",
+      "mismatch": 0,
+      "ns_per_op": 547177.3470873786,
+      "queries": 412,
+      "results_per_op": 45924.40048543689,
+      "structure": "sqt",
+      "what": "box side 0.01, aspect 10"
+     },
+     {
+      "L1d-load-misses": 48204.104368932036,
+      "LLC-load-misses": 2286.7281553398057,
+      "detail": "eps 0.1",
+      "group": "box",
+      "ns_per_op": 579597.1165048544,
+      "queries": 412,
+      "results_per_op": 49174.145631067964,
+      "structure": "sqt",
+      "what": "box side 0.01, aspect 10"
+     },
+     {
+      "L1d-load-misses": 67709.4927184466,
+      "LLC-load-misses": 260.7111650485437,
+      "detail": "exact",
+      "group": "box",
+      "ns_per_op": 319978.37378640776,
+      "queries": 412,
+      "results_per_op": 45924.40048543689,
+      "structure": "kd",
+      "what": "box side 0.01, aspect 10"
+     },
+     {
+      "L1d-load-misses": 37627.17283950617,
+      "LLC-load-misses": 1416.5267489711935,
+      "detail": "eps 0.0",
+      "group": "box",
+      "mismatch": 0,
+      "ns_per_op": 440339.9423868313,
+      "queries": 486,
+      "results_per_op": 37968.135802469136,
+      "structure": "sqt",
+      "what": "box side 0.01, aspect 100"
+     },
+     {
+      "L1d-load-misses": 52956.52880658436,
+      "LLC-load-misses": 2743.814814814815,
+      "detail": "eps 0.1",
+      "group": "box",
+      "ns_per_op": 656726.5946502058,
+      "queries": 486,
+      "results_per_op": 53991.69341563786,
+      "structure": "sqt",
+      "what": "box side 0.01, aspect 100"
+     },
+     {
+      "L1d-load-misses": 56599.84156378601,
+      "LLC-load-misses": 251.32921810699588,
+      "detail": "exact",
+      "group": "box",
+      "ns_per_op": 272912.21399176953,
+      "queries": 486,
+      "results_per_op": 37968.135802469136,
+      "structure": "kd",
+      "what": "box side 0.01, aspect 100"
+     },
+     {
+      "L1d-load-misses": 70329.27891156463,
+      "LLC-load-misses": 4759.170068027211,
+      "detail": "eps 0.0",
+      "group": "box",
+      "mismatch": 0,
+      "ns_per_op": 941870.5544217688,
+      "queries": 294,
+      "results_per_op": 71580.1700680272,
+      "structure": "sqt",
+      "what": "box side 0.1, aspect 1"
+     },
+     {
+      "L1d-load-misses": 71469.36394557822,
+      "LLC-load-misses": 4798.43537414966,
+      "detail": "eps 0.1",
+      "group": "box",
+      "ns_per_op": 948712.0204081633,
+      "queries": 294,
+      "results_per_op": 72855.12244897959,
+      "structure": "sqt",
+      "what": "box side 0.1, aspect 1"
+     },
+     {
+      "L1d-load-misses": 105181.88775510204,
+      "LLC-load-misses": 625.1394557823129,
+      "detail": "exact",
+      "group": "box",
+      "ns_per_op": 516172.7074829932,
+      "queries": 294,
+      "results_per_op": 71580.1700680272,
+      "structure": "kd",
+      "what": "box side 0.1, aspect 1"
+     },
+     {
+      "L1d-load-misses": 65895.24755700325,
+      "LLC-load-misses": 4176.905537459284,
+      "detail": "eps 0.0",
+      "group": "box",
+      "mismatch": 0,
+      "ns_per_op": 860185.5765472313,
+      "queries": 307,
+      "results_per_op": 66894.99348534201,
+      "structure": "sqt",
+      "what": "box side 0.1, aspect 10"
+     },
+     {
+      "L1d-load-misses": 70674.54723127036,
+      "LLC-load-misses": 4611.521172638437,
+      "detail": "eps 0.1",
+      "group": "box",
+      "ns_per_op": 935228.5993485342,
+      "queries": 307,
+      "results_per_op": 71969.82736156351,
+      "structure": "sqt",
+      "what": "box side 0.1, aspect 10"
+     },
+     {
+      "L1d-load-misses": 98725.18566775245,
+      "LLC-load-misses": 535.9902280130293,
+      "detail": "exact",
+      "group": "box",
+      "ns_per_op": 482811.1596091205,
+      "queries": 307,
+      "results_per_op": 66894.99348534201,
+      "structure": "kd",
+      "what": "box side 0.1, aspect 10"
+     },
+     {
+      "L1d-load-misses": 54682.32203389831,
+      "LLC-load-misses": 3129.299435028249,
+      "detail": "eps 0.0",
+      "group": "box",
+      "mismatch": 0,
+      "ns_per_op": 694101.033898305,
+      "queries": 354,
+      "results_per_op": 55224.220338983054,
+      "structure": "sqt",
+      "what": "box side 0.1, aspect 100"
+     },
+     {
+      "L1d-load-misses": 73480.65254237287,
+      "LLC-load-misses": 5094.118644067797,
+      "detail": "eps 0.1",
+      "group": "box",
+      "ns_per_op": 989835.8531073446,
+      "queries": 354,
+      "results_per_op": 74847.47457627118,
+      "structure": "sqt",
+      "what": "box side 0.1, aspect 100"
+     },
+     {
+      "L1d-load-misses": 81983.27118644067,
+      "LLC-load-misses": 649.6525423728814,
+      "detail": "exact",
+      "group": "box",
+      "ns_per_op": 414831.9689265537,
+      "queries": 354,
+      "results_per_op": 55224.220338983054,
+      "structure": "kd",
+      "what": "box side 0.1, aspect 100"
+     },
+     {
+      "L1d-load-misses": 33960.65789473684,
+      "LLC-load-misses": 1012.3793859649123,
+      "detail": "eps 0.0, ball query",
+      "group": "ball",
+      "mismatch": 0,
+      "ns_per_op": 384395.3355263158,
+      "queries": 456,
+      "results_per_op": 34505.649122807015,
+      "structure": "sqt",
+      "what": "ball diameter 0.001"
+     },
+     {
+      "L1d-load-misses": 34416.258771929824,
+      "LLC-load-misses": 1326.0131578947369,
+      "detail": "eps 0.1, ball query",
+      "group": "ball",
+      "ns_per_op": 405016.8048245614,
+      "queries": 456,
+      "results_per_op": 35035.024122807015,
+      "structure": "sqt",
+      "what": "ball diameter 0.001"
+     },
+     {
+      "L1d-load-misses": 34571.76973684211,
+      "LLC-load-misses": 1203.7105263157894,
+      "detail": "eps 0.1, critical squares",
+      "group": "ball",
+      "ns_per_op": 415302.48245614034,
+      "queries": 456,
+      "results_per_op": 35035.024122807015,
+      "structure": "sqt",
+      "what": "ball diameter 0.001"
+     },
+     {
+      "L1d-load-misses": 59255.28289473684,
+      "LLC-load-misses": 162.765350877193,
+      "detail": "exact",
+      "group": "ball",
+      "ns_per_op": 196487.79605263157,
+      "queries": 456,
+      "results_per_op": 34505.649122807015,
+      "structure": "kd",
+      "what": "ball diameter 0.001"
+     },
+     {
+      "L1d-load-misses": 52517.30699088146,
+      "LLC-load-misses": 2588.896656534954,
+      "detail": "eps 0.0, ball query",
+      "group": "ball",
+      "mismatch": 0,
+      "ns_per_op": 641241.5075987842,
+      "queries": 329,
+      "results_per_op": 53434.237082066866,
+      "structure": "sqt",
+      "what": "ball diameter 0.01"
+     },
+     {
+      "L1d-load-misses": 52621.765957446805,
+      "LLC-load-misses": 2544.343465045593,
+      "detail": "eps 0.1, ball query",
+      "group": "ball",
+      "ns_per_op": 638892.2796352584,
+      "queries": 329,
+      "results_per_op": 53613.066869300914,
+      "structure": "sqt",
+      "what": "ball diameter 0.01"
+     },
+     {
+      "L1d-load-misses": 52825.77203647416,
+      "LLC-load-misses": 2707.790273556231,
+      "detail": "eps 0.1, critical squares",
+      "group": "ball",
+      "ns_per_op": 674955.8662613982,
+      "queries": 329,
+      "results_per_op": 53613.066869300914,
+      "structure": "sqt",
+      "what": "ball diameter 0.01"
+     },
+     {
+      "L1d-load-misses": 91591.76291793313,
+      "LLC-load-misses": 332.8723404255319,
+      "detail": "exact",
+      "group": "ball",
+      "ns_per_op": 314923.70516717323,
+      "queries": 329,
+      "results_per_op": 53434.237082066866,
+      "structure": "kd",
+      "what": "ball diameter 0.01"
+     },
+     {
+      "L1d-load-misses": 67993.5219123506,
+      "LLC-load-misses": 4531.729083665338,
+      "detail": "eps 0.0, ball query",
+      "group": "ball",
+      "mismatch": 0,
+      "ns_per_op": 900113.139442231,
+      "queries": 251,
+      "results_per_op": 69170.50597609562,
+      "structure": "sqt",
+      "what": "ball diameter 0.1"
+     },
+     {
+      "L1d-load-misses": 68177.09561752988,
+      "LLC-load-misses": 4412.956175298805,
+      "detail": "eps 0.1, ball query",
+      "group": "ball",
+      "ns_per_op": 899104.8565737052,
+      "queries": 251,
+      "results_per_op": 69437.203187251,
+      "structure": "sqt",
+      "what": "ball diameter 0.1"
+     },
+     {
+      "L1d-load-misses": 68538.36254980079,
+      "LLC-load-misses": 4880.593625498008,
+      "detail": "eps 0.1, critical squares",
+      "group": "ball",
+      "ns_per_op": 954883.5498007968,
+      "queries": 251,
+      "results_per_op": 69437.203187251,
+      "structure": "sqt",
+      "what": "ball diameter 0.1"
+     },
+     {
+      "L1d-load-misses": 118604.75298804781,
+      "LLC-load-misses": 473.9521912350598,
+      "detail": "exact",
+      "group": "ball",
+      "ns_per_op": 416532.5856573705,
+      "queries": 251,
+      "results_per_op": 69170.50597609562,
+      "structure": "kd",
+      "what": "ball diameter 0.1"
+     },
+     {
+      "detail": "ns per update",
+      "group": "update",
+      "ns_per_op": 716.296425,
+      "queries": 200000,
+      "structure": "sqt",
+      "what": "erase + insert pairs (n pairs)"
+     },
+     {
+      "detail": "logarithmic forest",
+      "group": "update",
+      "ns_per_op": 529.20805,
+      "queries": 200000,
+      "structure": "kd",
+      "what": "erase + insert pairs (n pairs)"
+     },
+     {
+      "L1d-load-misses": 41.28845,
+      "LLC-load-misses": 3.28165,
+      "detail": "eps 0",
+      "group": "after updates",
+      "ns_per_op": 1116.08775,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "sqt",
+      "what": "nearest neighbour"
+     },
+     {
+      "L1d-load-misses": 297.795,
+      "LLC-load-misses": 11.8996,
+      "detail": "logarithmic forest, eps 0",
+      "group": "after updates",
+      "ns_per_op": 2748.43115,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "kd",
+      "what": "nearest neighbour"
+     },
+     {
+      "detail": "ms",
+      "group": "update",
+      "ns_per_op": 24450222.0,
+      "queries": 0,
+      "structure": "sqt",
+      "what": "rebuild sqt from its points"
+     },
+     {
+      "L1d-load-misses": 31.54675,
+      "LLC-load-misses": 1.5669,
+      "detail": "eps 0",
+      "group": "after updates",
+      "ns_per_op": 935.60095,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "sqt rebuilt",
+      "what": "nearest neighbour"
+     }
+    ]
+   }
+  }
+ ],
+ "schema": 1
+}
