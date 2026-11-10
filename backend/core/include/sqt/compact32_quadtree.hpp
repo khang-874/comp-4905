@@ -948,17 +948,57 @@ class Compact32Impl {
     if (out) out->push_back(pt);
   }
   // Counting needs no read of a leaf: its tag is enough. Listing the points reads them.
-  void report_all(Ref n, std::size_t& count, std::vector<Point<D>>* out) const {
-    for (int q = 0; q < kFanout; ++q) {
-      Ref c = mem_.child(n, q);
-      if (c == kNil) continue;
-      if (is_leaf(c)) {
-        ++count;
-        if (out) out->push_back(mem_.corner(c));
-      } else {
-        report_all(c, count, out);
+  // report_all walks one subtree of one level. Whether a child is empty, a leaf or a node is random from one child to
+  // the next, so a branch on it is mispredicted about once per result, and that was about half the time of a large
+  // range query. Instead the four children are classified with arithmetic: a leaf reference or kNil has the top bit
+  // set, and a node reference does not. The walk is iterative; the next node goes on a stack and a leaf into a
+  // buffer, each written unconditionally and counted only if it is real.
+  static_assert(kLeafBit == 0x80000000u && kNil == 0xffffffffu, "count_all and report_all test the top bit");
+  void count_all(Ref root, std::size_t& count) const {
+    Ref st[kMaxLevels * kFanout + 8];
+    int sp = 0;
+    st[sp++] = root;
+    std::size_t cnt = 0;
+    while (sp) {
+      const Ref n = st[--sp];
+      for (int q = 0; q < kFanout; ++q) {
+        const Ref c = mem_.child(n, q);
+        const Ref bit = c >> 31;
+        cnt += bit & static_cast<Ref>(c != kNil);
+        st[sp] = c;
+        sp += static_cast<int>(bit ^ 1u);
       }
     }
+    count += cnt;
+  }
+  void report_all(Ref root, std::size_t& count, std::vector<Point<D>>* out) const {
+    if (!out) {
+      count_all(root, count);
+      return;
+    }
+    constexpr int kBuf = 256;
+    Ref st[kMaxLevels * kFanout + 8];
+    Ref lv[kBuf + kFanout];
+    int sp = 0, nl = 0;
+    st[sp++] = root;
+    auto flush = [&] {
+      for (int i = 0; i < nl; ++i) out->push_back(mem_.corner(lv[i]));
+      count += static_cast<std::size_t>(nl);
+      nl = 0;
+    };
+    while (sp) {
+      const Ref n = st[--sp];
+      for (int q = 0; q < kFanout; ++q) {
+        const Ref c = mem_.child(n, q);
+        const Ref bit = c >> 31;
+        lv[nl] = c;
+        nl += static_cast<int>(bit & static_cast<Ref>(c != kNil));
+        st[sp] = c;
+        sp += static_cast<int>(bit ^ 1u);
+      }
+      if (nl >= kBuf) flush();
+    }
+    flush();
   }
   void range_visit(Ref n, const Box<D>& r, const Box<D>& outer, std::size_t& count, std::vector<Point<D>>* out) const {
     const auto hn = mem_.known(n);
