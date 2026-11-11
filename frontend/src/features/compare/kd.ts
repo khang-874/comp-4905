@@ -4,7 +4,7 @@
 import type { KdRow, MixedRow, Run } from "@/api/client";
 import type { Source } from "@/features/curves/metrics";
 
-export const KD_GROUPS = ["locate", "nn", "box", "ball", "update", "build", "after updates"];
+export const KD_GROUPS = ["locate", "nn", "box", "ball", "update", "after updates", "build"];
 
 // These runs ignore the ticks of the Results tab: a kd comparison is one file per distribution, query mode,
 // leaf size and seed, and ticking hundreds of files by hand would not be usable.
