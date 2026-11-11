@@ -47,7 +47,8 @@ FetchContent_MakeAvailable(json httplib)
 find_package(Threads REQUIRED)
 
 # Shared by the bench CLI and the server.
-add_library(sqt_experiment STATIC bench/experiment.cpp bench/kd_compare.cpp bench/walk_profile.cpp)
+add_library(sqt_experiment STATIC bench/experiment.cpp bench/kd_compare.cpp bench/walk_profile.cpp
+  bench/mixed_workload.cpp)
 target_include_directories(sqt_experiment PUBLIC bench)
 target_include_directories(sqt_experiment PRIVATE third_party/nanoflann)
 target_link_libraries(sqt_experiment PUBLIC sqt_hw nlohmann_json::nlohmann_json)

@@ -106,7 +106,6 @@ class Compact32Impl {
   }
 
   bool insert(const Point<D>& p) {
-    drop_scan();
     tr_->begin(Op::Insert);
     Ref path[kMaxLevels];
     Walk w;
@@ -127,12 +126,12 @@ class Compact32Impl {
     Ref made = kNil;  // the cell this insert created at the level below, if any
     for (int lvl = 0; lvl <= h; ++lvl) insert_at(path[lvl], p, lvl, w, made);
     ++size_;
+    note_insert(p);
     tr_->end();
     return true;
   }
 
   bool erase(const Point<D>& p) {
-    drop_scan();
     tr_->begin(Op::Erase);
     Ref path[kMaxLevels];
     Walk w;
@@ -156,6 +155,7 @@ class Compact32Impl {
       roots_.pop_back();
     }
     --size_;
+    note_erase(p);
     tr_->end();
     return true;
   }
@@ -547,6 +547,7 @@ class Compact32Impl {
     for (int L = 0; L < nlev; ++L) roots_[static_cast<std::size_t>(L)] = final_i[static_cast<std::size_t>(L)][0];
     size_ = m;
     if constexpr (kScan) {
+      drop_scan();
       scan_pts_ = P;
       scan_keys_.resize(m);
       for (std::size_t g = 0; g < m; ++g) scan_keys_[g] = morton(P[g]);
@@ -970,7 +971,49 @@ class Compact32Impl {
     if constexpr (kScan) {
       scan_keys_.clear();
       scan_pts_.clear();
+      dead_.clear();
+      add_keys_.clear();
+      add_pts_.clear();
     }
+  }
+  // Updates after a build are kept beside the sorted arrays instead of dropping them: an erased array point goes into
+  // `dead_` (its index, sorted), an inserted point into `add_keys_`/`add_pts_` (sorted by key). A point erased from
+  // the arrays and inserted again just leaves `dead_`; a point inserted and erased again just leaves the additions.
+  // When they hold more than size/64 entries (at least 256) the arrays are dropped; rebuild() makes them again.
+  void note_insert(const Point<D>& p) {
+    if constexpr (kScan) {
+      if (scan_keys_.empty()) return;
+      const std::uint64_t k = morton(p);
+      const auto i =
+          static_cast<std::uint32_t>(std::lower_bound(scan_keys_.begin(), scan_keys_.end(), k) - scan_keys_.begin());
+      if (i < scan_keys_.size() && scan_keys_[i] == k) {
+        dead_.erase(std::lower_bound(dead_.begin(), dead_.end(), i));
+      } else {
+        const auto j = std::lower_bound(add_keys_.begin(), add_keys_.end(), k) - add_keys_.begin();
+        add_keys_.insert(add_keys_.begin() + j, k);
+        add_pts_.insert(add_pts_.begin() + j, p);
+      }
+      check_overlay();
+    }
+  }
+  void note_erase(const Point<D>& p) {
+    if constexpr (kScan) {
+      if (scan_keys_.empty()) return;
+      const std::uint64_t k = morton(p);
+      const auto i =
+          static_cast<std::uint32_t>(std::lower_bound(scan_keys_.begin(), scan_keys_.end(), k) - scan_keys_.begin());
+      if (i < scan_keys_.size() && scan_keys_[i] == k) {
+        dead_.insert(std::lower_bound(dead_.begin(), dead_.end(), i), i);
+      } else {
+        const auto j = std::lower_bound(add_keys_.begin(), add_keys_.end(), k) - add_keys_.begin();
+        add_keys_.erase(add_keys_.begin() + j);
+        add_pts_.erase(add_pts_.begin() + j);
+      }
+      check_overlay();
+    }
+  }
+  void check_overlay() {
+    if (dead_.size() + add_keys_.size() > std::max<std::size_t>(256, size_ / 64)) drop_scan();
   }
   static_assert(kLeafBit == 0x80000000u && kNil == 0xffffffffu, "count_all and report_all test the top bit");
   void count_all(Ref root, std::size_t& count) const {
@@ -1002,7 +1045,27 @@ class Compact32Impl {
         const auto lo = std::lower_bound(scan_keys_.begin(), scan_keys_.end(), lo_key) - scan_keys_.begin();
         const auto hi = std::upper_bound(scan_keys_.begin() + lo, scan_keys_.end(), hi_key) - scan_keys_.begin();
         count += static_cast<std::size_t>(hi - lo);
-        if (out) out->insert(out->end(), scan_pts_.begin() + lo, scan_pts_.begin() + hi);
+        auto d0 = dead_.begin(), d1 = dead_.begin();
+        if (!dead_.empty()) {
+          d0 = std::lower_bound(dead_.begin(), dead_.end(), static_cast<std::uint32_t>(lo));
+          d1 = std::lower_bound(d0, dead_.end(), static_cast<std::uint32_t>(hi));
+          count -= static_cast<std::size_t>(d1 - d0);
+        }
+        std::ptrdiff_t a0 = 0, a1 = 0;
+        if (!add_keys_.empty()) {
+          a0 = std::lower_bound(add_keys_.begin(), add_keys_.end(), lo_key) - add_keys_.begin();
+          a1 = std::upper_bound(add_keys_.begin() + a0, add_keys_.end(), hi_key) - add_keys_.begin();
+          count += static_cast<std::size_t>(a1 - a0);
+        }
+        if (out) {
+          auto from = lo;
+          for (auto t = d0; t != d1; ++t) {
+            out->insert(out->end(), scan_pts_.begin() + from, scan_pts_.begin() + *t);
+            from = *t + 1;
+          }
+          out->insert(out->end(), scan_pts_.begin() + from, scan_pts_.begin() + hi);
+          out->insert(out->end(), add_pts_.begin() + a0, add_pts_.begin() + a1);
+        }
         return;
       }
     }
@@ -1160,10 +1223,14 @@ class Compact32Impl {
   std::mt19937_64 rng_;
   std::vector<Ref> roots_;  // roots_[i] is the root of level i
   std::size_t size_ = 0;
-  // The level-0 points in Morton order with their keys, made by bulk_build and dropped by the first insert or erase.
-  // They let report_all answer for a whole cell by two binary searches and a copy (D = 2, untraced trees only).
+  // The level-0 points in Morton order with their keys, made by bulk_build. They let report_all answer for a whole
+  // cell by two binary searches and a copy (D = 2, untraced trees only). Updates since the build are kept beside them
+  // (see note_insert) until there are too many, when the arrays are dropped.
   std::vector<std::uint64_t> scan_keys_;
   std::vector<Point<D>> scan_pts_;
+  std::vector<std::uint32_t> dead_;      // indices into scan_keys_ of erased points, sorted
+  std::vector<std::uint64_t> add_keys_;  // inserted points, sorted by key
+  std::vector<Point<D>> add_pts_;
 };
 
 template <int D, class Tracer = NullTracer>

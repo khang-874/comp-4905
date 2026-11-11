@@ -315,6 +315,77 @@ static void bulk_matches_relayout(const std::string& dist, std::size_t n, std::u
   }
 }
 
+// Updates made after bulk_build are kept beside the sorted arrays (erased indices, inserted points) while they are few.
+// Every few updates, exact boxes of several sizes must equal a brute-force count and list, through erasing an array
+// point and inserting it again, inserting a new point and erasing it again, and the overflow that drops the arrays.
+template <int D>
+static void overlay_matches_brute(const std::string& dist, std::size_t n, std::uint64_t seed) {
+  using Tree = Tower32SkipQuadtree<D, NullTracer>;
+  auto alloc = make_allocator("arena", sizeof(typename Tree::Node), 4 * n, seed);
+  NullTracer tracer;
+  auto all = generate_points<D>(dist, 3 * n, seed);
+  std::set<Point<D>> seen;
+  std::vector<Point<D>> live, fresh;
+  for (const auto& p : all) {
+    if (!seen.insert(p).second) continue;
+    (live.size() < n ? live : fresh).push_back(p);
+  }
+  Tree t(*alloc, tracer, seed);
+  t.bulk_build(live);
+  std::mt19937_64 rng(seed + 5);
+  std::string tag = "overlay/" + dist;
+  std::vector<Point<D>> gone;  // erased points that may be inserted again
+  std::size_t next = 0;
+  auto check = [&]() {
+    for (int i = 0; i < 12; ++i) {
+      const Box<D> bx = box_around<D>(live[rng() % live.size()], std::pow(10.0, -static_cast<double>(i % 4)));
+      std::vector<Point<D>> want, got;
+      for (const auto& p : live)
+        if (box_contains(bx, p)) want.push_back(p);
+      CHECK(t.approx_range(bx, 0.0, &got) == want.size(), "%s: count with updates", tag.c_str());
+      CHECK(t.approx_range(bx, 0.0) == want.size(), "%s: count without listing", tag.c_str());
+      std::sort(want.begin(), want.end());
+      std::sort(got.begin(), got.end());
+      CHECK(got == want, "%s: list with updates", tag.c_str());
+    }
+  };
+  check();
+  for (int step = 0; step < 400; ++step) {
+    const unsigned op = static_cast<unsigned>(rng() % 4);
+    if (op == 0 || (op == 3 && gone.empty())) {  // insert a new point
+      if (next < fresh.size() && t.insert(fresh[next])) live.push_back(fresh[next++]);
+    } else if (op == 1 || live.size() < 10) {  // erase a random point
+      const std::size_t v = static_cast<std::size_t>(rng() % live.size());
+      CHECK(t.erase(live[v]), "%s: erase", tag.c_str());
+      gone.push_back(live[v]);
+      live[v] = live.back();
+      live.pop_back();
+    } else if (op == 2) {  // erase a point that was inserted recently
+      const std::size_t v = live.size() - 1 - static_cast<std::size_t>(rng() % std::min<std::size_t>(live.size(), 8));
+      CHECK(t.erase(live[v]), "%s: erase recent", tag.c_str());
+      gone.push_back(live[v]);
+      live[v] = live.back();
+      live.pop_back();
+    } else {  // insert an erased point again
+      const std::size_t v = static_cast<std::size_t>(rng() % gone.size());
+      CHECK(t.insert(gone[v]), "%s: reinsert", tag.c_str());
+      live.push_back(gone[v]);
+      gone[v] = gone.back();
+      gone.pop_back();
+    }
+    if (step % 20 == 0) check();
+  }
+  std::string err;
+  CHECK(t.check_invariants(&err), "%s: invariants after updates: %s", tag.c_str(), err.c_str());
+  check();
+  // Enough updates to overflow the overlay: the arrays are dropped and the walk answers.
+  for (std::size_t i = 0; i < 600 && next < fresh.size(); ++i)
+    if (t.insert(fresh[next])) live.push_back(fresh[next++]);
+  check();
+  t.rebuild();
+  check();
+}
+
 int main() {
   static_assert(sizeof(SkipQuadtree<2>::Node) == 64, "2D node should be one cache line");
   static_assert(sizeof(CompactSkipQuadtree<2>::Node) == 64, "2D internal node should be one cache line");
@@ -348,6 +419,8 @@ int main() {
   }
   for (const auto& dist : distribution_names()) {
     bulk_matches_relayout<2>(dist, 3000, 42);
+    overlay_matches_brute<2>(dist, 3000, 42);
+    overlay_matches_brute<3>(dist, 1500, 9);
     bulk_matches_relayout<3>(dist, 2000, 11);
     for (std::uint64_t seed = 1; seed <= 5; ++seed) bulk_matches_relayout<2>(dist, 200, seed);
     bulk_matches_relayout<2>(dist, 1, 3);

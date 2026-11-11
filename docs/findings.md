@@ -551,7 +551,7 @@ order interleaves the levels), but the points under a cell are one run of the Mo
 the level-0 points in Morton order together with their 64-bit keys (`scan_pts_`, `scan_keys_`). A cell lying wholly
 inside a query is then two binary searches: counting is the difference of the two positions, listing is a copy of the
 run. The arrays exist only for D = 2 on untraced trees (a traced tree must report the node reads), cost 16 bytes per point
-more (72 against 56 bytes per point), and the first `insert` or `erase` drops them, so a tree that has been updated
+more (72 against 56 bytes per point), and a lot of updates drop them (see "Updates and the sorted points"), so a tree that has been updated
 walks again until the next `rebuild()`. Cells that would hold fewer than 8 points if the points were spread evenly over
 the domain still use the walk, because two binary searches cost more than walking a small subtree (with no threshold the
 box of side .01 on uniform data got 20% slower).
@@ -584,8 +584,8 @@ diameter .1, "before" being the first comparison:
   search", not "faster than any kd-tree". Making the baseline equally optimised is out of scope: the aim is to find
   what nanoflann's search does that ours can improve on, and this is one such thing.
 - **The price.** The arrays need an untraced D = 2 tree, 16 more bytes per point, and a rebuild after updates (the
-  one-pass `rebuild()` takes about 26 ms at 100,000 points). The amortized-cost section applies here too: the rebuild
-  now also restores the fast range queries.
+  one-pass `rebuild()` takes about 26 ms at 100,000 points). Updates are kept beside the arrays until there are more
+  than n/64 of them (next section).
 - **Small and medium queries, locate, nearest neighbour and updates are unchanged.** The critical-square search keeps
   its 2 to 15 times gap on small queries (its cost is in the search for critical squares, not in reporting). Exact
   results agree with the kd-tree (0 mismatches in 16 runs).
@@ -593,8 +593,45 @@ diameter .1, "before" being the first comparison:
   and without listing) with the insert-built tree's, and exact boxes with a brute-force count after updates and a
   rebuild; a deliberately wrong count makes them fail. They also pass under the address and undefined-behaviour
   sanitizers.
-- Limits: n = 100,000; 2 seeds; 2D; axis-aligned boxes; a noisy laptop; the first `insert` or `erase` after the build
-  removes the arrays, so this applies to a tree that is built, or rebuilt, and then queried.
+- Limits: n = 100,000; 2 seeds; 2D; axis-aligned boxes; a noisy laptop; the arrays are dropped after
+  n/64 updates, so this applies to a tree that is built, or rebuilt, and then queried with few updates in between.
+
+## Updates and the sorted points
+
+The first version of the sorted arrays was dropped by the first `insert` or `erase`, so one update undid the gain
+for every later query. Now the updates are kept beside the arrays: an erased array point goes into a sorted list of
+indices (`dead_`), an inserted point into a small sorted array of keys and points. A whole-cell answer then takes the
+run of the arrays, subtracts the erased indices inside it (one binary search) and adds the inserted points inside
+the key range (one more). Erasing a point that was inserted since, or inserting an erased one again, just undoes the
+entry. When there are more than max(256, n/64) entries the arrays are dropped, as before, and `rebuild()` makes them
+again. The tests compare exact boxes (counts and lists) with a brute force every 20 of 400 random updates, through
+re-inserts, erases of recent inserts and the overflow; with the subtraction removed they fail.
+
+`--mode mixed` runs rounds of u erase-insert pairs followed by one box query that lists its points (queries at live
+points, n = 100,000, 4 distributions, 2 seeds; labels "mixed seed S"), with a rebuild every R pairs or never. "Never"
+means the arrays are dropped by the overflow after 1,562 pairs. Microseconds per round, all costs included, side-0.1
+boxes (9,000 results on clustered, 70,000 on nested), median of 2 seeds:
+
+| data | pairs per query | never rebuild | rebuild every 100 | every 1,000 |
+|---|---|---|---|---|
+| nested | 1 | 586 | 255 | 250 |
+| nested | 10 | 1,089 | 2,231 | 475 |
+| nested | 100 | 1,259 | 21,977 | 2,626 |
+| clustered | 1 | 76 | 242 | 63 |
+| clustered | 10 | 139 | 2,239 | 281 |
+| clustered | 100 | 296 | 22,231 | 2,435 |
+
+- **The arrays now survive updates.** The query itself takes 36 us (nested, 70,000 results) with up to 100 updates
+  since the build, against 590 us from the walk; it grows with the number of entries (225 us at 1,000, because each
+  of the thousands of whole cells in a query does its own two searches). An update costs about 0.5 us more while the
+  entries last (roughly a third, noisy).
+- **A rebuild rarely pays.** It costs 22 ms (220 ns per point), the same as the build. It earns that back only if the
+  queries between two rebuilds save more than that: on nested data each query saves 350 to 550 us, so it pays up to
+  about 10 pairs per query; on clustered data each saves 20 to 100 us and it pays only at about one pair per query.
+  Beyond that "never rebuild", which lets the overflow drop the arrays, is best. Small boxes (side 0.01) and uniform
+  data gain nothing from the arrays at all.
+- So the sorted points are for a tree that is built, queried a lot and updated rarely or in bursts of up to n/64.
+  Cheaper maintenance (merging the entries into the arrays in one pass instead of rebuilding the tree) is not tried.
 
 ## Tuning the kd-tree's leaf size
 
