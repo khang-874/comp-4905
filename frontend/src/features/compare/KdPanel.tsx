@@ -32,11 +32,11 @@ export function KdPanel({ sources }: { sources: Source[] }) {
     options.queryModes.includes("data") ? ["data", ...options.queryModes] : options.queryModes,
   );
   const leaf = pick(want.leaf, options.leaves.includes(20) ? [20, ...options.leaves] : options.leaves);
-  const cells = useMemo(
+  const { cells, used } = useMemo(
     () =>
       n !== undefined && dist && queryMode && leaf !== undefined
         ? kdCompare(sources, { n, dist, queryMode, leaf })
-        : [],
+        : { cells: [], used: undefined },
     [sources, n, dist, queryMode, leaf],
   );
   const data = cells.map((c) => ({ ...c, x: Math.log2(Math.min(16, Math.max(1 / 16, c.ratio))) }));
@@ -95,6 +95,15 @@ export function KdPanel({ sources }: { sources: Source[] }) {
               />
             </span>
           </div>
+          {used && (
+            <div className="mt-1 text-xs text-muted-foreground">
+              Drawn from <b className="font-semibold text-foreground">{used.set}</b>, made{" "}
+              {used.created.slice(0, 16).replace("T", " ")},{" "}
+              {used.seeds.length === 1 ? `seed ${used.seeds[0]}` : `seeds ${used.seeds.join(", ")} (averaged)`}.
+              {used.olderSets > 0 &&
+                ` ${used.olderSets} older result set${used.olderSets > 1 ? "s" : ""} with these settings ${used.olderSets > 1 ? "are" : "is"} not used.`}
+            </div>
+          )}
           <div className="mt-0.5 mb-1 text-xs text-muted-foreground">
             Time of the skip quadtree (tower32, built in one pass, exact answers) divided by the kd-tree’s, from the
             same queries on the same points. Left of 1 the quadtree is faster. The kd-tree is nanoflann as shipped, only

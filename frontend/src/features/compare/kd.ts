@@ -19,7 +19,19 @@ export const leafOf = (r: Run, label = "") => r.kd?.kd_leaf ?? Number(/kdleaf (\
 const kdRuns = (sources: Source[]) =>
   sources
     .filter((s) => !s.doc.label.startsWith("kdfast"))
-    .flatMap((s) => s.doc.runs.filter((r) => r.kd).map((run) => ({ run, leaf: leafOf(run, s.doc.label) })));
+    .flatMap((s) =>
+      s.doc.runs
+        .filter((r) => r.kd)
+        .map((run) => ({ run, leaf: leafOf(run, s.doc.label), set: setOf(s.doc), created: s.doc.created })),
+    );
+
+// Files made by one campaign share a label that differs only in the seed ("kdleaf 20 data seed 1", "... seed 2").
+// Those are one set; its seeds are averaged, and a set made earlier is not mixed in (it may be from older code).
+const setOf = (doc: { label: string }) =>
+  doc.label
+    .replace(/\bseed \d+\b/, "")
+    .replace(/\s+/g, " ")
+    .trim() || "(no label)";
 
 export interface KdWhere {
   n: number;
@@ -60,16 +72,37 @@ const wanted = (r: KdRow) =>
   r.structure === "sqt" &&
   (["", "eps 0", "eps 0.0", "eps 0.0, ball query"].includes(r.detail) || ["update", "build"].includes(r.group));
 
-export function kdCompare(sources: Source[], where: KdWhere): KdCell[] {
+// Which result set a comparison was drawn from.
+export interface KdUsed {
+  set: string; // the label without the seed
+  created: string; // when its newest file was made
+  seeds: number[];
+  olderSets: number; // other sets with the same settings that were left out
+}
+
+export function kdCompare(sources: Source[], where: KdWhere): { cells: KdCell[]; used?: KdUsed } {
   const acc = new Map<string, { group: string; what: string; sqt: number[]; kd: number[]; results: number[] }>();
-  for (const { run, leaf } of kdRuns(sources)) {
-    if (
-      run.config.n !== where.n ||
-      run.config.dist !== where.dist ||
-      (run.config.query_mode ?? "uniform") !== where.queryMode
-    )
-      continue;
-    if (leaf !== where.leaf || !run.kd) continue;
+  const matching = kdRuns(sources).filter(
+    ({ run, leaf }) =>
+      run.config.n === where.n &&
+      run.config.dist === where.dist &&
+      (run.config.query_mode ?? "uniform") === where.queryMode &&
+      leaf === where.leaf &&
+      run.kd,
+  );
+  const newest = new Map<string, string>(); // set -> its newest file's time
+  for (const m of matching) if ((newest.get(m.set) ?? "") < m.created) newest.set(m.set, m.created);
+  const chosen = [...newest].sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0))[0];
+  const used: KdUsed | undefined = chosen && {
+    set: chosen[0],
+    created: chosen[1],
+    seeds: [...new Set(matching.filter((m) => m.set === chosen[0]).map((m) => m.run.config.seed ?? 1))].sort(
+      (a, b) => a - b,
+    ),
+    olderSets: newest.size - 1,
+  };
+  for (const { run, set } of matching) {
+    if (!run.kd || set !== chosen?.[0]) continue;
     const first = new Set<string>();
     for (const r of run.kd.rows) {
       const id = `${r.group}|${r.what}`;
@@ -99,7 +132,7 @@ export function kdCompare(sources: Source[], where: KdWhere): KdCell[] {
     });
   }
   const rank = (g: string) => (KD_GROUPS.includes(g) ? KD_GROUPS.indexOf(g) : KD_GROUPS.length);
-  return cells.sort((x, y) => rank(x.group) - rank(y.group));
+  return { cells: cells.sort((x, y) => rank(x.group) - rank(y.group)), used };
 }
 
 export interface MixedWhere {
