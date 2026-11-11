@@ -2,7 +2,6 @@
 
 import { useMemo } from "react";
 import { CartesianGrid, ErrorBar, Line, LineChart, XAxis, YAxis } from "recharts";
-import { Choice } from "@/components/Field";
 import { Legend } from "@/components/Legend";
 import { Note } from "@/components/StatTable";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
@@ -18,19 +17,10 @@ const errKey = (i: number) => `e${i}`;
 
 const withSd = (v: number, sd?: number) => (sd === undefined ? fmt(v) : `${fmt(v)} ± ${fmt(sd)}`);
 
-export function MetricChart(props: {
-  sources: Source[];
-  excluded: Excluded;
-  metrics: string[];
-  metric: string;
-  onMetric(metric: string): void;
-}) {
-  const { sources, excluded, metrics, metric } = props;
+export function MetricChart(props: { sources: Source[]; excluded: Excluded; metric: string }) {
+  const { sources, excluded, metric } = props;
   const all = useMemo(() => collect(sources, metric, excluded), [sources, metric, excluded]);
   const series = all.slice(0, MAX_SERIES);
-  const options: (string | [string, string])[] = metrics.includes(metric)
-    ? metrics
-    : [...metrics, [metric, `${metric} (no data)`]];
 
   const ns = Array.from(new Set(series.flatMap((s) => s.points.map((p) => p.n)))).sort((a, b) => a - b);
   const max = Math.max(...series.flatMap((s) => s.points.map((p) => p.v + (p.sd ?? 0)))) || 1;
@@ -53,9 +43,8 @@ export function MetricChart(props: {
   const tick = { fontSize: 11, fill: INK_2 };
 
   return (
-    <div className="rounded-md border bg-card px-3 py-2.5">
-      <Choice value={metric} onChange={props.onMetric} options={options} className="w-auto max-w-full font-semibold" />
-      <div className="mt-0.5 mb-1 text-xs text-muted-foreground">
+    <div>
+      <div className="mb-1 text-xs text-muted-foreground">
         On the log x-axis, a straight line means growth proportional to log n.
       </div>
       {!series.length ? (

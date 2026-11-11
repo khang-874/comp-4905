@@ -35,8 +35,8 @@ export function ChurnPanel({ sources, where }: { sources: Source[]; where: Where
   const tick = { fontSize: 11, fill: INK_2 };
 
   return (
-    <div className="rounded-md border bg-card px-3 py-2.5">
-      <h2 className="text-sm font-bold">Locate cost as the tree is updated</h2>
+    <div>
+      <h2 className="sr-only">Locate cost as the tree is updated</h2>
       {!series.length ? (
         <Note>
           No update measurements at this size. Run a sweep at this size with locate among the operations; older result

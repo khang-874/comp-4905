@@ -25,8 +25,8 @@ export function BreakdownPanel({ sources, where }: { sources: Source[]; where: W
   const data = rows.map((r) => ({ level: r.level, ...Object.fromEntries(r.values) }));
 
   return (
-    <div className="rounded-md border bg-card px-3 py-2.5">
-      <h2 className="text-sm font-bold">Where the misses are</h2>
+    <div>
+      <h2 className="sr-only">Where the misses are</h2>
       {!rows.length ? (
         <Note>
           No breakdown at this size. Run a sweep at this size above; older result files from `make bench` do not have

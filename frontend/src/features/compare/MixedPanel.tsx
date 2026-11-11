@@ -41,8 +41,8 @@ export function MixedPanel({ sources }: { sources: Source[] }) {
   const tick = { fontSize: 11, fill: INK_2 };
 
   return (
-    <div className="rounded-md border bg-card px-3 py-2.5">
-      <h2 className="text-sm font-bold">Updates and range queries, and when a rebuild pays</h2>
+    <div>
+      <h2 className="sr-only">Updates and range queries, and when a rebuild pays</h2>
       {!series.length ? (
         <Note>
           No mixed workload in the result files. Run <code>sqt_bench --mode mixed --variant tower32 --alloc arena</code>
