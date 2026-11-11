@@ -125,7 +125,7 @@ export function kdKeyOfDoc(doc: { label: string; runs: Run[] }): string | undefi
 const pct = (f: number, digits = 3) => `${Number((f * 100).toPrecision(digits))}%`;
 
 // The names the benchmark gives its queries, as sizes of the whole space: "box side 0.1, aspect 1" is a box 10% of the
-// width wide and 10% tall, which is 1% of the area. Other names are left as they are.
+// width wide and 10% tall, which is 1% of the area (the aspect shows in the two sides). Other names are left as they are.
 export function sizeLabel(what: string): string {
   const box = /^box side ([\d.]+)(?:, aspect ([\d.]+))?$/.exec(what);
   if (box) {
@@ -133,12 +133,12 @@ export function sizeLabel(what: string): string {
     const a = Number(box[2] ?? 1);
     const w = Math.min(1, s * Math.sqrt(a)); // as in the benchmark
     const h = s / Math.sqrt(a);
-    return `box ${pct(w)} × ${pct(h)} of the width (area ${pct(w * h, 2)})` + (box[2] ? `, aspect ${a}` : "");
+    return `box ${pct(w)} × ${pct(h)} · area ${pct(w * h, 2)}`;
   }
   const ball = /^ball diameter ([\d.]+)$/.exec(what);
   if (ball) {
     const s = Number(ball[1]);
-    return `ball ${pct(s)} of the width across (area ${pct((Math.PI / 4) * s * s, 2)})`;
+    return `ball ${pct(s)} across · area ${pct((Math.PI / 4) * s * s, 2)}`;
   }
   return what;
 }

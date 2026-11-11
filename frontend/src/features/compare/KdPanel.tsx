@@ -95,9 +95,9 @@ export function KdPanel({ sources }: { sources: Source[] }) {
           </div>
           <div className="mt-0.5 mb-1 text-xs text-muted-foreground">
             Time of the skip quadtree (tower32, built in one pass, exact answers) divided by the kd-tree’s, from the
-            same queries on the same points. Sizes are fractions of the width of the whole space, and of its area. Left
-            of 1 the quadtree is faster. The kd-tree is nanoflann as shipped, only its leaf size is tuned. Bars are cut
-            at 16×.
+            same queries on the same points. Box and ball sizes are fractions of the width of the whole space (width ×
+            height, or across), and the area is a fraction of its area. Left of 1 the quadtree is faster. The kd-tree is
+            nanoflann as shipped, only its leaf size is tuned. Bars are cut at 16×.
           </div>
           <ChartContainer
             config={config}
@@ -124,7 +124,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
               <YAxis
                 type="category"
                 dataKey="what"
-                width={330}
+                width={200}
                 tick={tick}
                 tickLine={false}
                 axisLine={false}
