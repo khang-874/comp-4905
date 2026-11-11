@@ -633,6 +633,20 @@ boxes (9,000 results on clustered, 70,000 on nested), median of 2 seeds:
 - So the sorted points are for a tree that is built, queried a lot and updated rarely or in bursts of up to n/64.
   Cheaper maintenance (merging the entries into the arrays in one pass instead of rebuilding the tree) is not tried.
 
+## Small queries: a branch-free boundary walk did not help
+
+The boundary walk of a box or ball query (`range_visit`, `ball_visit`) is where most of the remaining mispredicted
+branches are (about 70% of them in a callgrind profile of the walk benchmark, against 10% in `report_all`). I wrote
+a branch-free version for untraced D = 2 trees: quadrants that miss the query become empty children by arithmetic,
+children are sorted into leaves and nodes with the top-bit test, and the leaves are tested without a branch. It
+cut the mispredictions of a box with about one result from 12.1 to 8.3 per query (uniform) and from 6.3 to 3.4 per
+result (clustered), and the tests passed. The time did not move: in 3 interleaved runs of old and new binaries, a
+side-0.001 listing took 394 to 747 ns before and 379 to 423 ns after on uniform data, and 156 to 192 against 161 to
+170 ns on clustered, within the noise of the machine, and the 80-run kd comparison shows no change over all box and
+ball sizes once nearest neighbour is used as a control for machine drift. So the cost of a small query is not the
+branches of the boundary walk; it is the descent to the query (`locate_all`, a chain of dependent loads through the
+skip levels), which is what the earlier sections already measure as misses. The change was not kept.
+
 ## Tuning the kd-tree's leaf size
 
 The comparisons above used nanoflann's default leaf size of 10. Leaf size is the one parameter the library exposes, so
