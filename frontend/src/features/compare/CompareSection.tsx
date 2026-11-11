@@ -1,4 +1,4 @@
-// The part of the Results page that looks at one size: variants side by side for the chosen metric, where the misses
+// The part of the Results page that looks at one size: where the misses
 // are, how a layout holds up under updates, and the comparison with a kd-tree. The sources are the ones the filters of
 // the page leave; the kd-tree and update-workload panels read every result file.
 
@@ -9,18 +9,17 @@ import type { Source } from "@/features/curves/metrics";
 import { fmtN } from "@/lib/format";
 import { BreakdownPanel } from "./BreakdownPanel";
 import { ChurnPanel } from "./ChurnPanel";
-import { choices, compare } from "./compare";
+import { choices } from "./compare";
 import { KdPanel } from "./KdPanel";
 import { MixedPanel } from "./MixedPanel";
-import { VariantBars } from "./VariantBars";
 
 const pick = <T,>(wanted: T | undefined, options: T[], fallback: T | undefined): T | undefined =>
   wanted !== undefined && options.includes(wanted) ? wanted : fallback;
 
 // `sources` are the result sets after the page's filters; `all` is every result file, for the panels that ignore them.
 // `active` is false while the tab is hidden: the charts cannot measure themselves then, so they are left out.
-export function CompareSection(props: { sources: Source[]; all: Source[]; metric: string; active: boolean }) {
-  const { sources, all, metric, active } = props;
+export function CompareSection(props: { sources: Source[]; all: Source[]; active: boolean }) {
+  const { sources, all, active } = props;
   const options = useMemo(() => choices(sources), [sources]);
   const [want, setWant] = useState<{ n?: number; dist?: string; alloc?: string }>({});
   const n = pick(want.n, options.ns, options.ns[options.ns.length - 1]);
@@ -30,7 +29,6 @@ export function CompareSection(props: { sources: Source[]; all: Source[]; metric
     () => (n !== undefined && dist !== undefined && alloc !== undefined ? { n, dist, alloc } : undefined),
     [n, dist, alloc],
   );
-  const data = useMemo(() => (where ? compare(sources, metric, where) : undefined), [sources, metric, where]);
 
   return (
     <section className="mt-5">
@@ -63,9 +61,6 @@ export function CompareSection(props: { sources: Source[]; all: Source[]; metric
             className="w-28"
           />
         </span>
-        <span className="min-w-0 truncate">
-          metric: <b className="font-semibold text-foreground">{metric}</b> (chosen above the chart)
-        </span>
       </div>
       {!where ? (
         <Note className="px-1">
@@ -75,9 +70,6 @@ export function CompareSection(props: { sources: Source[]; all: Source[]; metric
       ) : (
         active && (
           <div className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(460px,1fr))] gap-2.5">
-            <div className="col-span-full">
-              <VariantBars data={data ?? { variants: [], rows: [] }} metric={metric} />
-            </div>
             <BreakdownPanel sources={sources} where={where} />
             <ChurnPanel sources={sources} where={where} />
             <KdPanel sources={all} />

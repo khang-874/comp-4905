@@ -72,7 +72,7 @@ Explore-tab request. Components subscribe with selectors and re-render only when
 | `features/explore/MemoryMap.tsx` | heat map of every cache block holding part of the tree, in address order, coloured by misses; scroll to zoom, drag to pan, double-click to fit. Above Address over time in the right column |
 | `features/results/` | the Results tab: one page that puts the sweep form and the result-set and setting filters (from `features/curves/`) above the curves against n and, below them, the one-size views of `features/compare/`, all driven by the same choices |
 | `features/curves/` | the sweep form, the result-set and setting filters, and the line chart of a metric against n |
-| `features/compare/` | the "At one size" part of the Results tab: one metric per operation with a bar per variant (as a share of the baseline by default), where the misses are by skip level, locate misses as the tree is updated, the comparison with a kd-tree (`--mode kd`, by size, distribution, query mode and leaf size) and the update-and-query workload (`--mode mixed`). `compare.ts` and `kd.ts` build the tables and are tested |
+| `features/compare/` | the "At one size" part of the Results tab: where the misses are by skip level, locate misses as the tree is updated, the comparison with a kd-tree (`--mode kd`, by size, distribution, query mode and leaf size) and the update-and-query workload (`--mode mixed`). `compare.ts` and `kd.ts` build the tables and are tested |
 | `state/results.ts` | the result sets (saved files and this session's sweeps) shared by the sections of the Results tab |
 
 Two rules keep large traces fast:

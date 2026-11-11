@@ -1,7 +1,7 @@
 // Turns result sets into the tables the Results tab draws. Plain functions, no React.
 
 import type { Breakdown, ChurnPoint, Run } from "@/api/client";
-import { metricsOf, type Source } from "@/features/curves/metrics";
+import type { Source } from "@/features/curves/metrics";
 import { SERIES } from "@/lib/colors";
 
 export const OPERATIONS = ["locate", "insert", "erase", "range", "range_ball", "range_critical", "nn"];
@@ -45,48 +45,6 @@ export interface Where {
 }
 
 const matches = (r: Run, w: Where) => r.config.n === w.n && r.config.dist === w.dist && r.config.alloc === w.alloc;
-
-export interface CompareData {
-  variants: string[];
-  rows: { op: string; values: Map<string, number> }[];
-}
-
-// One metric for every operation and variant at one n, distribution and node placement. When the same cell is in
-// several result sets the first (newest) one wins; runs of one set that differ only in seed are averaged.
-export function compare(sources: Source[], metric: string, where: Where): CompareData {
-  const cells = new Map<string, Map<string, number>>(); // op -> variant -> value
-  const seen = new Map<string, string>(); // "op|variant" -> the result set that supplied it
-  const sums = new Map<string, { sum: number; count: number }>();
-  for (const src of sources.filter((s) => s.shown)) {
-    for (const run of src.doc.runs) {
-      if (!matches(run, where)) continue;
-      const v = metricsOf(run).get(metric);
-      if (v === undefined) continue;
-      const id = `${run.config.op}|${variantOf(run)}`;
-      if (seen.has(id) && seen.get(id) !== src.name) continue;
-      seen.set(id, src.name);
-      const acc = sums.get(id) ?? { sum: 0, count: 0 };
-      sums.set(id, { sum: acc.sum + v, count: acc.count + 1 });
-    }
-  }
-  for (const [id, { sum, count }] of sums) {
-    const [op, variant] = id.split("|");
-    const byVariant = cells.get(op) ?? new Map<string, number>();
-    byVariant.set(variant, sum / count);
-    cells.set(op, byVariant);
-  }
-  const variants = ordered(
-    [...cells.values()].flatMap((m) => [...m.keys()]),
-    VARIANTS,
-  );
-  return { variants, rows: ordered(cells.keys(), OPERATIONS).map((op) => ({ op, values: cells.get(op)! })) };
-}
-
-// How much smaller `value` is than `base`, in percent (positive = better). Undefined when either is missing.
-export function reduction(base: number | undefined, value: number | undefined): number | undefined {
-  if (base === undefined || value === undefined || base === 0) return undefined;
-  return (1 - value / base) * 100;
-}
 
 // The operations that have a breakdown at this n, distribution and node placement.
 export function breakdownOps(sources: Source[], where: Where): string[] {

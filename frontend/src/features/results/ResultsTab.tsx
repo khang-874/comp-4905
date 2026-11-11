@@ -46,7 +46,7 @@ export function ResultsTab({ active }: { active: boolean }) {
           <MetricChart sources={sources} excluded={excluded} metrics={metrics} metric={metric} onMetric={setMetric} />
         )}
       </div>
-      <CompareSection sources={visible} all={sources} metric={metric} active={active} />
+      <CompareSection sources={visible} all={sources} active={active} />
     </div>
   );
 }

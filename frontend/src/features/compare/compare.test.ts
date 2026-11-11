@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Breakdown, Churn, ResultDoc, Run } from "@/api/client";
 import type { Source } from "@/features/curves/metrics";
-import { breakdownByKind, breakdownByLevel, choices, churnSeries, compare, reduction } from "./compare";
+import { breakdownByKind, breakdownByLevel, choices, churnSeries } from "./compare";
 
 const L1 = { name: "L1", block: 64, size: 32768, assoc: 8 };
 const LL = { name: "L3", block: 64, size: 4194304, assoc: 16 };
-const SIM = "Simulated L1 misses / operation (machine model)";
 
 const run = (variant: string | undefined, op: string, n: number, l1: number, extra: Partial<Run> = {}): Run =>
   ({
@@ -34,37 +33,9 @@ describe("compare", () => {
       run(undefined, "insert", 1000, 25), // an old file: no variant means baseline
     ]),
   ];
-  const where = { n: 1000, dist: "uniform", alloc: "arena" };
 
   it("lists what can be compared", () => {
     expect(choices(sources)).toEqual({ ns: [1000, 5000], dists: ["uniform"], allocs: ["arena"] });
-  });
-  it("fills one cell per operation and variant, operations and variants in a fixed order", () => {
-    const d = compare(sources, SIM, where);
-    expect(d.variants).toEqual(["baseline", "tower32"]);
-    expect(d.rows.map((r) => r.op)).toEqual(["locate", "insert", "nn"]);
-    expect(d.rows[0].values.get("tower32")).toBe(9);
-    expect(d.rows[1].values.get("baseline")).toBe(25);
-    expect(d.rows[1].values.has("tower32")).toBe(false);
-  });
-  it("leaves out other sizes and unticked sets, and the first set wins a duplicate cell", () => {
-    expect(compare(sources, SIM, { ...where, n: 5000 }).rows.length).toBe(1);
-    expect(compare([source([run("baseline", "locate", 1000, 20)], false)], SIM, where).rows).toEqual([]);
-    const two = [
-      source([run("baseline", "locate", 1000, 1)], true, "new"),
-      source([run("baseline", "locate", 1000, 2)]),
-    ];
-    expect(compare(two, SIM, where).rows[0].values.get("baseline")).toBe(1);
-  });
-  it("averages runs of one set that differ only in seed", () => {
-    const seeded = [source([run("baseline", "locate", 1000, 20), run("baseline", "locate", 1000, 22)], true, "x.json")];
-    expect(compare(seeded, SIM, where).rows[0].values.get("baseline")).toBe(21);
-  });
-  it("computes how much smaller a value is", () => {
-    expect(reduction(20, 9)).toBeCloseTo(55);
-    expect(reduction(20, 30)).toBeCloseTo(-50);
-    expect(reduction(undefined, 3)).toBeUndefined();
-    expect(reduction(0, 3)).toBeUndefined();
   });
 });
 
