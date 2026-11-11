@@ -367,7 +367,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     after("sqt rebuilt", t);
   }
 
-  return {{"rows", rows}, {"n", n}, {"pinned_cpu", pin_cpu}};
+  return {{"rows", rows}, {"n", n}, {"kd_leaf", cfg.kd_leaf}, {"pinned_cpu", pin_cpu}};
 }
 
 }  // namespace sqt

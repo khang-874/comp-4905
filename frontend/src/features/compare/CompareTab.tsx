@@ -9,6 +9,8 @@ import { useResults } from "@/state/results";
 import { BreakdownPanel } from "./BreakdownPanel";
 import { ChurnPanel } from "./ChurnPanel";
 import { choices, compare } from "./compare";
+import { KdPanel } from "./KdPanel";
+import { MixedPanel } from "./MixedPanel";
 import { VariantBars } from "./VariantBars";
 
 const DEFAULT_METRIC = "Simulated L1 misses / operation (machine model)";
@@ -88,6 +90,8 @@ export function CompareTab({ active }: { active: boolean }) {
             </div>
             <BreakdownPanel sources={sources} where={where} />
             <ChurnPanel sources={sources} where={where} />
+            <KdPanel sources={sources} />
+            <MixedPanel sources={sources} />
           </div>
         )
       )}

@@ -138,6 +138,24 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
 }
 ```
 
+Two more sections are written by `sqt_bench` only (not by the server's sweeps) and drawn on the Compare tab:
+
+```json
+"kd": { "n": 100000, "kd_leaf": 20, "pinned_cpu": 3,
+        "rows": [ { "group": "box", "what": "box side 0.1, aspect 1", "structure": "sqt" | "kd",
+                    "detail": "eps 0.0", "ns_per_op": 32537, "results_per_op": 71555, "mismatch": 0 }, ... ] },
+"mixed": { "n": 100000, "pinned_cpu": 3,
+           "rows": [ { "what": "box side 0.100", "updates_per_query": 10, "rebuild_every": 1000, "rounds": 2000,
+                       "rebuilds": 20, "results_per_query": 72426, "ns_per_round": 517029, "update_ns_per_round": 25627,
+                       "query_ns": 261701, "rebuild_ns_per_round": 229701 }, ... ] }
+```
+
+`kd` is `--mode kd` (nanoflann against the skip quadtree; `kd_leaf` is its leaf size, `--kd-leaf`, absent in files made
+before the option existed, where it is 10; `group` is build, locate, nn, box, ball, update or "after updates") and
+`mixed` is `--mode mixed` (rounds of erase-insert pairs and one listing box query; `rebuild_every` 0 is never). `walk`
+(`--mode walk`) holds per-result time, cycles, instructions and branch misses of range queries. Times are wall
+time per operation on an untraced Release build.
+
 `sim` or `hw` is absent when that mode was not run; `breakdown` is present only for `sqt_bench --mode breakdown`
 `churn` only for `--mode churn` (and sweeps with `churn`), and `layout` only for `--mode layout` (misses of the recorded trace when the nodes are re-placed in each listed
 order and node size; `distinct_blocks` uses the first model's first block size)

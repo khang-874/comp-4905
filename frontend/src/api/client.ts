@@ -165,8 +165,48 @@ export interface Churn {
   points: ChurnPoint[];
 }
 
+// One measurement of the kd-tree comparison (sqt_bench --mode kd): a quadtree row and a kd-tree row per query.
+export interface KdRow {
+  group: string; // build | locate | nn | box | ball | update | after updates
+  what: string;
+  structure: string; // "sqt", "kd", or "sqt rebuilt"
+  detail: string;
+  ns_per_op: number;
+  results_per_op?: number;
+  mismatch?: number; // of 50 sampled queries, how many disagree with the other structure
+}
+
+export interface KdCompare {
+  n: number;
+  kd_leaf?: number; // nanoflann leaf size; absent in older files (10)
+  pinned_cpu: number;
+  rows: KdRow[];
+}
+
+// A round of u erase-insert pairs and one listing box query (sqt_bench --mode mixed).
+export interface MixedRow {
+  what: string; // "box side 0.100"
+  updates_per_query: number;
+  rebuild_every: number; // pairs between rebuilds; 0 = never
+  rounds: number;
+  rebuilds: number;
+  results_per_query: number;
+  ns_per_round: number;
+  update_ns_per_round: number;
+  query_ns: number;
+  rebuild_ns_per_round: number;
+}
+
+export interface Mixed {
+  n: number;
+  pinned_cpu: number;
+  rows: MixedRow[];
+}
+
 export interface Run {
   config: RunConfig;
+  kd?: KdCompare;
+  mixed?: Mixed;
   breakdown?: Breakdown;
   churn?: Churn;
   sim?: { tree: TreeStats; ops: number; warmup_ops: number; models: SimModelResult[] };
