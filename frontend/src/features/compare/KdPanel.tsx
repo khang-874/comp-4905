@@ -8,7 +8,7 @@ import { Note } from "@/components/StatTable";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import type { Source } from "@/features/curves/metrics";
 import { GRID, INK_2, SERIES } from "@/lib/colors";
-import { fmt } from "@/lib/format";
+import { fmt, fmtN } from "@/lib/format";
 import { kdChoices, kdCompare } from "./kd";
 
 const FASTER = SERIES[0];
@@ -21,7 +21,8 @@ const pick = <T,>(wanted: T | undefined, options: T[]): T | undefined =>
 
 export function KdPanel({ sources }: { sources: Source[] }) {
   const options = useMemo(() => kdChoices(sources), [sources]);
-  const [want, setWant] = useState<{ dist?: string; mode?: string; leaf?: number }>({});
+  const [want, setWant] = useState<{ n?: number; dist?: string; mode?: string; leaf?: number }>({});
+  const n = pick(want.n, options.ns.includes(100000) ? [100000, ...options.ns] : options.ns);
   const dist = pick(want.dist, options.dists);
   const queryMode = pick(
     want.mode,
@@ -29,8 +30,11 @@ export function KdPanel({ sources }: { sources: Source[] }) {
   );
   const leaf = pick(want.leaf, options.leaves.includes(20) ? [20, ...options.leaves] : options.leaves);
   const cells = useMemo(
-    () => (dist && queryMode && leaf !== undefined ? kdCompare(sources, { dist, queryMode, leaf }) : []),
-    [sources, dist, queryMode, leaf],
+    () =>
+      n !== undefined && dist && queryMode && leaf !== undefined
+        ? kdCompare(sources, { n, dist, queryMode, leaf })
+        : [],
+    [sources, n, dist, queryMode, leaf],
   );
   const data = cells.map((c) => ({ ...c, x: Math.log2(Math.min(16, Math.max(1 / 16, c.ratio))) }));
   const config: ChartConfig = { x: { label: "time ratio" } };
@@ -47,6 +51,15 @@ export function KdPanel({ sources }: { sources: Source[] }) {
       ) : (
         <>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              points
+              <Choice
+                value={String(n ?? "")}
+                onChange={(v) => setWant((w) => ({ ...w, n: Number(v) }))}
+                options={options.ns.map((x) => [String(x), fmtN(x)] as [string, string])}
+                className="w-24"
+              />
+            </span>
             <span className="inline-flex items-center gap-1.5">
               distribution
               <Choice

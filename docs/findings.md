@@ -596,6 +596,37 @@ diameter .1, "before" being the first comparison:
 - Limits: n = 100,000; 2 seeds; 2D; axis-aligned boxes; a noisy laptop; the arrays are dropped after
   n/64 updates, so this applies to a tree that is built, or rebuilt, and then queried with few updates in between.
 
+## The comparison at 1,000,000 points
+
+Everything above is at n = 100,000, where the quadtree (about 7 MB) and the kd-tree both nearly fit in the last-level
+cache. `--mode kd` at n = 1,000,000 (leaf sizes 10 and 20, both query modes, 4 distributions, 2 seeds; 16 files
+labelled "kd1m L Q seed S"), time of ours over the kd-tree's, geometric mean over the queries of a group, median of
+2 seeds (below 1 is faster for ours; 0 mismatches in all exact queries):
+
+| queries | group | leaf 10 | leaf 20 |
+|---|---|---|---|
+| data | nearest neighbour | 1.51 | 1.64 |
+| data | box | 0.34 | 0.43 |
+| data | ball | 0.40 | 0.49 |
+| data | locate | 0.74 | 0.77 |
+| uniform | nearest neighbour | 3.58 | 3.27 |
+| uniform | box | 0.65 | 0.66 |
+| uniform | ball | 0.73 | 0.79 |
+| uniform | locate | 0.87 | 0.79 |
+
+- **The picture changes with size.** At 100,000 points, with the tuned leaf, boxes and balls were 1.3 to 2.3 times
+  slower than the kd-tree on average (1.3 and 1.5 times with queries at stored points, 1.5 and 2.3 with random ones). At 1,000,000 they are faster on average: 0.43
+  and 0.49 times its time (data) and 0.66 and 0.79 (uniform). The kd-tree's search misses the cache more as the
+  data outgrows it; ours misses less.
+- **Dense queries are 12 to 23 times faster.** Side-0.1 boxes at stored points, leaf 20: clustered 125 us against
+  2,045 us, diagonal 187 us against 2,304 us, nested 669 us against 15,641 us. Even on uniform data (side 0.1,
+  about 10,000 results: 66 us against 243 us) ours wins; at side 0.01 the two tie (5.4 us each).
+- **Nearest neighbour is still slower**, 1.5 to 3.6 times, as at 100,000. The quadtree wins locate (0.74 to 0.87).
+- The kd-tree is still nanoflann as shipped with its leaf size tuned, and the dense-query part of the gain is still the
+  whole-cell shortcut that nanoflann's box search lacks (see "Scope of the comparison"). I have not separated how much
+  of the average gain at this size comes from that shortcut and how much from fewer cache misses; counters from
+  `--mode hw` on the two trees would show it.
+
 ## Updates and the sorted points
 
 The first version of the sorted arrays was dropped by the first `insert` or `erase`, so one update undid the gain

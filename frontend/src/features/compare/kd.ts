@@ -22,12 +22,14 @@ const kdRuns = (sources: Source[]) =>
     .flatMap((s) => s.doc.runs.filter((r) => r.kd).map((run) => ({ run, leaf: leafOf(run, s.doc.label) })));
 
 export interface KdWhere {
+  n: number;
   dist: string;
   queryMode: string;
   leaf: number;
 }
 
 export interface KdChoices {
+  ns: number[];
   dists: string[];
   queryModes: string[];
   leaves: number[];
@@ -36,6 +38,7 @@ export interface KdChoices {
 export function kdChoices(sources: Source[]): KdChoices {
   const runs = kdRuns(sources);
   return {
+    ns: [...new Set(runs.map((r) => r.run.config.n))].sort((a, b) => a - b),
     dists: [...new Set(runs.map((r) => r.run.config.dist))].sort(),
     queryModes: [...new Set(runs.map((r) => r.run.config.query_mode ?? "uniform"))].sort(),
     leaves: [...new Set(runs.map((r) => r.leaf))].sort((a, b) => a - b),
@@ -60,7 +63,12 @@ const wanted = (r: KdRow) =>
 export function kdCompare(sources: Source[], where: KdWhere): KdCell[] {
   const acc = new Map<string, { group: string; what: string; sqt: number[]; kd: number[]; results: number[] }>();
   for (const { run, leaf } of kdRuns(sources)) {
-    if (run.config.dist !== where.dist || (run.config.query_mode ?? "uniform") !== where.queryMode) continue;
+    if (
+      run.config.n !== where.n ||
+      run.config.dist !== where.dist ||
+      (run.config.query_mode ?? "uniform") !== where.queryMode
+    )
+      continue;
     if (leaf !== where.leaf || !run.kd) continue;
     const first = new Set<string>();
     for (const r of run.kd.rows) {

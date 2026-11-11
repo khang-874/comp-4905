@@ -38,20 +38,24 @@ describe("kd comparison", () => {
   const sources = [source([kdRun("uniform", "data", undefined, rows), kdRun("uniform", "data", 20, rows)])];
 
   it("lists what was run, using every file whether or not it is ticked", () => {
-    expect(kdChoices(sources)).toEqual({ dists: ["uniform"], queryModes: ["data"], leaves: [10, 20] });
+    expect(kdChoices(sources)).toEqual({ ns: [1000], dists: ["uniform"], queryModes: ["data"], leaves: [10, 20] });
     expect(leafOf(kdRun("uniform", "data", undefined, []))).toBe(10);
     expect(leafOf(kdRun("uniform", "data", undefined, []), "kdleaf 40 data seed 1")).toBe(40);
     expect(leafOf(kdRun("uniform", "data", 5, []), "kdleaf 40 data seed 1")).toBe(5);
   });
 
   it("takes the exact quadtree row and divides by the kd-tree's", () => {
-    const cells = kdCompare(sources, { dist: "uniform", queryMode: "data", leaf: 10 });
+    const cells = kdCompare(sources, { n: 1000, dist: "uniform", queryMode: "data", leaf: 10 });
     expect(cells.map((c) => c.what)).toEqual(["nearest neighbour", "box side 0.1", "erase + insert pairs"]);
     const box = cells.find((c) => c.group === "box")!;
     expect(box.sqt).toBe(20);
     expect(box.kd).toBe(80);
     expect(box.ratio).toBeCloseTo(0.25);
     expect(box.results).toBe(500);
+  });
+
+  it("keeps sizes apart", () => {
+    expect(kdCompare(sources, { n: 5000, dist: "uniform", queryMode: "data", leaf: 10 })).toEqual([]);
   });
 
   it("averages seeds and ignores other leaf sizes", () => {
@@ -66,10 +70,12 @@ describe("kd comparison", () => {
         ),
       ]),
     ];
-    const box = kdCompare(two, { dist: "uniform", queryMode: "data", leaf: 20 }).find((c) => c.group === "box")!;
+    const box = kdCompare(two, { n: 1000, dist: "uniform", queryMode: "data", leaf: 20 }).find(
+      (c) => c.group === "box",
+    )!;
     expect(box.sqt).toBe(40);
     expect(box.runs).toBe(2);
-    expect(kdCompare(two, { dist: "uniform", queryMode: "data", leaf: 10 })).toEqual([]);
+    expect(kdCompare(two, { n: 1000, dist: "uniform", queryMode: "data", leaf: 10 })).toEqual([]);
   });
 });
 
