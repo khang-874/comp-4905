@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { KdRow, MixedRow, ResultDoc, Run } from "@/api/client";
 import type { Source } from "@/features/curves/metrics";
-import { kdCompare, kdEntries, kdKeyOfDoc, leafOf, mixedChoices, mixedSeries } from "./kd";
+import { kdCompare, kdEntries, kdKeyOfDoc, kdResolve, kdSets, leafOf, mixedChoices, mixedSeries } from "./kd";
 
 const row = (group: string, what: string, structure: string, detail: string, ns: number, results?: number): KdRow => ({
   group,
@@ -97,6 +97,33 @@ describe("kd comparison", () => {
     expect(kdCompare(sets, bigger.key).find((c) => c.group === "box")!.sqt).toBe(140);
     expect(kdCompare(sets, undefined)).toEqual([]);
     expect(kdCompare(sets, "nothing")).toEqual([]);
+  });
+
+  it("groups entries into result sets and resolves the settings inside one set", () => {
+    const sets = [
+      source(
+        [scaled(1, 1, "uniform", 20), scaled(1, 1, "nested", 20), scaled(1, 1, "nested", 20, 5000)],
+        false,
+        "a seed 1",
+        "2026-11-10T00:00:00",
+      ),
+      source([scaled(1, 1, "diagonal", 10)], false, "b seed 1", "2026-11-11T00:00:00"),
+    ];
+    const all = kdSets(kdEntries(sets));
+    expect(all.map((s) => [s.set, s.entries.length])).toEqual([
+      ["b", 1],
+      ["a", 3],
+    ]);
+    const a = all[1];
+    const r = kdResolve(a, { dist: "nested" });
+    expect(r.options.dist).toEqual(["nested", "uniform"]);
+    expect(r.options.n).toEqual(["1000", "5000"]);
+    expect(r.chosen).toMatchObject({ n: "1000", dist: "nested" });
+    // 5000 only has nested: picking it after uniform was chosen falls back to what exists
+    const r2 = kdResolve(a, { n: "5000", dist: "uniform" });
+    expect(r2.chosen).toMatchObject({ n: "5000", dist: "nested" });
+    expect(r2.entry?.n).toBe(5000);
+    expect(kdResolve(a, { dist: "zzz" }).chosen.dist).toBe("nested");
   });
 
   it("finds the entry of a result document that was just fetched", () => {

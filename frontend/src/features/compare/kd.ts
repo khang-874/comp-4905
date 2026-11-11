@@ -76,6 +76,45 @@ export function kdEntries(sources: Source[]): KdEntry[] {
     .sort((x, y) => (x.created < y.created ? 1 : x.created > y.created ? -1 : x.dist < y.dist ? -1 : 1));
 }
 
+// The result sets, newest first: one per campaign (or run from the page), each with its entries.
+export interface KdSet {
+  set: string;
+  created: string;
+  entries: KdEntry[];
+}
+
+export function kdSets(entries: KdEntry[]): KdSet[] {
+  const by = new Map<string, KdSet>();
+  for (const e of entries) {
+    const s = by.get(e.set) ?? { set: e.set, created: e.created, entries: [] };
+    if (s.created < e.created) s.created = e.created;
+    s.entries.push(e);
+    by.set(e.set, s);
+  }
+  return [...by.values()].sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
+}
+
+export const KD_DIMS = ["n", "dist", "queryMode", "leaf"] as const;
+export type KdDim = (typeof KD_DIMS)[number];
+export type KdPick = Partial<Record<KdDim, string>>;
+
+// Inside one set: for each setting the values the set has, given the settings before it, and the entry that results.
+// A picked value the set does not have under the earlier picks gives way to the first one it has.
+export function kdResolve(set: KdSet, pick: KdPick) {
+  let pool = set.entries;
+  const options = {} as Record<KdDim, string[]>;
+  const chosen = {} as Record<KdDim, string>;
+  for (const d of KD_DIMS) {
+    const vals = [...new Set(pool.map((e) => String(e[d])))];
+    if (d === "n" || d === "leaf") vals.sort((a, b) => Number(a) - Number(b));
+    else vals.sort();
+    options[d] = vals;
+    chosen[d] = pick[d] !== undefined && vals.includes(pick[d]) ? pick[d] : vals[0];
+    pool = pool.filter((e) => String(e[d]) === chosen[d]);
+  }
+  return { options, chosen, entry: pool[0] as KdEntry | undefined };
+}
+
 // The entry a freshly fetched result document holds, so the tab can show it at once.
 export function kdKeyOfDoc(doc: { label: string; runs: Run[] }): string | undefined {
   const run = doc.runs.find((r) => r.kd);

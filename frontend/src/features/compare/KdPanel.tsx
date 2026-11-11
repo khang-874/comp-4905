@@ -10,7 +10,7 @@ import type { Source } from "@/features/curves/metrics";
 import { GRID, INK_2, SERIES } from "@/lib/colors";
 import { fmt, fmtN } from "@/lib/format";
 import { useResults } from "@/state/results";
-import { kdCompare, kdEntries, type KdEntry } from "./kd";
+import { KD_DIMS, kdCompare, kdEntries, kdResolve, kdSets, type KdDim, type KdPick } from "./kd";
 import { KdRunner } from "./KdRunner";
 
 const FASTER = SERIES[0];
@@ -19,22 +19,18 @@ const TICKS = [-4, -3, -2, -1, 0, 1, 2, 3, 4]; // log2 of the ratio
 const tickLabel = (v: number) => (v === 0 ? "1" : v > 0 ? `${2 ** v}×` : `1/${2 ** -v}`);
 
 const when = (iso: string) => iso.slice(0, 16).replace("T", " ");
-const describe = (e: KdEntry) =>
-  [
-    e.set,
-    `${fmtN(e.n)} points`,
-    e.dist,
-    e.queryMode === "data" ? "queries at stored points" : "queries at random points",
-    `leaf ${e.leaf}`,
-    e.seeds.length === 1 ? `seed ${e.seeds[0]}` : `seeds ${e.seeds.join(", ")} (averaged)`,
-    when(e.created),
-  ].join(" · ");
+const LABEL: Record<KdDim, string> = { n: "points", dist: "distribution", queryMode: "queries", leaf: "kd leaf size" };
+const show = (d: KdDim, v: string) =>
+  d === "n" ? fmtN(Number(v)) : d === "queryMode" ? (v === "data" ? "at stored points" : "at random points") : v;
 
 export function KdPanel({ sources }: { sources: Source[] }) {
   const add = useResults((st) => st.add);
-  const entries = useMemo(() => kdEntries(sources), [sources]);
-  const [want, setWant] = useState<string | undefined>();
-  const key = entries.some((e) => e.key === want) ? want : entries[0]?.key; // the newest unless one was picked
+  const sets = useMemo(() => kdSets(kdEntries(sources)), [sources]);
+  const [wantSet, setWantSet] = useState<string | undefined>();
+  const [pick, setPick] = useState<KdPick>({});
+  const current = sets.find((x) => x.set === wantSet) ?? sets[0]; // the newest unless one was picked
+  const resolved = current && kdResolve(current, pick);
+  const key = resolved?.entry?.key;
   const cells = useMemo(() => kdCompare(sources, key), [sources, key]);
   const data = cells.map((c) => ({ ...c, x: Math.log2(Math.min(16, Math.max(1 / 16, c.ratio))) }));
   const config: ChartConfig = { x: { label: "time ratio" } };
@@ -44,7 +40,16 @@ export function KdPanel({ sources }: { sources: Source[] }) {
     <div className="rounded-md border bg-card px-3 py-2.5">
       <h2 className="text-sm font-bold">Against a kd-tree (nanoflann)</h2>
       <div className="mt-1" />
-      <KdRunner onResult={add} onRan={setWant} />
+      <KdRunner
+        onResult={add}
+        onRan={(k) => {
+          // show the entry that was just run: its set first, then its settings
+          const e = sets.flatMap((x) => x.entries).find((x) => x.key === k);
+          if (!e) return;
+          setWantSet(e.set);
+          setPick({ n: String(e.n), dist: e.dist, queryMode: e.queryMode, leaf: String(e.leaf) });
+        }}
+      />
       {!cells.length ? (
         <Note>
           No kd-tree comparison in the result files yet. Press “Run comparison” above, or run{" "}
@@ -52,14 +57,41 @@ export function KdPanel({ sources }: { sources: Source[] }) {
         </Note>
       ) : (
         <>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            result set
-            <Choice
-              value={key ?? ""}
-              onChange={setWant}
-              options={entries.map((e, i) => [e.key, describe(e) + (i === 0 ? " (newest)" : "")] as [string, string])}
-              className="w-auto max-w-full"
-            />
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              result set
+              <Choice
+                value={current.set}
+                onChange={(v) => {
+                  setWantSet(v);
+                  setPick({});
+                }}
+                options={sets.map(
+                  (x, i) => [x.set, `${x.set} · ${when(x.created)}${i === 0 ? " (newest)" : ""}`] as [string, string],
+                )}
+                className="w-auto max-w-full"
+              />
+            </span>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+            {KD_DIMS.map((d) => (
+              <span key={d} className="inline-flex items-center gap-1.5">
+                {LABEL[d]}
+                <Choice
+                  value={resolved.chosen[d]}
+                  onChange={(v) => setPick({ ...resolved.chosen, [d]: v })}
+                  options={resolved.options[d].map((v) => [v, show(d, v)] as [string, string])}
+                  className="w-auto"
+                />
+              </span>
+            ))}
+            {resolved.entry && (
+              <span>
+                {resolved.entry.seeds.length === 1
+                  ? `seed ${resolved.entry.seeds[0]}`
+                  : `seeds ${resolved.entry.seeds.join(", ")} averaged`}
+              </span>
+            )}
           </div>
           <div className="mt-0.5 mb-1 text-xs text-muted-foreground">
             Time of the skip quadtree (tower32, built in one pass, exact answers) divided by the kd-tree’s, from the
