@@ -35,7 +35,11 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
   const chosenDists = dists.filter((d) => allDists.includes(d));
   const combos = sizes.flatMap((n) =>
     chosenDists.flatMap((d) =>
-      modes.flatMap((m) => seedChoice.flatMap((seed) => leaves.map((leaf) => ({ n: Number(n), d, m, seed, leaf })))),
+      modes.flatMap((m) =>
+        seedChoice.flatMap((seed) =>
+          leaves.map((leaf) => ({ n: Number(n), d, m, seed: Number(seed), leaf: Number(leaf) })),
+        ),
+      ),
     ),
   );
   const total = combos.reduce((t, c) => t + seconds(c.n), 0);
