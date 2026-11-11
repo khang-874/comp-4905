@@ -5,7 +5,6 @@ import { api, type Machine, type ResultDoc } from "@/api/client";
 import { TextInput } from "@/components/Field";
 import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fmtN } from "@/lib/format";
@@ -19,15 +18,6 @@ const list = (s: string) =>
     .split(",")
     .map((v) => Number(v.trim()))
     .filter((v) => v > 0);
-
-function Check(props: { checked: boolean; onChange(checked: boolean): void; children: ReactNode }) {
-  return (
-    <label className="inline-flex items-center gap-1.5">
-      <Checkbox checked={props.checked} onCheckedChange={(c) => props.onChange(c === true)} />
-      {props.children}
-    </label>
-  );
-}
 
 // Each choice is a button that is pressed when chosen. Kept in the order the server lists them.
 function Chips(props: {
@@ -144,11 +134,8 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
   const variantNames = m.variants ?? ["baseline"];
   const [variants, setVariants] = useState(["baseline"]);
   const [ops, setOps] = useState(m.operations.slice(0, 1));
-  const [breakdown, setBreakdown] = useState(true);
-  const [churn, setChurn] = useState(true);
   const [Bs, setBs] = useState("64,4096");
   const [Ms, setMs] = useState("32768");
-  const [hardware, setHardware] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -172,11 +159,12 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
           allocs: ownMemory ? ["arena"] : allocs,
           variants,
           ops,
-          breakdown,
-          churn: churn ? [0, 0.1, 0.25, 0.5, 1, 2] : [],
+          // Always recorded; the update measurement is of locate, so the server refuses it without that operation.
+          breakdown: true,
+          churn: ops.includes("locate") ? [0, 0.1, 0.25, 0.5, 1, 2] : [],
           Bs: list(Bs),
           Ms: list(Ms),
-          hardware,
+          hardware: true,
           queries: 100000,
           sim_queries: 20000,
           seed,
@@ -241,17 +229,10 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
           </div>
         </Row>
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-        <Check checked={hardware} onChange={setHardware}>
-          measure hardware counters on the server machine
-        </Check>
-        <Check checked={breakdown} onChange={setBreakdown}>
-          record where the misses come from
-        </Check>
-        <Check checked={churn} onChange={setChurn}>
-          measure the cost of updates (needs locate; slow for large n)
-        </Check>
-      </div>
+      <Note className="mt-2">
+        Every sweep also measures hardware counters, records where the misses come from and, when locate is among the
+        operations, the cost of updates (slow for large n).
+      </Note>
       <div className="mt-2 flex flex-wrap items-center gap-2.5">
         <Button size="sm" disabled={busy || !variants.length || !ops.length || !sizes.length} onClick={go}>
           Run sweep

@@ -39,8 +39,8 @@ export function ChurnPanel({ sources, where }: { sources: Source[]; where: Where
       <h2 className="text-sm font-bold">Locate cost as the tree is updated</h2>
       {!series.length ? (
         <Note>
-          No update measurements at this size. Tick “measure the cost of updates” when running a sweep (include locate
-          among the operations).
+          No update measurements at this size. Run a sweep at this size with locate among the operations; older result
+          files from `make bench` do not have them.
         </Note>
       ) : (
         <>
