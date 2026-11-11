@@ -8,6 +8,7 @@ import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { fmtN } from "@/lib/format";
 import { useStore } from "@/state/store";
+import { kdKeyOfDoc } from "./kd";
 
 const SIZES = [10000, 100000, 1000000];
 const NONE: string[] = []; // a stable value for the store selector
@@ -15,7 +16,7 @@ const LEAVES = [10, 20, 40];
 // Rough time of one distribution and query mode at each size, for the message while it runs.
 const SECONDS: Record<number, number> = { 10000: 1, 100000: 6, 1000000: 35 };
 
-export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(n: number, leaf: number): void }) {
+export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: string | undefined): void }) {
   const dists = useStore((s) => s.machine?.distributions ?? NONE);
   const [n, setN] = useState(100000);
   const [dist, setDist] = useState("all");
@@ -45,7 +46,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(n: numbe
           label: `kd ${m} seed ${seed} (run from the page)`,
         });
         props.onResult(doc);
-        props.onRan(n, leaf);
+        props.onRan(kdKeyOfDoc(doc));
         done++;
       }
       setMsg("");

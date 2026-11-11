@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { KdRow, MixedRow, ResultDoc, Run } from "@/api/client";
 import type { Source } from "@/features/curves/metrics";
-import { kdChoices, kdCompare, leafOf, mixedChoices, mixedSeries } from "./kd";
+import { kdCompare, kdEntries, kdKeyOfDoc, leafOf, mixedChoices, mixedSeries } from "./kd";
 
 const row = (group: string, what: string, structure: string, detail: string, ns: number, results?: number): KdRow => ({
   group,
@@ -35,90 +35,75 @@ describe("kd comparison", () => {
     row("update", "erase + insert pairs", "kd", "logarithmic forest", 450),
     row("after updates", "nearest neighbour", "sqt rebuilt", "", 10),
   ];
-  const sources = [source([kdRun("uniform", "data", undefined, rows), kdRun("uniform", "data", 20, rows)])];
+  const scaled = (factor: number, seed: number, dist = "uniform", leaf: number | undefined = 20, n = 1000) => {
+    const r = kdRun(
+      dist,
+      "data",
+      leaf,
+      rows.map((x) => ({ ...x, ns_per_op: x.ns_per_op * factor })),
+    );
+    return { ...r, config: { ...r.config, seed, n } } as Run;
+  };
 
-  it("lists what was run, using every file whether or not it is ticked", () => {
-    expect(kdChoices(sources)).toEqual({ ns: [1000], dists: ["uniform"], queryModes: ["data"], leaves: [10, 20] });
+  it("takes the leaf size from the file, from the label of older files, or the library default", () => {
     expect(leafOf(kdRun("uniform", "data", undefined, []))).toBe(10);
     expect(leafOf(kdRun("uniform", "data", undefined, []), "kdleaf 40 data seed 1")).toBe(40);
     expect(leafOf(kdRun("uniform", "data", 5, []), "kdleaf 40 data seed 1")).toBe(5);
   });
 
-  it("takes the exact quadtree row and divides by the kd-tree's", () => {
-    const cells = kdCompare(sources, { n: 1000, dist: "uniform", queryMode: "data", leaf: 10 }).cells;
+  it("lists every result set at every setting, newest first, using files whether or not they are ticked", () => {
+    const sets = [
+      source([scaled(1, 1, "uniform", 10)], false, "kd3 data seed 1", "2026-11-09T18:00:00"),
+      source(
+        [scaled(1, 1, "uniform", 20), scaled(1, 1, "nested", 20)],
+        false,
+        "kdleaf 20 data seed 1",
+        "2026-11-10T10:00:00",
+      ),
+      source([scaled(3, 2, "uniform", 20)], false, "kdleaf 20 data seed 2", "2026-11-10T10:05:00"),
+      source([scaled(1, 1, "uniform", 20)], false, "kdfast 20 data seed 1", "2026-11-12T00:00:00"), // an experiment, left out
+    ];
+    const e = kdEntries(sets);
+    expect(e.map((x) => [x.set, x.dist, x.leaf, x.seeds])).toEqual([
+      ["kdleaf 20 data", "uniform", 20, [1, 2]],
+      ["kdleaf 20 data", "nested", 20, [1]],
+      ["kd3 data", "uniform", 10, [1]],
+    ]);
+    expect(e[0].created).toBe("2026-11-10T10:05:00");
+  });
+
+  it("takes the exact quadtree row and divides by the kd-tree's, averaging the seeds of one entry", () => {
+    const sets = [source([scaled(1, 1)], false, "x seed 1"), source([scaled(3, 2)], false, "x seed 2")];
+    const [entry] = kdEntries(sets);
+    const cells = kdCompare(sets, entry.key);
     expect(cells.map((c) => c.what)).toEqual(["nearest neighbour", "box side 0.1", "erase + insert pairs"]);
     const box = cells.find((c) => c.group === "box")!;
-    expect(box.sqt).toBe(20);
-    expect(box.kd).toBe(80);
+    expect(box.sqt).toBe(40); // (20 + 60) / 2
+    expect(box.kd).toBe(160);
     expect(box.ratio).toBeCloseTo(0.25);
     expect(box.results).toBe(500);
-  });
-
-  it("keeps sizes apart", () => {
-    expect(kdCompare(sources, { n: 5000, dist: "uniform", queryMode: "data", leaf: 10 }).cells).toEqual([]);
-  });
-
-  it("draws only the newest result set and says which, averaging its seeds", () => {
-    const withSeed = (seed: number, factor: number) => {
-      const r = kdRun(
-        "uniform",
-        "data",
-        20,
-        rows.map((x) => ({ ...x, ns_per_op: x.ns_per_op * factor })),
-      );
-      return { ...r, config: { ...r.config, seed } } as Run;
-    };
-    const sets = [
-      source([withSeed(1, 100)], false, "kd3 data seed 1", "2026-11-09T18:00:00"), // an older campaign
-      source([withSeed(1, 1)], false, "kdleaf 20 data seed 1", "2026-11-10T10:00:00"),
-      source([withSeed(2, 3)], false, "kdleaf 20 data seed 2", "2026-11-10T10:05:00"),
-    ];
-    const { cells, used } = kdCompare(sets, { n: 1000, dist: "uniform", queryMode: "data", leaf: 20 });
-    expect(used).toEqual({ set: "kdleaf 20 data", created: "2026-11-10T10:05:00", seeds: [1, 2], olderSets: 1 });
-    expect(cells.find((c) => c.group === "box")!.sqt).toBe(40); // (20 + 60) / 2: the old 100x set is not in it
-    expect(kdCompare(sets, { n: 9, dist: "uniform", queryMode: "data", leaf: 20 }).used).toBeUndefined();
-  });
-
-  it("lists the sets, newest first, and draws a chosen older one on its own", () => {
-    const old = kdRun(
-      "uniform",
-      "data",
-      10,
-      rows.map((x) => ({ ...x, ns_per_op: x.ns_per_op * 5 })),
-    );
-    const now = kdRun("uniform", "data", 10, rows);
-    const sets = [
-      source([old], false, "kd3 data seed 1", "2026-11-09T18:00:00"),
-      source([now], false, "kdleaf 10 data seed 1", "2026-11-10T10:00:00"),
-    ];
-    const where = { n: 1000, dist: "uniform", queryMode: "data", leaf: 10 };
-    const all = kdCompare(sets, where);
-    expect(all.sets.map((x) => x.set)).toEqual(["kdleaf 10 data", "kd3 data"]);
-    expect(all.used?.set).toBe("kdleaf 10 data");
-    const prev = kdCompare(sets, { ...where, set: "kd3 data" });
-    expect(prev.used).toMatchObject({ set: "kd3 data", olderSets: 1 });
-    expect(prev.cells.find((c) => c.group === "box")!.sqt).toBe(100);
-    expect(kdCompare(sets, { ...where, set: "nothing" }).used?.set).toBe("kdleaf 10 data"); // falls back to the newest
-  });
-
-  it("averages seeds and ignores other leaf sizes", () => {
-    const two = [
-      source([
-        kdRun("uniform", "data", 20, rows),
-        kdRun(
-          "uniform",
-          "data",
-          20,
-          rows.map((r) => ({ ...r, ns_per_op: r.ns_per_op * 3 })),
-        ),
-      ]),
-    ];
-    const box = kdCompare(two, { n: 1000, dist: "uniform", queryMode: "data", leaf: 20 }).cells.find(
-      (c) => c.group === "box",
-    )!;
-    expect(box.sqt).toBe(40);
     expect(box.runs).toBe(2);
-    expect(kdCompare(two, { n: 1000, dist: "uniform", queryMode: "data", leaf: 10 }).cells).toEqual([]);
+  });
+
+  it("keeps entries apart: another set, size or setting is not mixed in", () => {
+    const sets = [
+      source([scaled(100, 1)], false, "old seed 1", "2026-11-09T00:00:00"),
+      source([scaled(1, 1)], false, "new seed 1", "2026-11-10T00:00:00"),
+      source([scaled(7, 1, "uniform", 20, 5000)], false, "new seed 1", "2026-11-10T00:00:00"),
+    ];
+    const [newest, bigger, old] = kdEntries(sets);
+    expect(kdCompare(sets, old.key).find((c) => c.group === "box")!.sqt).toBe(2000);
+    expect(kdCompare(sets, newest.key).find((c) => c.group === "box")!.sqt).toBe(20);
+    expect(kdCompare(sets, bigger.key).find((c) => c.group === "box")!.sqt).toBe(140);
+    expect(kdCompare(sets, undefined)).toEqual([]);
+    expect(kdCompare(sets, "nothing")).toEqual([]);
+  });
+
+  it("finds the entry of a result document that was just fetched", () => {
+    const doc = { label: "kd data seed 1 (run from the page)", runs: [scaled(1, 1, "nested", 40)] };
+    const sets = [source(doc.runs, false, doc.label)];
+    expect(kdKeyOfDoc(doc)).toBe(kdEntries(sets)[0].key);
+    expect(kdKeyOfDoc({ label: "", runs: [] })).toBeUndefined();
   });
 });
 
