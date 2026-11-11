@@ -578,9 +578,11 @@ diameter .1, "before" being the first comparison:
   data with queries at stored points (hundreds to tens of thousands of results) ours takes 0.06 to 0.6 times the
   kd-tree's time (nested: 34 us against 548 us for 71,555 results). Queries that return a few hundred points or fewer
   are still 0.7 to 1.4 times or more, because the boundary of the query dominates.
-- **It is not a fair fight in one respect.** The kd-tree could do the same: nanoflann stores no per-node counts, but a
-  kd-tree whose points sit in tree order can count and copy a wholly-inside subtree the same way. The comparison shows
-  that the quadtree's cells are easy to map to a contiguous run, not that a kd-tree cannot be.
+- **Scope of the comparison.** The kd-tree is nanoflann 2.0.1 as shipped (leaf size 10, its own `findWithinBox`); we
+  did not write a kd-tree of our own or give it a "wholly inside" shortcut. A kd-tree whose points sit in tree order
+  could count and copy a wholly-inside subtree the same way, so the result reads as "faster than nanoflann's box
+  search", not "faster than any kd-tree". Making the baseline equally optimised is out of scope: the aim is to find
+  what nanoflann's search does that ours can improve on, and this is one such thing.
 - **The price.** The arrays need an untraced D = 2 tree, 16 more bytes per point, and a rebuild after updates (the
   one-pass `rebuild()` takes about 26 ms at 100,000 points). The amortized-cost section applies here too: the rebuild
   now also restores the fast range queries.
