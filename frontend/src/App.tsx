@@ -4,21 +4,19 @@ import { CursorTooltip } from "@/components/CursorTooltip";
 import { ErrorText } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CompareTab } from "@/features/compare/CompareTab";
-import { CurvesTab } from "@/features/curves/CurvesTab";
 import { ExploreTab } from "@/features/explore/ExploreTab";
 import { Sidebar, SidebarFrame } from "@/features/explore/sidebar/Sidebar";
+import { ResultsTab } from "@/features/results/ResultsTab";
 import { usePersistentFlag } from "@/lib/usePersistentFlag";
 import { useStore } from "@/state/store";
 
 const TABS = [
   ["explore", "Explore a trace"],
-  ["curves", "Miss curves"],
-  ["compare", "Compare variants"],
+  ["results", "Results"],
 ] as const;
 
-const tabFromHash = () =>
-  location.hash === "#curves" ? "curves" : location.hash === "#compare" ? "compare" : "explore";
+// "#curves" and "#compare" are the two tabs that became Results, so older links still open it.
+const tabFromHash = () => (["#results", "#curves", "#compare"].includes(location.hash) ? "results" : "explore");
 
 // The tab is kept in the URL hash, so a reload or a shared link opens the same one.
 function useHashTab() {
@@ -117,11 +115,8 @@ export function App() {
             onRightOpenChange={setRightOpen}
           />
         </TabsContent>
-        <TabsContent value="curves" forceMount className={content}>
-          <CurvesTab active={tab === "curves"} />
-        </TabsContent>
-        <TabsContent value="compare" forceMount className={content}>
-          <CompareTab active={tab === "compare"} />
+        <TabsContent value="results" forceMount className={content}>
+          <ResultsTab active={tab === "results"} />
         </TabsContent>
       </Tabs>
       <CursorTooltip />

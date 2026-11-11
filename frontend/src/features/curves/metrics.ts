@@ -62,6 +62,11 @@ function passes(r: Run, excluded: Excluded): boolean {
   return DIMENSIONS.every((d) => !excluded[d].includes(settingOf(r, d)));
 }
 
+// The same result sets with the runs of unticked settings left out, for the views that draw one size at a time.
+export function filterSources(sources: Source[], excluded: Excluded): Source[] {
+  return sources.map((s) => ({ ...s, doc: { ...s.doc, runs: s.doc.runs.filter((r) => passes(r, excluded)) } }));
+}
+
 // The values each setting takes in the ticked result sets, sorted.
 export function facets(sources: Source[]): Record<Dimension, string[]> {
   const out = { variant: new Set<string>(), op: new Set<string>(), dist: new Set<string>(), alloc: new Set<string>() };

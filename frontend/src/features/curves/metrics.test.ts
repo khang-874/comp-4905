@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { ResultDoc, Run } from "@/api/client";
-import { allMetrics, collect, facets, metricsOf, NOTHING_EXCLUDED, summarize, type Source } from "./metrics";
+import {
+  allMetrics,
+  collect,
+  facets,
+  filterSources,
+  metricsOf,
+  NOTHING_EXCLUDED,
+  summarize,
+  type Source,
+} from "./metrics";
 
 const L1 = { name: "L1", block: 64, size: 32768, assoc: 8 };
 const run = (n: number, alloc: string, miss: number, hw = true): Run =>
@@ -110,5 +119,12 @@ describe("metrics", () => {
   it("summarizes with the sample standard deviation", () => {
     expect(summarize([5])).toEqual({ mean: 5 });
     expect(summarize([2, 4, 4, 4, 5, 5, 7, 9]).sd).toBeCloseTo(2.138, 3);
+  });
+  it("filters the runs of unticked settings out of every source", () => {
+    const src = [source("a", "", [run(1000, "malloc", 5), run(1000, "arena", 2)])];
+    const kept = filterSources(src, { ...NOTHING_EXCLUDED, alloc: ["malloc"] });
+    expect(kept[0].doc.runs.map((r) => r.config.alloc)).toEqual(["arena"]);
+    expect(kept[0].name).toBe("a.json");
+    expect(src[0].doc.runs).toHaveLength(2); // the input is left as it was
   });
 });

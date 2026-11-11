@@ -59,7 +59,7 @@ export function CacheModelSection() {
               ]),
             ]}
           />
-          <Note>Cache starts empty, so early operations miss more. The Miss curves tab discards a warm-up.</Note>
+          <Note>Cache starts empty, so early operations miss more. The Results tab discards a warm-up.</Note>
         </>
       )}
     </>

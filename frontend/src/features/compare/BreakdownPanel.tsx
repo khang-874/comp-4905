@@ -29,8 +29,7 @@ export function BreakdownPanel({ sources, where }: { sources: Source[]; where: W
       <h2 className="text-sm font-bold">Where the misses are</h2>
       {!rows.length ? (
         <Note>
-          No breakdown at this size. Tick “record where the misses come from” when running a sweep on the Miss curves
-          tab.
+          No breakdown at this size. Tick “record where the misses come from” when running a sweep on the Results tab.
         </Note>
       ) : (
         <>

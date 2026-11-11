@@ -1,19 +1,21 @@
-// Misses per operation as the tree grows. Runs sweeps on the backend and
-// overlays saved result files, including ones produced on other machines.
+// Everything measured, on one page: run a sweep or load saved result files, choose which sets and settings to show,
+// then read the misses against n (the curves) and, below, the same data at one size (variants side by side, where
+// the misses are, updates, the kd-tree). One set of choices drives both, so there is no second place to pick data.
 
 import { useEffect, useMemo, useState } from "react";
+import { CompareSection } from "@/features/compare/CompareSection";
+import { CurveFilters } from "@/features/curves/CurveFilters";
+import { MetricChart } from "@/features/curves/MetricChart";
+import { allMetrics, facets, filterSources, NOTHING_EXCLUDED, type Excluded } from "@/features/curves/metrics";
+import { SweepForm } from "@/features/curves/SweepForm";
 import { useResults } from "@/state/results";
 import { useStore } from "@/state/store";
-import { MetricChart } from "./MetricChart";
-import { CurveFilters } from "./CurveFilters";
-import { allMetrics, facets, NOTHING_EXCLUDED, type Excluded } from "./metrics";
-import { SweepForm } from "./SweepForm";
 
 const DEFAULT_METRIC = "Simulated L1 misses / operation (machine model)";
 
-// `active` is false while the tab is hidden. The charts cannot measure themselves then, so they are
-// left out; the loaded results and chosen metrics are kept.
-export function CurvesTab({ active }: { active: boolean }) {
+// `active` is false while the tab is hidden. The charts cannot measure themselves then, so they are left out; the
+// loaded results and chosen metrics are kept.
+export function ResultsTab({ active }: { active: boolean }) {
   const machine = useStore((s) => s.machine)!;
   const sources = useResults((s) => s.sources);
   const load = useResults((s) => s.load);
@@ -24,6 +26,7 @@ export function CurvesTab({ active }: { active: boolean }) {
   const [metric, setMetric] = useState(DEFAULT_METRIC);
   const metrics = useMemo(() => allMetrics(sources), [sources]);
   const values = useMemo(() => facets(sources), [sources]);
+  const visible = useMemo(() => filterSources(sources, excluded), [sources, excluded]);
 
   useEffect(() => void load(), [load]);
 
@@ -43,6 +46,7 @@ export function CurvesTab({ active }: { active: boolean }) {
           <MetricChart sources={sources} excluded={excluded} metrics={metrics} metric={metric} onMetric={setMetric} />
         )}
       </div>
+      <CompareSection sources={visible} all={sources} metric={metric} active={active} />
     </div>
   );
 }

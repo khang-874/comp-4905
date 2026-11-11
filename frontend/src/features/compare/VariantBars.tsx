@@ -41,8 +41,8 @@ export function VariantBars({ data, metric }: { data: CompareData; metric: strin
       </div>
       {!rows.length ? (
         <Note>
-          No data at this size. Run a sweep with several variants and operations on the Miss curves tab, or tick a
-          result set.
+          No data at this size. Run a sweep with several variants and operations on the Results tab, or tick a result
+          set.
         </Note>
       ) : (
         <>
