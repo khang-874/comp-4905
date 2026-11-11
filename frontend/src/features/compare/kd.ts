@@ -183,7 +183,7 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
     const kd = mean(a.kd);
     cells.push({
       group: a.group,
-      what: a.group === "after updates" ? "after updates" : sizeLabel(a.what), // its row is a nearest-neighbour query
+      what: a.group === "after updates" ? "nearest neighbour after updates" : sizeLabel(a.what), // its row is a nearest-neighbour query
       sqt,
       kd,
       ratio: sqt / kd,

@@ -92,7 +92,7 @@ describe("kd comparison", () => {
       "nearest neighbour",
       "box 10% × 10% · area 1%",
       "erase + insert pairs",
-      "after updates", // the second nearest-neighbour query, on the updated trees
+      "nearest neighbour after updates", // the second nearest-neighbour query, on the updated trees
     ]);
     const box = cells.find((c) => c.group === "box")!;
     expect(box.sqt).toBe(40); // (20 + 60) / 2
