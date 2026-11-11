@@ -33,6 +33,8 @@ describe("kd comparison", () => {
     row("nn", "nearest neighbour", "kd", "eps 0.0", 100),
     row("update", "erase + insert pairs", "sqt", "ns per update", 900),
     row("update", "erase + insert pairs", "kd", "logarithmic forest", 450),
+    row("after updates", "nearest neighbour", "sqt", "eps 0", 400),
+    row("after updates", "nearest neighbour", "kd", "logarithmic forest, eps 0", 200),
     row("after updates", "nearest neighbour", "sqt rebuilt", "", 10),
   ];
   const scaled = (factor: number, seed: number, dist = "uniform", leaf: number | undefined = 20, n = 1000) => {
@@ -76,7 +78,12 @@ describe("kd comparison", () => {
     const sets = [source([scaled(1, 1)], false, "x seed 1"), source([scaled(3, 2)], false, "x seed 2")];
     const [entry] = kdEntries(sets);
     const cells = kdCompare(sets, entry.key);
-    expect(cells.map((c) => c.what)).toEqual(["nearest neighbour", "box side 0.1", "erase + insert pairs"]);
+    expect(cells.map((c) => c.what)).toEqual([
+      "nearest neighbour",
+      "box side 0.1",
+      "erase + insert pairs",
+      "after updates", // the second nearest-neighbour query, on the updated trees
+    ]);
     const box = cells.find((c) => c.group === "box")!;
     expect(box.sqt).toBe(40); // (20 + 60) / 2
     expect(box.kd).toBe(160);
