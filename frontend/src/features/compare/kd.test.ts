@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { KdRow, MixedRow, ResultDoc, Run } from "@/api/client";
 import type { Source } from "@/features/curves/metrics";
 import {
+  countLabel,
   kdCompare,
   kdEntries,
   kdKeyOfDoc,
@@ -123,6 +124,13 @@ describe("kd comparison", () => {
     expect(sizeLabel("box side 0.100")).toBe("box 10% × 10% · area 1%");
     expect(sizeLabel("ball diameter 0.1")).toBe("ball 10% across · area 0.79%");
     expect(sizeLabel("nearest neighbour")).toBe("nearest neighbour");
+  });
+
+  it("says how much each time was measured over", () => {
+    expect(countLabel({ group: "box", queries: 2000 })).toBe("2,000 queries");
+    expect(countLabel({ group: "update", queries: 2000000 })).toBe("2,000,000 updates");
+    expect(countLabel({ group: "build", queries: 0 })).toBe("one build");
+    expect(countLabel({ group: "nn", queries: undefined })).toBe("");
   });
 
   it("groups entries into result sets and resolves the settings inside one set", () => {

@@ -172,6 +172,7 @@ export interface KdRow {
   structure: string; // "sqt", "kd", or "sqt rebuilt"
   detail: string;
   ns_per_op: number;
+  queries?: number; // queries (or updates) timed; 0 for a build
   results_per_op?: number;
   mismatch?: number; // of 50 sampled queries, how many disagree with the other structure
 }

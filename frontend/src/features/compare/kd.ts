@@ -143,6 +143,17 @@ export function sizeLabel(what: string): string {
   return what;
 }
 
+// How much each time was measured over, for under the bar's name.
+export function countLabel(c: Pick<KdCell, "group" | "queries">): string {
+  if (c.group === "build") return "one build";
+  if (c.queries === undefined) return "";
+  const unit = c.group === "update" ? "update" : "quer";
+  const n = c.queries.toLocaleString("en-US");
+  return unit === "update"
+    ? `${n} update${c.queries === 1 ? "" : "s"}`
+    : `${n} ${c.queries === 1 ? "query" : "queries"}`;
+}
+
 export interface KdCell {
   group: string;
   what: string;
@@ -150,6 +161,7 @@ export interface KdCell {
   kd: number;
   ratio: number; // sqt / kd: below 1 the quadtree is faster
   results?: number;
+  queries?: number; // how many queries (updates for the update row) each time was measured over
   runs: number;
 }
 
@@ -159,7 +171,10 @@ const wanted = (r: KdRow) =>
   (["", "eps 0", "eps 0.0", "eps 0.0, ball query"].includes(r.detail) || ["update", "build"].includes(r.group));
 
 export function kdCompare(sources: Source[], key: string | undefined): KdCell[] {
-  const acc = new Map<string, { group: string; what: string; sqt: number[]; kd: number[]; results: number[] }>();
+  const acc = new Map<
+    string,
+    { group: string; what: string; sqt: number[]; kd: number[]; results: number[]; queries: number[] }
+  >();
   const matching = kdRuns(sources).filter((m) => m.key === key);
   for (const { run } of matching) {
     if (!run.kd) continue;
@@ -169,9 +184,10 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
       const side = wanted(r) ? "sqt" : r.structure === "kd" ? "kd" : undefined;
       if (!side || first.has(`${id}|${side}`)) continue; // the first matching row of this run
       first.add(`${id}|${side}`);
-      const a = acc.get(id) ?? { group: r.group, what: r.what, sqt: [], kd: [], results: [] };
+      const a = acc.get(id) ?? { group: r.group, what: r.what, sqt: [], kd: [], results: [], queries: [] };
       a[side].push(r.ns_per_op);
       if (side === "kd" && r.results_per_op !== undefined) a.results.push(r.results_per_op);
+      if (side === "kd" && r.queries !== undefined) a.queries.push(r.queries);
       acc.set(id, a);
     }
   }
@@ -188,6 +204,7 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
       kd,
       ratio: sqt / kd,
       results: a.results.length ? mean(a.results) : undefined,
+      queries: a.queries.length ? Math.round(mean(a.queries)) : undefined,
       runs: Math.min(a.sqt.length, a.kd.length),
     });
   }

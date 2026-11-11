@@ -10,7 +10,7 @@ import type { Source } from "@/features/curves/metrics";
 import { GRID, INK_2, SERIES } from "@/lib/colors";
 import { fmt, fmtN } from "@/lib/format";
 import { useResults } from "@/state/results";
-import { KD_DIMS, kdCompare, kdEntries, kdResolve, kdSets, type KdDim, type KdPick } from "./kd";
+import { KD_DIMS, countLabel, kdCompare, kdEntries, kdResolve, kdSets, type KdDim, type KdPick } from "./kd";
 import { KdRunner } from "./KdRunner";
 
 const FASTER = SERIES[0];
@@ -102,7 +102,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
           <ChartContainer
             config={config}
             className="aspect-auto w-full"
-            style={{ height: 34 + data.length * 20 }}
+            style={{ height: 34 + data.length * 30 }}
             aria-label="Time ratio per query"
           >
             <BarChart
@@ -125,7 +125,28 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                 type="category"
                 dataKey="what"
                 width={200}
-                tick={tick}
+                tick={({
+                  x: tx,
+                  y,
+                  payload,
+                }: {
+                  x?: number | string;
+                  y?: number | string;
+                  payload?: { value: string };
+                }) => {
+                  const x = Number(tx);
+                  const c = data.find((d) => d.what === payload?.value);
+                  return (
+                    <text x={x - 4} y={Number(y)} textAnchor="end" {...tick}>
+                      <tspan x={x - 4} dy="-0.15em">
+                        {payload?.value}
+                      </tspan>
+                      <tspan x={x - 4} dy="1.25em" fontSize={10} opacity={0.75}>
+                        {c ? countLabel(c) : ""}
+                      </tspan>
+                    </text>
+                  );
+                }}
                 tickLine={false}
                 axisLine={false}
                 interval={0}
@@ -147,6 +168,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                           </div>
                           <div>
                             ratio <b>{c.ratio.toFixed(2)}</b>
+                            {c.queries !== undefined && <> · {countLabel(c)}</>}
                             {c.results !== undefined && <> · {fmt(c.results)} results</>}
                             {c.runs > 1 && <> · mean of {c.runs} runs</>}
                           </div>
