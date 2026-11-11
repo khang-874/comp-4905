@@ -38,6 +38,7 @@ export interface KdWhere {
   dist: string;
   queryMode: string;
   leaf: number;
+  set?: string; // a result set to draw; the newest one when absent or when it has no data for these settings
 }
 
 export interface KdChoices {
@@ -80,7 +81,14 @@ export interface KdUsed {
   olderSets: number; // other sets with the same settings that were left out
 }
 
-export function kdCompare(sources: Source[], where: KdWhere): { cells: KdCell[]; used?: KdUsed } {
+// A result set that has data for the chosen settings.
+export interface KdSet {
+  set: string;
+  created: string;
+  seeds: number[];
+}
+
+export function kdCompare(sources: Source[], where: KdWhere): { cells: KdCell[]; used?: KdUsed; sets: KdSet[] } {
   const acc = new Map<string, { group: string; what: string; sqt: number[]; kd: number[]; results: number[] }>();
   const matching = kdRuns(sources).filter(
     ({ run, leaf }) =>
@@ -92,13 +100,15 @@ export function kdCompare(sources: Source[], where: KdWhere): { cells: KdCell[];
   );
   const newest = new Map<string, string>(); // set -> its newest file's time
   for (const m of matching) if ((newest.get(m.set) ?? "") < m.created) newest.set(m.set, m.created);
-  const chosen = [...newest].sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0))[0];
+  const seedsOf = (set: string) =>
+    [...new Set(matching.filter((m) => m.set === set).map((m) => m.run.config.seed ?? 1))].sort((x, y) => x - y);
+  const byNewest = [...newest].sort((x, y) => (x[1] < y[1] ? 1 : x[1] > y[1] ? -1 : 0));
+  const sets: KdSet[] = byNewest.map(([set, created]) => ({ set, created, seeds: seedsOf(set) }));
+  const chosen = byNewest.find(([set]) => set === where.set) ?? byNewest[0];
   const used: KdUsed | undefined = chosen && {
     set: chosen[0],
     created: chosen[1],
-    seeds: [...new Set(matching.filter((m) => m.set === chosen[0]).map((m) => m.run.config.seed ?? 1))].sort(
-      (a, b) => a - b,
-    ),
+    seeds: seedsOf(chosen[0]),
     olderSets: newest.size - 1,
   };
   for (const { run, set } of matching) {
@@ -132,7 +142,7 @@ export function kdCompare(sources: Source[], where: KdWhere): { cells: KdCell[];
     });
   }
   const rank = (g: string) => (KD_GROUPS.includes(g) ? KD_GROUPS.indexOf(g) : KD_GROUPS.length);
-  return { cells: cells.sort((x, y) => rank(x.group) - rank(y.group)), used };
+  return { cells: cells.sort((x, y) => rank(x.group) - rank(y.group)), used, sets };
 }
 
 export interface MixedWhere {

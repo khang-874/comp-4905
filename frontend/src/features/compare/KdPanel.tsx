@@ -24,7 +24,7 @@ const pick = <T,>(wanted: T | undefined, options: T[]): T | undefined =>
 export function KdPanel({ sources }: { sources: Source[] }) {
   const add = useResults((st) => st.add);
   const options = useMemo(() => kdChoices(sources), [sources]);
-  const [want, setWant] = useState<{ n?: number; dist?: string; mode?: string; leaf?: number }>({});
+  const [want, setWant] = useState<{ n?: number; dist?: string; mode?: string; leaf?: number; set?: string }>({});
   const n = pick(want.n, options.ns.includes(100000) ? [100000, ...options.ns] : options.ns);
   const dist = pick(want.dist, options.dists);
   const queryMode = pick(
@@ -32,13 +32,14 @@ export function KdPanel({ sources }: { sources: Source[] }) {
     options.queryModes.includes("data") ? ["data", ...options.queryModes] : options.queryModes,
   );
   const leaf = pick(want.leaf, options.leaves.includes(20) ? [20, ...options.leaves] : options.leaves);
-  const { cells, used } = useMemo(
+  const { cells, used, sets } = useMemo(
     () =>
       n !== undefined && dist && queryMode && leaf !== undefined
-        ? kdCompare(sources, { n, dist, queryMode, leaf })
-        : { cells: [], used: undefined },
-    [sources, n, dist, queryMode, leaf],
+        ? kdCompare(sources, { n, dist, queryMode, leaf, set: want.set })
+        : { cells: [], used: undefined, sets: [] },
+    [sources, n, dist, queryMode, leaf, want.set],
   );
+  const when = (iso: string) => iso.slice(0, 16).replace("T", " ");
   const data = cells.map((c) => ({ ...c, x: Math.log2(Math.min(16, Math.max(1 / 16, c.ratio))) }));
   const config: ChartConfig = { x: { label: "time ratio" } };
   const tick = { fontSize: 11, fill: INK_2 };
@@ -96,12 +97,21 @@ export function KdPanel({ sources }: { sources: Source[] }) {
             </span>
           </div>
           {used && (
-            <div className="mt-1 text-xs text-muted-foreground">
-              Drawn from <b className="font-semibold text-foreground">{used.set}</b>, made{" "}
-              {used.created.slice(0, 16).replace("T", " ")},{" "}
-              {used.seeds.length === 1 ? `seed ${used.seeds[0]}` : `seeds ${used.seeds.join(", ")} (averaged)`}.
-              {used.olderSets > 0 &&
-                ` ${used.olderSets} older result set${used.olderSets > 1 ? "s" : ""} with these settings ${used.olderSets > 1 ? "are" : "is"} not used.`}
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              result set
+              <Choice
+                value={used.set}
+                onChange={(v) => setWant((w) => ({ ...w, set: v }))}
+                options={sets.map(
+                  (x, i) =>
+                    [
+                      x.set,
+                      `${x.set} · ${when(x.created)} · ${x.seeds.length === 1 ? `seed ${x.seeds[0]}` : `seeds ${x.seeds.join(", ")}`}${i === 0 ? " (newest)" : ""}`,
+                    ] as [string, string],
+                )}
+                className="w-auto max-w-full"
+              />
+              {used.seeds.length > 1 ? "seeds are averaged" : ""}
             </div>
           )}
           <div className="mt-0.5 mb-1 text-xs text-muted-foreground">

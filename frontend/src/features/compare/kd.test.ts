@@ -79,6 +79,28 @@ describe("kd comparison", () => {
     expect(kdCompare(sets, { n: 9, dist: "uniform", queryMode: "data", leaf: 20 }).used).toBeUndefined();
   });
 
+  it("lists the sets, newest first, and draws a chosen older one on its own", () => {
+    const old = kdRun(
+      "uniform",
+      "data",
+      10,
+      rows.map((x) => ({ ...x, ns_per_op: x.ns_per_op * 5 })),
+    );
+    const now = kdRun("uniform", "data", 10, rows);
+    const sets = [
+      source([old], false, "kd3 data seed 1", "2026-11-09T18:00:00"),
+      source([now], false, "kdleaf 10 data seed 1", "2026-11-10T10:00:00"),
+    ];
+    const where = { n: 1000, dist: "uniform", queryMode: "data", leaf: 10 };
+    const all = kdCompare(sets, where);
+    expect(all.sets.map((x) => x.set)).toEqual(["kdleaf 10 data", "kd3 data"]);
+    expect(all.used?.set).toBe("kdleaf 10 data");
+    const prev = kdCompare(sets, { ...where, set: "kd3 data" });
+    expect(prev.used).toMatchObject({ set: "kd3 data", olderSets: 1 });
+    expect(prev.cells.find((c) => c.group === "box")!.sqt).toBe(100);
+    expect(kdCompare(sets, { ...where, set: "nothing" }).used?.set).toBe("kdleaf 10 data"); // falls back to the newest
+  });
+
   it("averages seeds and ignores other leaf sizes", () => {
     const two = [
       source([
