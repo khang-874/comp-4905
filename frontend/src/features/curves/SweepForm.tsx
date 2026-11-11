@@ -144,8 +144,8 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
   const variantNames = m.variants ?? ["baseline"];
   const [variants, setVariants] = useState(["baseline"]);
   const [ops, setOps] = useState(m.operations.slice(0, 1));
-  const [breakdown, setBreakdown] = useState(false);
-  const [churn, setChurn] = useState(false);
+  const [breakdown, setBreakdown] = useState(true);
+  const [churn, setChurn] = useState(true);
   const [Bs, setBs] = useState("64,4096");
   const [Ms, setMs] = useState("32768");
   const [hardware, setHardware] = useState(true);
