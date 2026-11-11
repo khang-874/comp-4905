@@ -21,6 +21,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(n: numbe
   const [dist, setDist] = useState("all");
   const [mode, setMode] = useState("both");
   const [leaf, setLeaf] = useState(20);
+  const [seed, setSeed] = useState(1);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -40,7 +41,8 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(n: numbe
           dists: [d],
           query_modes: [m],
           kd_leaf: leaf,
-          label: `kd ${m} (run from the page)`,
+          seed,
+          label: `kd ${m} seed ${seed} (run from the page)`,
         });
         props.onResult(doc);
         props.onRan(n, leaf);
@@ -94,6 +96,15 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(n: numbe
           onChange={(v) => setLeaf(Number(v))}
           options={LEAVES.map((x) => [String(x), String(x)] as [string, string])}
           className="w-20"
+        />
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        seed
+        <Choice
+          value={String(seed)}
+          onChange={(v) => setSeed(Number(v))}
+          options={[1, 2, 3, 4, 5].map((x) => [String(x), String(x)] as [string, string])}
+          className="w-16"
         />
       </span>
       <Button size="sm" disabled={busy || !dists.length} onClick={go}>

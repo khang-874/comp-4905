@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ExploreTab } from "@/features/explore/ExploreTab";
 import { Sidebar, SidebarFrame } from "@/features/explore/sidebar/Sidebar";
+import { KdTab } from "@/features/kd/KdTab";
 import { ResultsTab } from "@/features/results/ResultsTab";
 import { usePersistentFlag } from "@/lib/usePersistentFlag";
 import { useStore } from "@/state/store";
@@ -13,10 +14,12 @@ import { useStore } from "@/state/store";
 const TABS = [
   ["explore", "Explore a trace"],
   ["results", "Results"],
+  ["kd", "Against a kd-tree"],
 ] as const;
 
 // "#curves" and "#compare" are the two tabs that became Results, so older links still open it.
-const tabFromHash = () => (["#results", "#curves", "#compare"].includes(location.hash) ? "results" : "explore");
+const tabFromHash = () =>
+  location.hash === "#kd" ? "kd" : ["#results", "#curves", "#compare"].includes(location.hash) ? "results" : "explore";
 
 // The tab is kept in the URL hash, so a reload or a shared link opens the same one.
 function useHashTab() {
@@ -117,6 +120,9 @@ export function App() {
         </TabsContent>
         <TabsContent value="results" forceMount className={content}>
           <ResultsTab active={tab === "results"} />
+        </TabsContent>
+        <TabsContent value="kd" forceMount className={content}>
+          <KdTab active={tab === "kd"} />
         </TabsContent>
       </Tabs>
       <CursorTooltip />

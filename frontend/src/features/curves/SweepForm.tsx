@@ -159,9 +159,6 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
           allocs: ownMemory ? ["arena"] : allocs,
           variants,
           ops,
-          // The kd-tree comparison is attached to the tower32 runs (the server leaves the others alone).
-          kd: variants.includes("tower32"),
-          kd_leaf: 20,
           // Always recorded; the update measurement is of locate, so the server refuses it without that operation.
           breakdown: true,
           churn: ops.includes("locate") ? [0, 0.1, 0.25, 0.5, 1, 2] : [],
@@ -234,7 +231,7 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
       </div>
       <Note className="mt-2">
         Every sweep also measures hardware counters, records where the misses come from and, when locate is among the
-        operations, the cost of updates (slow for large n). With tower32 chosen it also runs the kd-tree comparison.
+        operations, the cost of updates (slow for large n).
       </Note>
       <div className="mt-2 flex flex-wrap items-center gap-2.5">
         <Button size="sm" disabled={busy || !variants.length || !ops.length || !sizes.length} onClick={go}>

@@ -1,14 +1,13 @@
 // Everything measured, on one page: run a sweep or load saved result files, choose which sets and settings to show,
 // then pick a view in the one dropdown: a metric against n (misses, run time, ...), where the misses are by skip
-// level, locate cost as the tree is updated, or the update-and-query workload. The comparison with a kd-tree is a bar
-// chart of its own below. One set of choices drives all of it, so there is no second place to pick data.
+// level, locate cost as the tree is updated, or the update-and-query workload. The comparison with a kd-tree has its
+// own tab. One set of choices drives all of it, so there is no second place to pick data.
 
 import { useEffect, useMemo, useState } from "react";
 import { Choice } from "@/components/Field";
 import { Note } from "@/components/StatTable";
 import { BreakdownPanel } from "@/features/compare/BreakdownPanel";
 import { ChurnPanel } from "@/features/compare/ChurnPanel";
-import { KdPanel } from "@/features/compare/KdPanel";
 import { MixedPanel } from "@/features/compare/MixedPanel";
 import { useOneSize } from "@/features/compare/useOneSize";
 import { CurveFilters } from "@/features/curves/CurveFilters";
@@ -87,7 +86,6 @@ export function ResultsTab({ active }: { active: boolean }) {
           )}
         </div>
       </div>
-      <div className="mt-2.5">{active && <KdPanel sources={sources} />}</div>
     </div>
   );
 }

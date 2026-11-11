@@ -72,7 +72,7 @@ single values in the run configuration; at most 200 runs). Further fields: `Bs`,
 sizes), `hardware` (also measure counters), `repeats` (default 3), `breakdown` (also record where the misses come
 from, as `sqt_bench --mode breakdown`), `churn` (an array of update fractions, for example `[0, 0.1, 0.25, 0.5, 1, 2]`:
 also measure locate misses after that many updates, as `sqt_bench --mode churn`; it is attached to the runs whose
-operation is `locate`, so `ops` must include `locate`), `kd` (true: also run the nanoflann comparison of `/api/kd`, with `kd_leaf`, at each size and distribution of the `tower32` runs on `arena` memory; it is attached as `kd` to the `locate` run, or to the first operation when `locate` is not among them), `label`, `save` (write to the results directory). Returns a
+operation is `locate`, so `ops` must include `locate`), `kd` (true: also run the nanoflann comparison of `/api/kd`, with `kd_leaf`, at each size and distribution of the `tower32` runs on `arena` memory; it is attached as `kd` to the `locate` run, or to the first operation when `locate` is not among them; the web page no longer sets it, the kd tab calls `/api/kd` instead), `label`, `save` (write to the results directory). Returns a
 result document; `file` is set when saved. A variant other than `baseline` with an `alloc` other than `arena` is
 rejected.
 
