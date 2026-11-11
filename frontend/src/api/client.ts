@@ -258,6 +258,7 @@ export const api = {
     call<OpResponse>("POST", "/api/op", req),
   simulate: (req: SimRequest) => call<SimResponse>("POST", "/api/simulate", req),
   sweep: (req: Record<string, unknown>) => call<ResultDoc>("POST", "/api/sweep", req),
+  kd: (req: Record<string, unknown>) => call<ResultDoc>("POST", "/api/kd", req),
   resultFiles: () => call<{ files: string[] }>("GET", "/api/results"),
   resultFile: (name: string) => call<ResultDoc>("GET", `/api/results/${encodeURIComponent(name)}`),
 };

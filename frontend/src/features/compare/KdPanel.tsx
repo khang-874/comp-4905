@@ -9,7 +9,9 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import type { Source } from "@/features/curves/metrics";
 import { GRID, INK_2, SERIES } from "@/lib/colors";
 import { fmt, fmtN } from "@/lib/format";
+import { useResults } from "@/state/results";
 import { kdChoices, kdCompare } from "./kd";
+import { KdRunner } from "./KdRunner";
 
 const FASTER = SERIES[0];
 const SLOWER = SERIES[1];
@@ -20,6 +22,7 @@ const pick = <T,>(wanted: T | undefined, options: T[]): T | undefined =>
   wanted !== undefined && options.includes(wanted) ? wanted : options[0];
 
 export function KdPanel({ sources }: { sources: Source[] }) {
+  const add = useResults((st) => st.add);
   const options = useMemo(() => kdChoices(sources), [sources]);
   const [want, setWant] = useState<{ n?: number; dist?: string; mode?: string; leaf?: number }>({});
   const n = pick(want.n, options.ns.includes(100000) ? [100000, ...options.ns] : options.ns);
@@ -43,9 +46,11 @@ export function KdPanel({ sources }: { sources: Source[] }) {
   return (
     <div className="rounded-md border bg-card px-3 py-2.5">
       <h2 className="text-sm font-bold">Against a kd-tree (nanoflann)</h2>
+      <div className="mt-1" />
+      <KdRunner onResult={add} onRan={(n, leaf) => setWant((w) => ({ ...w, n, leaf }))} />
       {!cells.length ? (
         <Note>
-          No kd-tree comparison in the result files. Run{" "}
+          No kd-tree comparison in the result files yet. Press “Run comparison” above, or run{" "}
           <code>sqt_bench --mode kd --variant tower32 --alloc arena</code>.
         </Note>
       ) : (

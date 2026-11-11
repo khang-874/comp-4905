@@ -76,6 +76,8 @@ RunConfig config_from(const json& j, RunConfig cfg = {}) {
   cfg.seed = j.value("seed", cfg.seed);
   cfg.eps = j.value("eps", cfg.eps);
   cfg.range_frac = j.value("range_frac", cfg.range_frac);
+  cfg.kd_leaf = j.value("kd_leaf", cfg.kd_leaf);
+  if (cfg.kd_leaf < 1 || cfg.kd_leaf > 1000) throw BadRequest("kd_leaf must be between 1 and 1000");
   if (cfg.n > kMaxPoints) throw BadRequest("n is too large");
   if (std::string err = validate(cfg); !err.empty()) throw BadRequest(err);
   return cfg;
@@ -277,6 +279,38 @@ json simulate_session(const Session& s, const json& body, const MachineInfo& mac
           {"by_node", {{"id", nid}, {"accesses", nacc}, {"misses", nmiss}}}};
 }
 
+// nanoflann's kd-tree against the tower32 tree at cfg.n points (sqt_bench --mode kd). Not pinned to a CPU: the server
+// does not choose one, so these numbers are noisier than the command line's.
+json kd_run(const RunConfig& cfg) {
+  if (cfg.n > 2000000) throw BadRequest("the kd-tree comparison is limited to 2,000,000 points");
+  try {
+    return run_kd(cfg, -1);
+  } catch (const std::invalid_argument& e) {
+    throw BadRequest(e.what());
+  }
+}
+
+// The kd-tree comparison for every distribution and query mode asked for, as a result document.
+json kd_comparison(const json& body, const MachineInfo& machine, const std::string& results_dir) {
+  RunConfig base = config_from(body);
+  base.variant = "tower32";
+  base.alloc = "arena";
+  base.op = "locate";
+  auto dists = body.value("dists", std::vector<std::string>{base.dist});
+  auto modes = body.value("query_modes", std::vector<std::string>{base.query_mode});
+  if (dists.empty() || modes.empty() || dists.size() * modes.size() > 8)
+    throw BadRequest("ask for 1 to 8 combinations of distribution and query mode");
+  json runs = json::array();
+  for (const auto& dist : dists)
+    for (const auto& mode : modes) {
+      RunConfig cfg = config_from({{"dist", dist}, {"query_mode", mode}}, base);
+      runs.push_back({{"config", to_json(cfg)}, {"kd", kd_run(cfg)}});
+    }
+  json doc = make_result(machine, body.value("label", ""), std::move(runs));
+  if (body.value("save", false) && !results_dir.empty()) doc["file"] = save_result(doc, results_dir);
+  return doc;
+}
+
 // A grid of fresh experiments, optionally with hardware counters, the miss breakdown, and the locate cost after
 // updates (the last one is attached to the runs whose operation is locate).
 json sweep(const json& body, const MachineInfo& machine, const std::string& results_dir) {
@@ -291,6 +325,10 @@ json sweep(const json& body, const MachineInfo& machine, const std::string& resu
   bool hardware = body.value("hardware", false);
   bool breakdown = body.value("breakdown", false);
   auto churn = body.value("churn", std::vector<double>{});
+  // The kd-tree comparison, attached to the tower32 runs on arena memory whose operation is locate (or the first
+  // operation, when locate is not among them), so each size and distribution is compared once.
+  bool kd = body.value("kd", false);
+  const std::string kd_op = std::find(ops.begin(), ops.end(), "locate") != ops.end() ? "locate" : (ops.empty() ? "" : ops.front());
   if (ns.size() * dists.size() * allocs.size() * variants.size() * ops.size() > 200)
     throw BadRequest("too many runs in one sweep");
   if (!churn.empty() && std::find(ops.begin(), ops.end(), "locate") == ops.end())
@@ -308,6 +346,7 @@ json sweep(const json& body, const MachineInfo& machine, const std::string& resu
             json run = {{"config", to_json(cfg)}, {"sim", run_simulated(cfg, models)}};
             if (hardware) run["hw"] = run_hardware(cfg, body.value("repeats", 3), -1);
             if (breakdown) run["breakdown"] = run_breakdown(cfg, models[0]);
+            if (kd && variant == "tower32" && alloc == "arena" && op == kd_op) run["kd"] = kd_run(cfg);
             if (!churn.empty() && op == "locate") {
               try {
                 run["churn"] = run_churn(cfg, models, churn);
@@ -388,6 +427,9 @@ int main(int argc, char** argv) {
            }));
   srv.Post("/api/sweep",
            api([&](const json& b, const httplib::Request&) { return sweep(b, machine, opt["results"]); }));
+  srv.Post("/api/kd", api([&](const json& b, const httplib::Request&) {
+             return kd_comparison(b, machine, opt["results"]);
+           }));
 
   // Saved result files, from this or any other machine.
   srv.Get("/api/results", api([&](const json&, const httplib::Request&) {

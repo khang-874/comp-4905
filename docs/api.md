@@ -72,9 +72,17 @@ single values in the run configuration; at most 200 runs). Further fields: `Bs`,
 sizes), `hardware` (also measure counters), `repeats` (default 3), `breakdown` (also record where the misses come
 from, as `sqt_bench --mode breakdown`), `churn` (an array of update fractions, for example `[0, 0.1, 0.25, 0.5, 1, 2]`:
 also measure locate misses after that many updates, as `sqt_bench --mode churn`; it is attached to the runs whose
-operation is `locate`, so `ops` must include `locate`), `label`, `save` (write to the results directory). Returns a
+operation is `locate`, so `ops` must include `locate`), `kd` (true: also run the nanoflann comparison of `/api/kd`, with `kd_leaf`, at each size and distribution of the `tower32` runs on `arena` memory; it is attached as `kd` to the `locate` run, or to the first operation when `locate` is not among them), `label`, `save` (write to the results directory). Returns a
 result document; `file` is set when saved. A variant other than `baseline` with an `alloc` other than `arena` is
 rejected.
+
+### `POST /api/kd`
+The kd-tree comparison of `sqt_bench --mode kd`: the `tower32` tree (built in one pass, arena memory) against nanoflann's
+kd-tree at `n` points (at most 2,000,000), for every combination of `dists` and `query_modes` (`data` or `uniform`; at
+most 8). `kd_leaf` (1 to 1000, default 10) is the kd-tree's leaf size; `seed`, `label` and `save` as for a sweep. Returns
+a result document with one run per combination, each `{ "config": ..., "kd": ... }` (the `kd` section is described
+under Result files). The run is not pinned to a CPU, so it is noisier than the command line's `--pin`; the server
+does nothing else while it runs (about 6 s per combination at 100,000 points, 35 s at 1,000,000).
 
 ### `GET /api/results`, `GET /api/results/<name>.json`
 List and read saved result documents.
@@ -150,7 +158,7 @@ Two more sections are written by `sqt_bench` only (not by the server's sweeps) a
                        "query_ns": 261701, "rebuild_ns_per_round": 229701 }, ... ] }
 ```
 
-`kd` is `--mode kd` (nanoflann against the skip quadtree; `kd_leaf` is its leaf size, `--kd-leaf`, absent in files made
+`kd` is `--mode kd`, `/api/kd`, or a sweep with `kd` (nanoflann against the skip quadtree; `kd_leaf` is its leaf size, `--kd-leaf`, absent in files made
 before the option existed, where it is 10; `group` is build, locate, nn, box, ball, update or "after updates") and
 `mixed` is `--mode mixed` (rounds of erase-insert pairs and one listing box query; `rebuild_every` 0 is never). `walk`
 (`--mode walk`) holds per-result time, cycles, instructions and branch misses of range queries. Times are wall
