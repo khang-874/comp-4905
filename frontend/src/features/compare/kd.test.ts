@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { KdRow, MixedRow, ResultDoc, Run } from "@/api/client";
 import type { Source } from "@/features/curves/metrics";
-import { kdCompare, kdEntries, kdKeyOfDoc, kdResolve, kdSets, leafOf, mixedChoices, mixedSeries } from "./kd";
+import {
+  kdCompare,
+  kdEntries,
+  kdKeyOfDoc,
+  kdResolve,
+  kdSets,
+  leafOf,
+  sizeLabel,
+  mixedChoices,
+  mixedSeries,
+} from "./kd";
 
 const row = (group: string, what: string, structure: string, detail: string, ns: number, results?: number): KdRow => ({
   group,
@@ -80,7 +90,7 @@ describe("kd comparison", () => {
     const cells = kdCompare(sets, entry.key);
     expect(cells.map((c) => c.what)).toEqual([
       "nearest neighbour",
-      "box side 0.1",
+      "box 10% × 10% of the width (area 1%)",
       "erase + insert pairs",
       "after updates", // the second nearest-neighbour query, on the updated trees
     ]);
@@ -104,6 +114,15 @@ describe("kd comparison", () => {
     expect(kdCompare(sets, bigger.key).find((c) => c.group === "box")!.sqt).toBe(140);
     expect(kdCompare(sets, undefined)).toEqual([]);
     expect(kdCompare(sets, "nothing")).toEqual([]);
+  });
+
+  it("names query sizes as fractions of the width and the area", () => {
+    expect(sizeLabel("box side 0.1, aspect 1")).toBe("box 10% × 10% of the width (area 1%), aspect 1");
+    expect(sizeLabel("box side 0.001, aspect 1")).toBe("box 0.1% × 0.1% of the width (area 0.0001%), aspect 1");
+    expect(sizeLabel("box side 0.1, aspect 100")).toBe("box 100% × 1% of the width (area 1%), aspect 100");
+    expect(sizeLabel("box side 0.100")).toBe("box 10% × 10% of the width (area 1%)");
+    expect(sizeLabel("ball diameter 0.1")).toBe("ball 10% of the width across (area 0.79%)");
+    expect(sizeLabel("nearest neighbour")).toBe("nearest neighbour");
   });
 
   it("groups entries into result sets and resolves the settings inside one set", () => {

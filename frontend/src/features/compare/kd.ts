@@ -121,6 +121,28 @@ export function kdKeyOfDoc(doc: { label: string; runs: Run[] }): string | undefi
   return run && keyOf(setOf(doc), run, leafOf(run, doc.label));
 }
 
+// A fraction as a percentage with two or three significant digits: 0.001 -> "0.1%".
+const pct = (f: number, digits = 3) => `${Number((f * 100).toPrecision(digits))}%`;
+
+// The names the benchmark gives its queries, as sizes of the whole space: "box side 0.1, aspect 1" is a box 10% of the
+// width wide and 10% tall, which is 1% of the area. Other names are left as they are.
+export function sizeLabel(what: string): string {
+  const box = /^box side ([\d.]+)(?:, aspect ([\d.]+))?$/.exec(what);
+  if (box) {
+    const s = Number(box[1]);
+    const a = Number(box[2] ?? 1);
+    const w = Math.min(1, s * Math.sqrt(a)); // as in the benchmark
+    const h = s / Math.sqrt(a);
+    return `box ${pct(w)} × ${pct(h)} of the width (area ${pct(w * h, 2)})` + (box[2] ? `, aspect ${a}` : "");
+  }
+  const ball = /^ball diameter ([\d.]+)$/.exec(what);
+  if (ball) {
+    const s = Number(ball[1]);
+    return `ball ${pct(s)} of the width across (area ${pct((Math.PI / 4) * s * s, 2)})`;
+  }
+  return what;
+}
+
 export interface KdCell {
   group: string;
   what: string;
@@ -161,7 +183,7 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
     const kd = mean(a.kd);
     cells.push({
       group: a.group,
-      what: a.group === "after updates" ? "after updates" : a.what, // its row is a nearest-neighbour query
+      what: a.group === "after updates" ? "after updates" : sizeLabel(a.what), // its row is a nearest-neighbour query
       sqt,
       kd,
       ratio: sqt / kd,

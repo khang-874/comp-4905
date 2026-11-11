@@ -9,7 +9,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import type { Source } from "@/features/curves/metrics";
 import { GRID, INK_2, SERIES } from "@/lib/colors";
 import { fmt } from "@/lib/format";
-import { mixedChoices, mixedSeries } from "./kd";
+import { mixedChoices, mixedSeries, sizeLabel } from "./kd";
 
 const key = (i: number) => `s${i}`;
 const policy = (every: number) => (every === 0 ? "never rebuild" : `rebuild every ${fmt(every)} pairs`);
@@ -65,7 +65,7 @@ export function MixedPanel({ sources }: { sources: Source[] }) {
               <Choice
                 value={what ?? ""}
                 onChange={(v) => setWant((w) => ({ ...w, what: v }))}
-                options={options.whats}
+                options={options.whats.map((w) => [w, sizeLabel(w)] as [string, string])}
                 className="w-40"
               />
             </span>
