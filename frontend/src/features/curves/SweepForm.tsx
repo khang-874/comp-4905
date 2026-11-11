@@ -1,15 +1,12 @@
 // The sweep request: which sizes, distributions and allocators to run.
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { api, type Machine, type ResultDoc } from "@/api/client";
 import { TextInput } from "@/components/Field";
 import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fmtN } from "@/lib/format";
-import { parseCount } from "./sizes";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { AddSize, Chips, OneOf, Row } from "@/components/Chips";
 
 const SIZES = ["100", "300", "1000", "3000", "10000", "30000", "100000", "300000", "1000000", "3000000", "10000000"];
 
@@ -18,112 +15,6 @@ const list = (s: string) =>
     .split(",")
     .map((v) => Number(v.trim()))
     .filter((v) => v > 0);
-
-// Each choice is a button that is pressed when chosen. Kept in the order the server lists them.
-function Chips(props: {
-  names: string[];
-  value: string[];
-  onChange(value: string[]): void;
-  text?(name: string): string;
-}) {
-  return (
-    <ToggleGroup
-      type="multiple"
-      variant="outline"
-      size="sm"
-      spacing={1}
-      className="flex-wrap gap-1"
-      value={props.value}
-      onValueChange={(v) => props.onChange(props.names.filter((n) => v.includes(n)))}
-    >
-      {props.names.map((n) => (
-        <ToggleGroupItem
-          key={n}
-          value={n}
-          className="h-6 min-w-0 px-2 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-        >
-          {props.text ? props.text(n) : n}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  );
-}
-
-// A "+" button that asks for one more point count.
-function AddSize({ onAdd }: { onAdd(n: number): void }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const n = parseCount(text);
-  const add = () => {
-    if (n === undefined) return;
-    onAdd(n);
-    setText("");
-    setOpen(false);
-  };
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="h-6 px-2 text-xs" aria-label="Add a point count">
-          +
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-56 p-2">
-        <form
-          className="flex gap-1.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <Input
-            autoFocus
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="e.g. 250000 or 250k"
-            className="h-7 text-sm"
-          />
-          <Button type="submit" size="sm" className="h-7" disabled={n === undefined}>
-            Add
-          </Button>
-        </form>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-// Exactly one of a few numbers.
-function OneOf(props: { options: number[]; value: number; onChange(value: number): void }) {
-  return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
-      spacing={1}
-      value={String(props.value)}
-      // Pressing the chosen one again would clear it; keep it.
-      onValueChange={(v) => v && props.onChange(Number(v))}
-    >
-      {props.options.map((k) => (
-        <ToggleGroupItem
-          key={k}
-          value={String(k)}
-          className="h-6 min-w-0 px-2 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-        >
-          {k}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="my-0.5 grid grid-cols-[110px_1fr] items-start gap-1.5">
-      <span className="pt-0.5 text-muted-foreground">{label}</span>
-      {children}
-    </div>
-  );
-}
 
 export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult(doc: ResultDoc): void }) {
   const [options, setOptions] = useState(SIZES);
