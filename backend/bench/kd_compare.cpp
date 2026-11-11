@@ -170,14 +170,14 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
       t.bulk_build(pts);
       sq.push_back(since_ms(t0));
       t0 = Clock::now();
-      KdStatic k(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(10));
+      KdStatic k(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
       kd.push_back(since_ms(t0));
     }
     Sqt t(*alloc, tracer, cfg.seed);
     t.bulk_build(pts);
     std::size_t internal = 0, leaves = 0;
     t.for_each_node([&](const auto& v) { (v.leaf ? leaves : internal)++; });
-    KdStatic k(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(10));
+    KdStatic k(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
     json b = {{"group", "build"}, {"what", "build from the point set"}, {"detail", "ms"}, {"queries", 0}};
     json s = b, d = b;
     s["structure"] = "sqt";
@@ -194,7 +194,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
 
   Sqt tree(*alloc, tracer, cfg.seed);
   tree.bulk_build(pts);
-  KdStatic kd(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(10));
+  KdStatic kd(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
 
   // ---- exact lookup (queries at stored points) and nearest neighbour
   {

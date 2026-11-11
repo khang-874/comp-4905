@@ -33,6 +33,7 @@ struct RunConfig {
   std::uint64_t seed = 1;
   double eps = 0.1;
   double range_frac = 0.01;  // side of a range query, as a fraction of the domain
+  std::size_t kd_leaf = 10;  // leaf size of the nanoflann tree in --mode kd
 };
 
 struct CacheModel {

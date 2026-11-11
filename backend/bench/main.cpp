@@ -94,6 +94,7 @@ static void usage() {
       "  --M LIST          ideal-cache sizes                 (default 32K,1M)\n"
       "  --eps X           approximation factor              (default 0.1)\n"
       "  --range-frac X    range query side / domain side    (default 0.01)\n"
+      "  --kd-leaf N       nanoflann leaf size in --mode kd  (default 10)\n"
       "  --seed N                                            (default 1)\n"
       "  --label TEXT      stored in the result file\n"
       "  --out DIR         result directory, '' to skip      (default results)\n");
@@ -206,6 +207,7 @@ int main(int argc, char** argv) {
                                          {"M", "32K,1M"},
                                          {"eps", "0.1"},
                                          {"range-frac", "0.01"},
+                                         {"kd-leaf", "10"},
                                          {"seed", "1"},
                                          {"label", ""},
                                          {"out", "results"}};
@@ -236,6 +238,7 @@ int main(int argc, char** argv) {
   const auto seed = parse_num<std::uint64_t>("seed", opt["seed"]);
   const auto eps = parse_num<double>("eps", opt["eps"]);
   const auto range_frac = parse_num<double>("range-frac", opt["range-frac"]);
+  const auto kd_leaf = parse_num<std::size_t>("kd-leaf", opt["kd-leaf"]);
   const auto repeats = parse_num<int>("repeats", opt["repeats"]);
   const auto pin = parse_num<int>("pin", opt["pin"]);
   auto models = default_models(machine, blocks, sizes);
@@ -290,6 +293,7 @@ int main(int argc, char** argv) {
             cfg.seed = seed;
             cfg.eps = eps;
             cfg.range_frac = range_frac;
+            cfg.kd_leaf = kd_leaf;
             if (std::string err = validate(cfg); !err.empty()) {
               std::fprintf(stderr, "%s\n", err.c_str());
               return 2;

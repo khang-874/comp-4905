@@ -596,6 +596,36 @@ diameter .1, "before" being the first comparison:
 - Limits: n = 100,000; 2 seeds; 2D; axis-aligned boxes; a noisy laptop; the first `insert` or `erase` after the build
   removes the arrays, so this applies to a tree that is built, or rebuilt, and then queried.
 
+## Tuning the kd-tree's leaf size
+
+The comparisons above used nanoflann's default leaf size of 10. Leaf size is the one parameter the library exposes, so
+tuning it is a fair use of the baseline (its search code stays as shipped). `--kd-leaf N` sets it in `--mode kd`;
+the sweep is 5, 10, 20, 40 and 80, 4 distributions, queries at stored points (`data`) and at random points
+(`uniform`), 2 seeds, n = 100,000 (80 runs, labels "kdleaf L Q seed S"). Median of the 2 seeds, geometric mean over the
+queries of a group, kd-tree time relative to leaf size 10 (below 1 is faster):
+
+| queries | group | leaf 5 | 10 | 20 | 40 | 80 |
+|---|---|---|---|---|---|---|
+| data | nearest neighbour | 1.12 | 1 | 0.74 | 0.76 | 0.86 |
+| data | box | 1.27 | 1 | 0.63 | 0.62 | 0.69 |
+| data | ball | 1.46 | 1 | 0.68 | 0.64 | 0.66 |
+| uniform | nearest neighbour | 1.04 | 1 | 1.02 | 1.26 | 1.50 |
+| uniform | box | 1.11 | 1 | 0.97 | 1.10 | 1.25 |
+| uniform | ball | 1.26 | 1 | 0.93 | 1.07 | 1.15 |
+
+- **Leaf size matters.** With queries at stored points a leaf of 20 to 40 is 25% to 40% faster than the default; with
+  random queries 10 to 20 is best and larger leaves are slower. There is no single best value, so the best common
+  value for both is 20.
+- **What it does to the comparison** (our time over the kd-tree's, geometric mean, eps 0 for ours; below 1 means ours
+  is faster). Queries at stored points, leaf 10 and leaf 20: nearest neighbour 1.69 and 2.28, box 0.80 and 1.26, ball
+  1.02 and 1.49, locate 0.68 and 0.94. Random queries, leaf 10 and leaf 20: nearest neighbour 4.96 and 4.84, box
+  1.46 and 1.50, ball 2.10 and 2.25, locate 0.89 and 0.95.
+- **The dense-query win survives, the medium one does not.** For the largest boxes (side 0.1, queries at stored points,
+  leaf 20) ours is 3 times faster on clustered (17 us against 53 us), 2.4 times on diagonal and 13 times on nested
+  (33 us against 410 us). On boxes with a few hundred results the kd-tree at leaf 20 to 40 is as fast or faster
+  (clustered side 0.01: 11 us against 6 us).
+- From here on the kd-tree is quoted at leaf size 20 and the untuned size 10 is given beside it.
+
 ## Range queries: the box, the paper's ball, and the paper's critical-square search
 
 Measured 2026-11-02 with a throwaway program (not in the repository; it builds the baseline tree with a
