@@ -13,7 +13,7 @@ Run configuration, used by build, op and sweep. All optional.
 | Field | Default | Meaning |
 |---|---|---|
 | `n` | 100000 | number of points generated (duplicates are dropped by the tree), at most 10,000,000 |
-| `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested` |
+| `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested`, `gaussian`, `exponential`, `grid`, `ring`, `zipf` |
 | `alloc` | `malloc` | `malloc`, `arena`, `scatter` |
 | `variant` | `baseline` | tree implementation: `baseline`, `compact`, `compact32`, `tower32` (listed by `/api/machine`). All but `baseline` need `alloc` `arena`. `/api/build` accepts `baseline` only; `/api/sweep` takes a list as `variants` |
 | `op` | `locate` | `locate`, `insert`, `erase`, `range` (box), `range_ball`, `range_critical` (the paper's ball query and its critical-square search; ball radius is half of `range_frac`), `nn` |

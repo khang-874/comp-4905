@@ -71,7 +71,7 @@ static void usage() {
   std::puts(
       "sqt_bench [options]\n"
       "  --n LIST          point counts                      (default 10000,100000)\n"
-      "  --dist LIST       uniform,clustered,diagonal,nested (default uniform)\n"
+      "  --dist LIST       uniform,clustered,diagonal,nested,gaussian,exponential,grid,ring,zipf (default uniform)\n"
       "  --csv FILE        use points from FILE instead of a distribution\n"
       "  --alloc LIST      malloc,arena,scatter              (default malloc)\n"
       "  --variant LIST    baseline,compact,compact32,tower32 (default baseline; others need --alloc arena)\n"

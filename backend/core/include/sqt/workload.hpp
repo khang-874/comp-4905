@@ -16,7 +16,9 @@
 namespace sqt {
 
 inline const std::vector<std::string>& distribution_names() {
-  static const std::vector<std::string> names{"uniform", "clustered", "diagonal", "nested"};
+  static const std::vector<std::string> names{"uniform", "clustered", "diagonal", "nested",
+                                              "gaussian", "exponential", "grid",     "ring",
+                                              "zipf"};
   return names;
 }
 
@@ -30,6 +32,12 @@ inline Coord to_coord(double unit) {
 // diagonal:  points within 0.1% of the main diagonal.
 // nested:    density doubles at every scale towards the origin, which forces
 //            long chains and the deepest trees.
+// gaussian:  every coordinate independent and normal, mean 0.5, sd 0.1 of the domain: one dense middle.
+// exponential: every coordinate exponential with mean 0.1: density falls smoothly from the origin corner.
+// grid:      a regular lattice of ceil(n^(1/D))^D positions, n of them in random order. No two points coincide.
+// ring:      points within 0.2% of a sphere of radius 0.4 around the centre (a circle in 2D).
+// zipf:      32 Gaussian clusters (sd 1% of the domain) chosen with probability proportional to 1/rank:
+//            a few huge ones and many tiny ones.
 // Returns an empty vector for an unknown name. Duplicates are possible.
 template <int D>
 std::vector<Point<D>> generate_points(const std::string& dist, std::size_t n, std::uint64_t seed) {
@@ -61,6 +69,70 @@ std::vector<Point<D>> generate_points(const std::string& dist, std::size_t n, st
       double t = uni(rng);
       Point<D> p;
       for (int d = 0; d < D; ++d) p[d] = to_coord(t + noise(rng));
+      pts.push_back(p);
+    }
+  } else if (dist == "gaussian") {
+    std::normal_distribution<double> gauss(0.5, 0.1);
+    for (std::size_t i = 0; i < n; ++i) {
+      Point<D> p;
+      for (int d = 0; d < D; ++d) p[d] = to_coord(gauss(rng));
+      pts.push_back(p);
+    }
+  } else if (dist == "exponential") {
+    std::exponential_distribution<double> expo(10.0);
+    for (std::size_t i = 0; i < n; ++i) {
+      Point<D> p;
+      for (int d = 0; d < D; ++d) p[d] = to_coord(expo(rng));
+      pts.push_back(p);
+    }
+  } else if (dist == "grid") {
+    // m positions per axis, the lattice point i has the digits of i in base m as its indices.
+    std::size_t m = 1;
+    while (true) {
+      std::size_t cells = 1;
+      for (int d = 0; d < D; ++d) cells *= m;
+      if (cells >= n) break;
+      ++m;
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+      std::size_t rest = i;
+      Point<D> p;
+      for (int d = 0; d < D; ++d) {
+        p[d] = to_coord((static_cast<double>(rest % m) + 0.5) / static_cast<double>(m));
+        rest /= m;
+      }
+      pts.push_back(p);
+    }
+    std::shuffle(pts.begin(), pts.end(), rng);
+  } else if (dist == "ring") {
+    std::normal_distribution<double> gauss(0.0, 1.0);
+    std::uniform_real_distribution<double> radial(-0.002, 0.002);
+    for (std::size_t i = 0; i < n; ++i) {
+      double v[D];
+      double len = 0;
+      for (int d = 0; d < D; ++d) {
+        v[d] = gauss(rng);
+        len += v[d] * v[d];
+      }
+      len = std::sqrt(len);
+      if (len == 0) len = 1;
+      Point<D> p;
+      for (int d = 0; d < D; ++d) p[d] = to_coord(0.5 + (0.4 + radial(rng)) * v[d] / len);
+      pts.push_back(p);
+    }
+  } else if (dist == "zipf") {
+    const int clusters = 32;
+    std::vector<std::array<double, D>> centers(clusters);
+    for (auto& c : centers)
+      for (int d = 0; d < D; ++d) c[d] = 0.1 + 0.8 * uni(rng);
+    std::vector<double> weight(clusters);
+    for (int k = 0; k < clusters; ++k) weight[k] = 1.0 / (k + 1);
+    std::discrete_distribution<int> pick(weight.begin(), weight.end());
+    std::normal_distribution<double> gauss(0.0, 0.01);
+    for (std::size_t i = 0; i < n; ++i) {
+      const auto& c = centers[pick(rng)];
+      Point<D> p;
+      for (int d = 0; d < D; ++d) p[d] = to_coord(c[d] + gauss(rng));
       pts.push_back(p);
     }
   } else if (dist == "nested") {
