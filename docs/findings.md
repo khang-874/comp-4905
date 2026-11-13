@@ -783,3 +783,85 @@ per query, means over the seeds (three at n = 100,000, two at n = 1,000,000):
   square), because its tag says what it is; in the baseline the head of every child is read.
 - Limits: as above (uniform 2D points, one machine, a few seeds, simulated misses, the marks of the search are not
   traced); only `locate`-style trees with `arena` placement; no updates between the queries.
+
+## Five more point distributions against the kd-tree
+
+At the supervisor's suggestion the comparison was repeated on five more distributions (`workload.hpp`; all generic in
+the dimension, and the tests run them in 2D and 3D):
+
+- `gaussian`: every coordinate independent and normal, mean 0.5 and standard deviation 0.1 of the width (one dense
+  middle).
+- `exponential`: every coordinate exponential with mean 0.1 (density falls smoothly from one corner).
+- `grid`: a regular lattice, in random order. No two points coincide.
+- `ring`: points within 0.2% of a circle of radius 0.4 around the centre.
+- `zipf`: 32 Gaussian clusters, each with a standard deviation of 1% of the width, chosen with probability
+  proportional to 1/rank, so a few clusters hold most of the points.
+
+Setup: `--mode kd --variant tower32 --alloc arena --kd-leaf 20`, 2 seeds, both query modes, at 100,000 and 1,000,000
+points. Result files labelled "kddist N 20 Q seed S" (N points, Q = `data` or `uniform`, S = 1 or 2); the 8 files
+hold all five distributions. 0 mismatches in the sampled answers. Each cell is our time divided by the kd-tree's, a
+mean over the seeds and (for boxes, balls) over the sizes of query; below 1 the quadtree is faster. "Largest box" is
+side 0.1, aspect 1 (1% of the area).
+
+
+100,000 points, queries at stored points
+
+| Distribution | locate | nearest neighbour | boxes | balls | largest box | update | nn after updates | build |
+|---|---|---|---|---|---|---|---|---|
+| gaussian | 1.11 | 2.50 | 1.49 | 2.13 | 0.97 | 1.69 | 0.64 | 2.39 |
+| exponential | 1.07 | 2.45 | 1.42 | 1.89 | 0.70 | 1.71 | 0.66 | 1.97 |
+| grid | 1.16 | 2.87 | 1.47 | 2.22 | 1.49 | 1.79 | 0.66 | 1.90 |
+| ring | 1.29 | 3.10 | 1.58 | 1.96 | 0.53 | 1.94 | 0.73 | 2.01 |
+| zipf | 1.10 | 2.43 | 1.44 | 1.80 | 0.24 | 1.62 | 0.68 | 2.13 |
+
+100,000 points, queries at random points
+
+| Distribution | locate | nearest neighbour | boxes | balls | largest box | update | nn after updates | build |
+|---|---|---|---|---|---|---|---|---|
+| gaussian | 1.07 | 3.69 | 1.45 | 2.26 | 1.15 | 2.05 | 0.91 | 2.38 |
+| exponential | 1.10 | 3.79 | 1.52 | 2.46 | 1.03 | 1.93 | 1.19 | 1.98 |
+| grid | 1.16 | 3.34 | 1.40 | 2.60 | 1.28 | 1.86 | 0.97 | 1.95 |
+| ring | 0.88 | 4.59 | 1.59 | 2.28 | 0.88 | 1.91 | 1.40 | 2.09 |
+| zipf | 1.08 | 5.03 | 1.75 | 2.07 | 1.06 | 1.54 | 1.16 | 2.16 |
+
+1,000,000 points, queries at stored points
+
+| Distribution | locate | nearest neighbour | boxes | balls | largest box | update | nn after updates | build |
+|---|---|---|---|---|---|---|---|---|
+| gaussian | 0.81 | 1.54 | 0.64 | 0.80 | 0.12 | 1.84 | 0.61 | 1.35 |
+| exponential | 0.82 | 1.60 | 0.58 | 0.81 | 0.09 | 2.03 | 0.44 | 1.19 |
+| grid | 0.89 | 1.66 | 0.82 | 1.08 | 0.27 | 2.50 | 0.47 | 1.15 |
+| ring | 0.88 | 1.73 | 0.53 | 0.62 | 0.05 | 2.10 | 0.55 | 1.12 |
+| zipf | 0.91 | 1.67 | 0.53 | 0.69 | 0.04 | 2.34 | 0.39 | 1.03 |
+
+1,000,000 points, queries at random points
+
+| Distribution | locate | nearest neighbour | boxes | balls | largest box | update | nn after updates | build |
+|---|---|---|---|---|---|---|---|---|
+| gaussian | 0.78 | 2.61 | 0.73 | 1.11 | 0.21 | 1.97 | 0.72 | 1.18 |
+| exponential | 0.93 | 2.94 | 0.72 | 1.03 | 0.14 | 1.75 | 0.69 | 1.12 |
+| grid | 0.81 | 2.15 | 0.85 | 1.07 | 0.25 | 2.21 | 0.65 | 1.15 |
+| ring | 0.86 | 1.82 | 0.78 | 1.07 | 0.10 | 1.98 | 0.56 | 1.15 |
+| zipf | 0.83 | 4.30 | 0.88 | 1.05 | 0.13 | 1.82 | 0.77 | 1.25 |
+
+- The picture does not change with the distribution. The ranking found on the first four distributions holds on all
+  five new ones, at both sizes: nothing reverses and no new distribution is a special case.
+- At 100,000 points the kd-tree is faster at nearest neighbour (2.4 to 5.0 times), at balls (1.8 to 2.6) and, on
+  average, at boxes (1.4 to 1.75); looking up a stored point is nearly a tie (0.88 to 1.29). The exceptions are the
+  largest boxes on dense data: `zipf` 0.24, `ring` 0.53 and `exponential` 0.70 with queries at stored points.
+- At 1,000,000 points the quadtree is faster at looking up a stored point (0.78 to 0.93), at boxes on every
+  distribution (0.53 to 0.88) and mostly at balls (0.62 to 1.11), and 3.7 to 25 times faster at the largest boxes
+  with queries at stored points (4 to 10 times with random queries). Only nearest neighbour is still slower (1.5 to
+  4.3 times).
+- Updates: the kd-tree is 1.5 to 2.5 times faster on every distribution, and the gap is larger at 1,000,000 points
+  (1.75 to 2.5) than at 100,000 (1.5 to 2.05). The quadtree wins nearest neighbour after the updates at stored points
+  at both sizes (0.39 to 0.73) and at 1,000,000 points also with random queries (0.56 to 0.77); at 100,000 points with
+  random queries it is a tie or a loss (0.91 to 1.40).
+- Build: ours takes 1.9 to 2.4 times the kd-tree's time at 100,000 points and 1.0 to 1.35 times at 1,000,000.
+- The `grid` is the least favourable to the quadtree for range queries (largest box 0.27, boxes 0.82 at 1,000,000
+  points) and `zipf` and `ring` the most (0.04 and 0.05 for the largest box). A possible reason is that the
+  whole-cell shortcut covers more of a query when the data is clumped or lies along a curve; a lattice fills every
+  cell evenly. I did not test this.
+- Limits: one machine; 2 seeds; the kd-tree is nanoflann as shipped (see the
+  scope above); the parameters of each distribution (sd 0.1, mean 0.1, 32 clusters, radius 0.4) were fixed once and
+  not varied.
