@@ -1,0 +1,27 @@
+# Index of result files
+
+Every file in `results/` belongs to one family below, and every family points to the section of `docs/findings.md`
+that reads it. `make check-docs` fails if a file's label (without its trailing " seed N") matches no row, or if a row
+names a section that does not exist. Add a row when you add a family of files. Do not edit or delete the files
+themselves unless asked (`AGENTS.md`).
+
+The first column is a pattern for the label: `*` stands for any text. All files so far come from the laptop (host
+`archlinux`); give files from another machine their own labels and rows and say which host in the description.
+
+| Label pattern | Files | Date | What it is | Section of `docs/findings.md` |
+|---|---|---|---|---|
+| `laptop-baseline` | 1 | 2026-10-12 | The first sweep, of the baseline only (locate, simulated and hardware) | Baseline: where the misses of one point location come from |
+| `relayout cost` | 5 | 2026-11-07 | Time and cache misses of `relayout()` for 10,000 to 1,000,000 points | What `relayout()` costs, with its own cache misses |
+| `amortize` | 15 | 2026-11-09 | Relayout every X·n updates, three sizes | How often to relayout: the amortized cost |
+| `build` | 5 | 2026-11-09 | One-pass build against inserts plus relayout | Building the tower layout in one pass |
+| `amortize-pair` | 8 | 2026-11-09 | `relayout()` against `bulk_build` as the rebuild | Rebuilding with `bulk_build` instead of `relayout()` |
+| `kd3 *` | 16 | 2026-11-09 | First comparison with nanoflann, 100,000 points, 4 distributions | Against a kd-tree (nanoflann), 100,000 points |
+| `walk branch-free` | 8 | 2026-11-09 | Cost of a range query per reported point, after the branch-free reporting walk | Why large range queries were slow: mispredicted branches |
+| `kd4 *` | 16 | 2026-11-09 | The comparison again after the branch-free reporting walk | Why large range queries were slow: mispredicted branches |
+| `walk scan` | 6 | 2026-11-09 | The walk profile with ranges answered from the sorted points | Reporting a whole cell as one run of the Morton order |
+| `kd5 *` | 16 | 2026-11-09 | The comparison with the whole-cell shortcut | Reporting a whole cell as one run of the Morton order |
+| `kdleaf *` | 20 | 2026-11-11 | nanoflann leaf size 5, 10, 20, 40, 80 at 100,000 points | Tuning the kd-tree's leaf size |
+| `mixed` | 2 | 2026-11-11 | Updates mixed with range queries, with and without rebuilds | Updates and the sorted points |
+| `kdfast *` | 4 | 2026-11-11 | The branch-free boundary walk on small queries (kept as evidence; reverted; the interface skips it) | Small queries: a branch-free boundary walk did not help |
+| `kd1m *` | 8 | 2026-11-11 | The comparison at 1,000,000 points, leaf size 10 and 20 | The comparison at 1,000,000 points |
+| `kddist *` | 8 | 2026-11-13 | The comparison on gaussian, exponential, grid, ring and zipf, 100,000 and 1,000,000 points, leaf size 20 | Five more point distributions against the kd-tree |

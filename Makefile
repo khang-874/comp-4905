@@ -3,11 +3,12 @@ BUILD ?= build
 PORT  ?= 8080
 HOST  ?= 127.0.0.1
 
-.PHONY: help build test serve web web-build bench fmt clean
+.PHONY: help build test check-docs serve web web-build bench fmt clean
 
 help:
 	@echo "make build      compile the C++ backend into $(BUILD)/"
 	@echo "make test       build, then run the C++ tests and the frontend checks (types, lint, unit tests)"
+	@echo "make check-docs  fail if a result file is not in docs/results-index.md"
 	@echo "make web-build  build the frontend into frontend/dist"
 	@echo "make serve      build everything and serve the site on http://$(HOST):$(PORT)"
 	@echo "make web        frontend dev server with hot reload (needs 'make serve' running)"
@@ -18,9 +19,12 @@ build:
 	cmake -S backend -B $(BUILD) -G Ninja -DCMAKE_BUILD_TYPE=Release
 	cmake --build $(BUILD)
 
-test: build
+test: build check-docs
 	ctest --test-dir $(BUILD) --output-on-failure
 	cd frontend && npm install --silent && npm run check
+
+check-docs:
+	python3 scripts/check_results.py
 
 web-build:
 	cd frontend && npm install --silent && npm run build
