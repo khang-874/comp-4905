@@ -18,6 +18,27 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-11-20  Real data: GeoNames, Web Mercator, duplicates stored once, application workloads in `--mode app`
+**Decided:** step 3 of `docs/plan.md` uses the GeoNames all-countries dump (13.5M places), projected with Web Mercator
+onto the 2^32 grid, shuffled by a hash of the geonameid and cut to 2,000,000 distinct points (`scripts/prepare_geonames.py`);
+`--n` takes the first n as stored points and the next n as held-out query points. A cell that two places share is stored
+once, because the skip quadtree stores a set (nanoflann would store both; keeping the first of each cell makes the two
+trees hold the same points, as `--mode kd` does for generated points). 2% of the rows are dropped this way before the cut.
+The grid file starts with `# sqt-grid 4294967296` so the loader does not rescale the bounding box. The workloads are one
+new shared mode, `sqt_bench --mode app` (`run_app` in `backend/bench/app_workload.cpp`), not an extension of `--mode kd`,
+which stays untouched: eps-neighbourhoods and nearest neighbour of held-out points for the kd-tree's side; map windows
+(about 100 / 1000 / 10,000 points), 32 x 32 heat maps and moving points (erase + insert within 0.02% of the domain) for
+ours. Window and radius sizes are calibrated per data set to a result-count target, not set as fixed fractions, because
+the same fraction returns 10 points in the ocean and 100,000 in Europe. After the moves the window is timed against a
+kd-tree rebuilt from the live points, since nanoflann's forest has no box query.
+**Why:** Mercator makes a map window a square window of the grid and fits the "map viewport" story; equirectangular or
+bounding-box rescaling would distort it. Considered and left out: `cities500` (too small for 1M points), a full DBSCAN
+(the quadtree has no k-nearest-neighbour query and result indices differ between the trees), OSM extracts (heavier to
+get and convert, same character of data).
+**Evidence:** `docs/datasets.md` (provenance, licence, hashes), `scripts/run_step3.sh`; no results yet.
+**Revisit if:** the supervisor wants a taxi-pickup set or a 3D point cloud; or the heat-map comparison is judged unfair
+(sqt counts without listing, kd lists).
+
 ## 2026-11-20  Decisions and findings are recorded in the repository
 **Decided:** `docs/decisions.md` holds decisions, `docs/results-index.md` lists every family of result files with the
 findings section that reads it, and `make check-docs` (part of `make test`) fails when a result file is in neither.
