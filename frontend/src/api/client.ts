@@ -167,7 +167,9 @@ export interface Churn {
 
 // One measurement of the kd-tree comparison (sqt_bench --mode kd): a quadtree row and a kd-tree row per query.
 export interface KdRow {
-  group: string; // build | locate | nn | box | ball | update | after updates
+  // build | locate | nn | box | ball | update | after updates; and in an `app` section: nn join | eps-neighbourhood |
+  // window | heat map | moves | after moves
+  group: string;
   what: string;
   structure: string; // "sqt", "kd", or "sqt rebuilt"
   detail: string;
@@ -175,6 +177,17 @@ export interface KdRow {
   queries?: number; // queries (or updates) timed; 0 for a build
   results_per_op?: number;
   mismatch?: number; // of 50 sampled queries, how many disagree with the other structure
+  side_frac?: number; // app rows: window side (fraction of the domain) found for the result-count target
+  radius_frac?: number; // app rows: ball radius, same
+  cells?: number; // app heat-map rows: cells per map
+}
+
+// The `app` section (sqt_bench --mode app): KdRow rows, plus how the data and the workload were set.
+export interface AppCompare extends KdCompare {
+  source: string; // "csv" or a distribution name
+  heat_grid: number;
+  window_aspect: number;
+  move_radius_frac: number;
 }
 
 export interface KdCompare {
@@ -207,6 +220,7 @@ export interface Mixed {
 export interface Run {
   config: RunConfig;
   kd?: KdCompare;
+  app?: AppCompare;
   mixed?: Mixed;
   breakdown?: Breakdown;
   churn?: Churn;

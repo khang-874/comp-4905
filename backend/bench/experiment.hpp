@@ -173,6 +173,16 @@ nlohmann::json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu);
 // disagree between the two (`mismatch`). Untraced, Release build. Queries come from cfg.query_mode.
 nlohmann::json run_kd(const RunConfig& cfg, int pin_cpu);
 
+// Two applications on one point set, tower32 (bulk_build) against nanoflann's kd-tree (bench/app_workload.cpp,
+// docs/datasets.md). The kd-tree's home: nearest neighbour of held-out points, and eps-neighbourhoods of stored points
+// (about 10 and 100 points each). The quadtree's: 16:9 map windows of about 100, 1000 and 10,000 points, 32 x 32 heat
+// maps over windows of about 1000 and 30,000 points, and n / 4 points moving by erase + insert, then windows and
+// nearest neighbours on the changed trees. Window and radius sizes are found per data set so the result counts hit
+// those targets. Needs 2 * n distinct points (n stored, n held out): from a csv, the first 2 * n distinct rows. Wall
+// time and counters per query, results per query, and for exact queries how many of 50 sampled queries disagree
+// between the two. Untraced, Release build.
+nlohmann::json run_app(const RunConfig& cfg, int pin_cpu);
+
 // What a range query costs per reported point on the tower32 tree (bulk_build): for boxes of side .001, .01, .1 and 1
 // (as wide as the domain), counting and listing, wall time, cycles, instructions and mispredicted branches (medians
 // over 5 passes). A counter that could not be read is null. Untraced, Release build. Queries come from cfg.query_mode.
