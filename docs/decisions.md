@@ -80,3 +80,23 @@ whole range-query win (see `docs/plan.md`, step 2).
 one set, averages the seeds inside a set, and never mixes sets. One press of "Run comparison" makes one set.
 **Why:** files from older code or other settings must not be averaged with newer ones.
 **Evidence:** commits 2247202, 5a45fd7; `frontend/src/features/compare/kd.ts`.
+
+## 2026-11-20  Update split: new rows beside the old, per-call clock timing, overlay switch
+**Decided:** `--mode kd` keeps the "update" rows (erase + insert pairs timed together) unchanged and adds a group
+"update split" with `erase`, `insert` and `locate victims` rows for both trees. Erase and insert are timed call by call
+(`steady_clock` around each, median of 3 fresh runs, the measured clock cost subtracted) in the same interleaved
+erase/insert sequence as before, so the tree stays at about n points. Locate-only runs over the same victims in a tree
+that has not been updated (our `contains`; for nanoflann a nearest search at distance 0, since `removePoint` by index
+needs no search). `Compact32Impl::set_overlay(false)` / `--overlay off` / API `overlay` turn the sorted arrays and
+update overlay off (takes effect at the next `bulk_build`); the flag is recorded in the `kd` and `mixed` sections.
+**Why:** old result files and the Compare tab keep working; per-call timing is the only way to split an interleaved run
+without changing the tree's size during the measurement.
+**Revisit if:** the clock cost (about 20 ns) is not small against the nanoflann erase (about 50 ns at n = 2,000).
+
+## 2026-11-20  Tombstone prototype (plan step 1.4) not written in this pass
+**Decided:** no tombstone variant yet; decide after the split and the locate bound are measured.
+**Why:** it is not cheap. A leaf is 8 bytes with no spare bit, so the dead mark needs a side bitmap or table; every
+read path (`contains`, nn, range and ball, `count_all`/`report_all` including the sorted-array shortcut, the overlay)
+and `nchild` bookkeeping must learn it; `check_invariants` needs a relaxed form; a new variant needs the full
+checklist (tests with brute force, `validate`, `run_*` branches).
+

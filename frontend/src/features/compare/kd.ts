@@ -4,7 +4,7 @@
 import type { KdRow, MixedRow, Run } from "@/api/client";
 import type { Source } from "@/features/curves/metrics";
 
-export const KD_GROUPS = ["locate", "nn", "box", "ball", "update", "after updates", "build"];
+export const KD_GROUPS = ["locate", "nn", "box", "ball", "update", "update split", "after updates", "build"];
 
 // These runs ignore the ticks of the Results tab: a kd comparison is one file per distribution, query mode,
 // leaf size and seed, and ticking hundreds of files by hand would not be usable.
@@ -147,7 +147,7 @@ export function sizeLabel(what: string): string {
 export function countLabel(c: Pick<KdCell, "group" | "queries">): string {
   if (c.group === "build") return "one build";
   if (c.queries === undefined) return "";
-  const unit = c.group === "update" ? "update" : "quer";
+  const unit = c.group === "update" || c.group === "update split" ? "update" : "quer";
   const n = c.queries.toLocaleString("en-US");
   return unit === "update"
     ? `${n} update${c.queries === 1 ? "" : "s"}`
@@ -168,7 +168,7 @@ export interface KdCell {
 // The quadtree row that stands for a query: exact (eps 0) where there is an eps, and for balls the ball query.
 const wanted = (r: KdRow) =>
   r.structure === "sqt" &&
-  (["", "eps 0", "eps 0.0", "eps 0.0, ball query"].includes(r.detail) || ["update", "build"].includes(r.group));
+  (["", "eps 0", "eps 0.0", "eps 0.0, ball query"].includes(r.detail) || ["update", "update split", "build"].includes(r.group));
 
 export function kdCompare(sources: Source[], key: string | undefined): KdCell[] {
   const acc = new Map<

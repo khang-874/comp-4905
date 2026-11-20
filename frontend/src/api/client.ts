@@ -167,7 +167,7 @@ export interface Churn {
 
 // One measurement of the kd-tree comparison (sqt_bench --mode kd): a quadtree row and a kd-tree row per query.
 export interface KdRow {
-  group: string; // build | locate | nn | box | ball | update | after updates
+  group: string; // build | locate | nn | box | ball | update | update split | after updates
   what: string;
   structure: string; // "sqt", "kd", or "sqt rebuilt"
   detail: string;
@@ -180,6 +180,7 @@ export interface KdRow {
 export interface KdCompare {
   n: number;
   kd_leaf?: number; // nanoflann leaf size; absent in older files (10)
+  overlay?: boolean; // tower32 sorted arrays and update overlay were on; absent in older files (on)
   pinned_cpu: number;
   rows: KdRow[];
 }
@@ -200,6 +201,7 @@ export interface MixedRow {
 
 export interface Mixed {
   n: number;
+  overlay?: boolean; // absent in older files (on)
   pinned_cpu: number;
   rows: MixedRow[];
 }
