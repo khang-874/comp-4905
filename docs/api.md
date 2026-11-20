@@ -15,7 +15,7 @@ Run configuration, used by build, op and sweep. All optional.
 | `n` | 100000 | number of points generated (duplicates are dropped by the tree), at most 10,000,000 |
 | `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested`, `gaussian`, `exponential`, `grid`, `ring`, `zipf` |
 | `alloc` | `malloc` | `malloc`, `arena`, `scatter` |
-| `variant` | `baseline` | tree implementation: `baseline`, `compact`, `compact32`, `tower32` (listed by `/api/machine`). All but `baseline` need `alloc` `arena`. `/api/build` accepts `baseline` only; `/api/sweep` takes a list as `variants` |
+| `variant` | `baseline` | tree implementation: `baseline`, `compact`, `compact32`, `tower32` (listed by `/api/machine`). All but `baseline` need `alloc` `arena`. `/api/build` accepts `baseline`, `compact32` and `tower32`; `/api/sweep` takes a list as `variants` |
 | `op` | `locate` | `locate`, `insert`, `erase`, `range` (box), `range_ball`, `range_critical` (the paper's ball query and its critical-square search; ball radius is half of `range_frac`), `nn` |
 | `query_mode` | `uniform` | `uniform` (anywhere) or `data` (at stored points) |
 | `seed` | 1 | seed for points, promotion coin flips and scatter order |
@@ -34,13 +34,17 @@ Host, CPU, kernel, compiler, cores, `thp`, detected `caches` (closest first), `c
 of valid `distributions`, `allocators`, `variants`, `operations`, plus `max_events`.
 
 ### `POST /api/build`
-Body: run configuration. Replaces the session tree. Returns `points`, `levels`, `nodes`, `node_bytes`,
+Body: run configuration. Replaces the session tree. `variant` may be `baseline`, `compact32` or `tower32` (the last two
+need `alloc` `arena`; `tower32` is relaid out once after the build, as in the experiments). Returns `points`, `levels`, `nodes`, `node_bytes`,
 `max_depth0`, `mean_depth0`, `build_ms`, `config`, `tree_version`.
 
 ### `GET /api/tree`
 Every node, as parallel arrays: `id`, `level` (skip level), `k` (log2 of the cell side on the grid; 0 is a
-leaf), `x`, `y` (cell corner), `addr` (memory address), `parent`, `down` (node ids, -1 for none). Also
-`levels`, `node_bytes`, `coord_bits`, `tree_version`.
+leaf), `x`, `y` (cell corner), `addr` (memory address of that node), `size` (its bytes: `node_bytes` for an internal
+node, `leaf_bytes` for a leaf), `parent`, `down` (node ids, -1 for none; the compact trees do not store `parent`, the
+dump derives it). Also `variant`, `levels`, `node_bytes`, `leaf_bytes`, `coord_bits`, `tree_version`. In `compact32` and
+`tower32` two internal nodes share a 64-byte line, so several rows have addresses in the same line; ids of leaves have
+bit 31 set.
 
 ### `POST /api/op`
 Runs operations on the session tree with tracing on, replacing the previous trace. Body: run configuration

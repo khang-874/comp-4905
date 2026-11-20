@@ -18,9 +18,12 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 #include "experiment.hpp"
+#include "sqt/compact32_quadtree.hpp"
+#include "tree_dump.hpp"
 
 using namespace sqt;
 using nlohmann::json;
@@ -28,7 +31,9 @@ using nlohmann::json;
 namespace {
 
 constexpr int D = 2;
-using Tree = SkipQuadtree<D, RecordingTracer>;
+using BaselineTree = SkipQuadtree<D, RecordingTracer>;
+using Compact32Tree = Compact32SkipQuadtree<D, RecordingTracer>;
+using Tower32Tree = Tower32SkipQuadtree<D, RecordingTracer>;
 
 // Largest trace returned to the browser in one response.
 constexpr std::size_t kMaxEvents = 400000;
@@ -40,7 +45,10 @@ struct Session {
   std::vector<Point<D>> pts;
   std::unique_ptr<NodeAllocator> alloc;
   RecordingTracer tracer;
-  std::unique_ptr<Tree> tree;
+  // The tree of the variant that was built; monostate before the first build.
+  std::variant<std::monostate, std::unique_ptr<BaselineTree>, std::unique_ptr<Compact32Tree>,
+               std::unique_ptr<Tower32Tree>>
+      tree;
   // Per traced operation: what was asked and what came back.
   json op_info = json::array();
   std::uint64_t tree_version = 0;
@@ -107,58 +115,66 @@ std::vector<CacheLevelConfig> levels_from(const json& j, const MachineInfo& mach
   throw BadRequest("unknown model: " + model);
 }
 
+// Builds a tree of class TreeT into the session, the way the experiments do: points inserted one by one, and for
+// tower32 one relayout() after the build.
+template <class TreeT>
+std::unique_ptr<TreeT> build_tree(Session& s, const RunConfig& cfg) {
+  s.alloc = make_allocator(cfg.alloc, sizeof(typename TreeT::Node), 4 * s.pts.size() + 4096, cfg.seed);
+  auto tree = std::make_unique<TreeT>(*s.alloc, s.tracer, cfg.seed);
+  for (const auto& p : s.pts) tree->insert(p);
+  if constexpr (requires { TreeT::kRelayoutAfterBuild; })
+    if (TreeT::kRelayoutAfterBuild) tree->relayout();
+  return tree;
+}
+
+// Calls f(tree) on the session's tree, whatever its variant.
+template <class F>
+json with_tree(const Session& s, F&& f) {
+  return std::visit(
+      [&](const auto& t) -> json {
+        if constexpr (std::is_same_v<std::decay_t<decltype(t)>, std::monostate>)
+          throw BadRequest("no tree yet: POST /api/build first");
+        else
+          return f(*t);
+      },
+      s.tree);
+}
+
 json build_session(Session& s, const json& body) {
   RunConfig cfg = config_from(body);
-  // The tree dump, the trace and the views are written against the baseline node; sweeps accept every variant.
-  if (cfg.variant != "baseline") throw BadRequest("the Explore tab shows the baseline only; use a sweep for variants");
+  // The tree dump, the trace and the views are generic over these three variants; the Explore tab was not checked
+  // against `compact`.
+  if (cfg.variant != "baseline" && cfg.variant != "compact32" && cfg.variant != "tower32")
+    throw BadRequest("the Explore tab shows baseline, compact32 and tower32; use a sweep for other variants");
   auto t0 = std::chrono::steady_clock::now();
-  s.tree.reset();
+  s.tree = std::monostate{};
   s.tracer.clear();
   s.op_info = json::array();
   s.cfg = cfg;
   s.pts = make_points<D>(cfg);
-  s.alloc = make_allocator(cfg.alloc, sizeof(Tree::Node), 4 * s.pts.size() + 4096, cfg.seed);
   s.tracer.enabled = false;
-  s.tree = std::make_unique<Tree>(*s.alloc, s.tracer, cfg.seed);
-  for (const auto& p : s.pts) s.tree->insert(p);
+  if (cfg.variant == "baseline") s.tree = build_tree<BaselineTree>(s, cfg);
+  else if (cfg.variant == "compact32") s.tree = build_tree<Compact32Tree>(s, cfg);
+  else s.tree = build_tree<Tower32Tree>(s, cfg);
   ++s.tree_version;
   double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-  json out = tree_stats(*s.tree);
+  json out = with_tree(s, [](const auto& tree) { return tree_stats(tree); });
   out["config"] = to_json(cfg);
   out["build_ms"] = ms;
   out["tree_version"] = s.tree_version;
   return out;
 }
 
-// Column-oriented dump of every node. Coordinates are in [0, 1).
+// Every node, column-oriented; see tree_dump.hpp. Coordinates are in [0, 1).
 json tree_json(const Session& s) {
-  json id = json::array(), level = json::array(), k = json::array(), x = json::array(), y = json::array(),
-       addr = json::array(), parent = json::array(), down = json::array();
-  s.tree->for_each_node([&](const Tree::Node& n) {
-    id.push_back(n.raw_id());
-    level.push_back(n.raw_level());
-    k.push_back(n.raw_k());
-    x.push_back(static_cast<double>(n.raw_corner()[0]) * kUnit);
-    y.push_back(static_cast<double>(n.raw_corner()[1]) * kUnit);
-    addr.push_back(reinterpret_cast<std::uint64_t>(&n));
-    parent.push_back(n.raw_parent() ? static_cast<std::int64_t>(n.raw_parent()->raw_id()) : -1);
-    down.push_back(n.raw_down() ? static_cast<std::int64_t>(n.raw_down()->raw_id()) : -1);
-  });
-  return {{"tree_version", s.tree_version},
-          {"levels", s.tree->levels()},
-          {"node_bytes", sizeof(Tree::Node)},
-          {"coord_bits", kCoordBits},
-          {"id", id},
-          {"level", level},
-          {"k", k},
-          {"x", x},
-          {"y", y},
-          {"addr", addr},
-          {"parent", parent},
-          {"down", down}};
+  json out = with_tree(s, [](const auto& tree) { return tree_dump(tree); });
+  out["tree_version"] = s.tree_version;
+  out["variant"] = s.cfg.variant;
+  return out;
 }
 
-json run_ops(Session& s, const json& body) {
+template <class Tree>
+json run_ops_on(Session& s, Tree& tree, const json& body) {
   RunConfig cfg = config_from(body, s.cfg);
   std::size_t count = std::clamp<std::size_t>(body.value("count", std::size_t{1}), 1, 100000);
   std::vector<Point<D>> operands;
@@ -176,28 +192,28 @@ json run_ops(Session& s, const json& body) {
   for (const auto& p : operands) {
     json info = {{"type", cfg.op}, {"point", point_json(p)}};
     if (cfg.op == "range_ball" || cfg.op == "range_critical") {
-      info["reported"] = cfg.op == "range_ball" ? s.tree->approx_range_ball(p, ball_radius(cfg), cfg.eps)
-                                                : s.tree->approx_range_ball_critical(p, ball_radius(cfg), cfg.eps);
+      info["reported"] = cfg.op == "range_ball" ? tree.approx_range_ball(p, ball_radius(cfg), cfg.eps)
+                                                : tree.approx_range_ball_critical(p, ball_radius(cfg), cfg.eps);
       info["radius"] = ball_radius(cfg) * kUnit;
     } else switch (cfg.op[0]) {
       case 'l':
-        info["found"] = s.tree->contains(p);
+        info["found"] = tree.contains(p);
         break;
       case 'i':
-        if ((info["changed"] = s.tree->insert(p))) s.pts.push_back(p), mutated = true;
+        if ((info["changed"] = tree.insert(p))) s.pts.push_back(p), mutated = true;
         break;
       case 'e':
-        if ((info["changed"] = s.tree->erase(p))) mutated = true;
+        if ((info["changed"] = tree.erase(p))) mutated = true;
         break;
       case 'r': {
         Box<D> b = box_around<D>(p, cfg.range_frac);
-        info["reported"] = s.tree->approx_range(b, cfg.eps);
+        info["reported"] = tree.approx_range(b, cfg.eps);
         info["box"] = {static_cast<double>(b.lo[0]) * kUnit, static_cast<double>(b.lo[1]) * kUnit,
                        static_cast<double>(b.hi[0]) * kUnit, static_cast<double>(b.hi[1]) * kUnit};
         break;
       }
       default: {
-        auto r = s.tree->approx_nn(p, cfg.eps);
+        auto r = tree.approx_nn(p, cfg.eps);
         info["nearest"] = r ? point_json(*r) : json(nullptr);
       }
     }
@@ -232,8 +248,12 @@ json run_ops(Session& s, const json& body) {
       {"ops", s.op_info},
       {"requested", operands.size()},
       {"tree_version", s.tree_version},
-      {"tree", tree_stats(*s.tree)},
+      {"tree", tree_stats(tree)},
       {"events", {{"addr", addr}, {"node", node}, {"op", op}, {"size", size}, {"level", level}, {"access", access}}}};
+}
+
+json run_ops(Session& s, const json& body) {
+  return with_tree(s, [&](auto& tree) { return run_ops_on(s, tree, body); });
 }
 
 // Replays the current trace through a cache model.
@@ -402,7 +422,7 @@ int main(int argc, char** argv) {
     };
   };
   auto need_tree = [&] {
-    if (!session.tree) throw BadRequest("no tree yet: POST /api/build first");
+    if (std::holds_alternative<std::monostate>(session.tree)) throw BadRequest("no tree yet: POST /api/build first");
   };
 
   srv.Get("/api/machine", api([&](const json&, const httplib::Request&) {

@@ -40,6 +40,14 @@ describe("store", () => {
     expect([s.status, s.error, s.building, s.running]).toEqual(["", "", false, false]);
   });
 
+  it("a compact variant is built on arena memory", async () => {
+    useStore.getState().setBuildForm({ alloc: "scatter" });
+    useStore.getState().setBuildForm({ variant: "tower32" });
+    expect(useStore.getState().buildForm).toMatchObject({ variant: "tower32", alloc: "arena" });
+    await useStore.getState().buildTree();
+    expect(mock.build).toHaveBeenCalledWith(expect.objectContaining({ variant: "tower32", alloc: "arena" }));
+  });
+
   it("init runs once, and reports an unreachable backend", async () => {
     mock.machine.mockRejectedValue(new Error("Cannot reach the backend."));
     await Promise.all([useStore.getState().init(), useStore.getState().init()]);

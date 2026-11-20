@@ -52,6 +52,29 @@ get and convert, same character of data).
 **Revisit if:** the supervisor wants a taxi-pickup set or a 3D point cloud; or the heat-map comparison is judged unfair
 (sqt counts without listing, kd lists).
 
+## 2026-11-20  The tower layout view loads two trees itself and then restores the Explore tree
+**Decided:** `/api/build` accepts `baseline`, `compact32` and `tower32` (not `compact`). The tower-layout view (Layers
+button in the Explore toolbar) builds the baseline and the chosen variant one after the other from its own form
+(`state/layoutCompare.ts`), keeps both trees, traces and simulations, and then rebuilds the Explore tab's tree. It draws
+one cell per cache line, with the nodes of the line as stripes; colour is the skip level (a green ramp) or the tower
+(categorical, neighbours differ). The lines of the query are outlined in reading order, orange for a first-level miss.
+The tree dump gets a per-node `size` and `leaf_bytes`; `tree_dump.hpp` is shared and tested.
+**Why:** the server holds one tree, and a side-by-side picture needs two. Giving the server two sessions was more change
+in `server/main.cpp` than the view is worth now; rebuilding the Explore tree after a comparison keeps the server's trace
+and the page's in step. "Towers as runs of equal colour" and "coloured by skip level" are different pictures (copies of
+one cell have different levels), so both colourings are offered. The view is limited to 20,000 points: at one pixel per
+line a larger tree is not readable anyway.
+**Evidence:** commits on branch `step4-tower-view`; `docs/plan.md` step 4. Distinct lines read by a cold query equal the
+simulator's first-level misses for baseline (arena, malloc), compact32 and tower32 on locate, nn and range.
+**Revisit if:** a second consumer needs two trees at once (then add sessions to the server).
+
+## 2026-11-20  The server builds Explore trees with its own copy of the build recipe
+**Decided:** `server/main.cpp` inserts the points and calls `relayout()` for tower32 itself (`build_tree`), as
+`build` in `bench/experiment.cpp` does, instead of exporting that function.
+**Why:** it is four lines and exporting it changes `experiment.cpp`, which other work touches; the recipe is the same
+(inserts, then one relayout), so line counts match the sweeps' trees for the same seed.
+**Revisit if:** the recipe grows (for example `bulk_build`); then share it.
+
 ## 2026-11-20  Decisions and findings are recorded in the repository
 **Decided:** `docs/decisions.md` holds decisions, `docs/results-index.md` lists every family of result files with the
 findings section that reads it, and `make check-docs` (part of `make test`) fails when a result file is in neither.

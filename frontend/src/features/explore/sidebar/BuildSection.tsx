@@ -21,15 +21,30 @@ export function BuildSection() {
       <Field label="Distribution">
         <Choice value={form.dist} onChange={(dist) => set({ dist })} options={m.distributions} />
       </Field>
+      <Field label="Tree">
+        <Choice
+          value={form.variant}
+          onChange={(variant) => set({ variant })}
+          options={[
+            ["baseline", "baseline (64 B nodes)"],
+            ["compact32", "compact32 (32 B nodes)"],
+            ["tower32", "tower32 (compact32, towers together)"],
+          ]}
+        />
+      </Field>
       <Field label="Node placement">
         <Choice
           value={form.alloc}
           onChange={(alloc) => set({ alloc })}
-          options={[
-            ["malloc", "malloc (system heap)"],
-            ["arena", "arena (allocation order)"],
-            ["scatter", "scatter (random placement)"],
-          ]}
+          options={
+            form.variant === "baseline"
+              ? [
+                  ["malloc", "malloc (system heap)"],
+                  ["arena", "arena (allocation order)"],
+                  ["scatter", "scatter (random placement)"],
+                ]
+              : [["arena", "own pools (arena)"]]
+          }
         />
       </Field>
       <Field label="Seed">
@@ -43,7 +58,10 @@ export function BuildSection() {
           rows={[
             ["Distinct points", b.points.toLocaleString()],
             ["Skip levels", tree.levels],
-            ["Nodes (all levels)", `${tree.id.length.toLocaleString()} × ${tree.node_bytes} B`],
+            [
+              "Nodes (all levels)",
+              `${tree.id.length.toLocaleString()} × ${tree.node_bytes === tree.leaf_bytes ? `${tree.node_bytes} B` : `${tree.node_bytes} B / ${tree.leaf_bytes} B leaf`}`,
+            ],
             ["Level-0 depth, mean / max", `${b.mean_depth0.toFixed(1)} / ${b.max_depth0}`],
           ]}
         />

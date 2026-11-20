@@ -21,8 +21,10 @@ import { CELL_VERTS, buildLevels, nodePosition, opPath } from "./structure3d/geo
 // Root cell (id 1) with a leaf (id 2) on level 0, and the same root (id 3) on level 1.
 const tree: TreeDump = {
   tree_version: 1,
+  variant: "baseline",
   levels: 2,
   node_bytes: 64,
+  leaf_bytes: 64,
   coord_bits: 32,
   id: [1, 2, 3],
   level: [0, 0, 1],
@@ -30,6 +32,7 @@ const tree: TreeDump = {
   x: [0, 0.25, 0],
   y: [0, 0.75, 0],
   addr: [0, 96, 4096],
+  size: [64, 64, 64],
   parent: [-1, 1, -1],
   down: [-1, -1, 1],
 };
