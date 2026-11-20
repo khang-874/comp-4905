@@ -34,6 +34,7 @@ struct RunConfig {
   double eps = 0.1;
   double range_frac = 0.01;  // side of a range query, as a fraction of the domain
   std::size_t kd_leaf = 10;  // leaf size of the nanoflann tree in --mode kd
+  bool shortcut = true;      // --mode kd and walk: false turns off the tower32 tree's whole-cell shortcut
 };
 
 struct CacheModel {

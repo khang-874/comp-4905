@@ -180,6 +180,7 @@ export interface KdRow {
 export interface KdCompare {
   n: number;
   kd_leaf?: number; // nanoflann leaf size; absent in older files (10)
+  shortcut?: boolean; // tower32's whole-cell shortcut was on (true) or off; absent in older files (on)
   pinned_cpu: number;
   rows: KdRow[];
 }

@@ -57,6 +57,7 @@ nlohmann::json run_walk(const RunConfig& cfg, int pin_cpu) {
   auto alloc = make_allocator("arena", sizeof(Sqt::Node), 4 * pts.size(), cfg.seed);
   NullTracer tracer;
   Sqt tree(*alloc, tracer, cfg.seed);
+  tree.set_shortcut(cfg.shortcut);
   tree.bulk_build(pts);
   const auto centres = generate_queries<D>(cfg.query_mode, pts, 2000, cfg.seed + 13);
 
@@ -112,7 +113,7 @@ nlohmann::json run_walk(const RunConfig& cfg, int pin_cpu) {
                       {"branch_misses_per_result", opt(miss)}});
     }
   }
-  return {{"n", pts.size()}, {"pinned_cpu", pin_cpu}, {"rows", rows}};
+  return {{"n", pts.size()}, {"shortcut", cfg.shortcut}, {"pinned_cpu", pin_cpu}, {"rows", rows}};
 }
 
 }  // namespace sqt
