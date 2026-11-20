@@ -34,6 +34,7 @@ struct RunConfig {
   double eps = 0.1;
   double range_frac = 0.01;  // side of a range query, as a fraction of the domain
   std::size_t kd_leaf = 10;  // leaf size of the nanoflann tree in --mode kd
+  bool overlay = true;       // tower32: keep the sorted arrays and the update overlay (kd and mixed modes)
 };
 
 struct CacheModel {

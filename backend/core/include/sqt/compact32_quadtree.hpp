@@ -96,6 +96,12 @@ class Compact32Impl {
   std::size_t node_count() const { return mem_.nodes(); }
   const std::vector<Ref>& roots() const { return roots_; }
 
+  // Whether bulk_build keeps the sorted arrays (and with them the overlay of updates) that answer whole cells. On by
+  // default; off makes updates and queries walk the tree only, so the arrays' cost and benefit can be separated.
+  // Takes effect at the next bulk_build or rebuild().
+  void set_overlay(bool on) { overlay_ = on; }
+  bool overlay() const { return overlay_; }
+
   bool contains(const Point<D>& p) {
     tr_->begin(Op::Locate);
     Ref path[kMaxLevels];
@@ -548,9 +554,11 @@ class Compact32Impl {
     size_ = m;
     if constexpr (kScan) {
       drop_scan();
-      scan_pts_ = P;
-      scan_keys_.resize(m);
-      for (std::size_t g = 0; g < m; ++g) scan_keys_[g] = morton(P[g]);
+      if (overlay_) {
+        scan_pts_ = P;
+        scan_keys_.resize(m);
+        for (std::size_t g = 0; g < m; ++g) scan_keys_[g] = morton(P[g]);
+      }
     }
   }
 
@@ -1226,6 +1234,7 @@ class Compact32Impl {
   // The level-0 points in Morton order with their keys, made by bulk_build. They let report_all answer for a whole
   // cell by two binary searches and a copy (D = 2, untraced trees only). Updates since the build are kept beside them
   // (see note_insert) until there are too many, when the arrays are dropped.
+  bool overlay_ = true;
   std::vector<std::uint64_t> scan_keys_;
   std::vector<Point<D>> scan_pts_;
   std::vector<std::uint32_t> dead_;      // indices into scan_keys_ of erased points, sorted

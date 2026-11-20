@@ -319,7 +319,7 @@ static void bulk_matches_relayout(const std::string& dist, std::size_t n, std::u
 // Every few updates, exact boxes of several sizes must equal a brute-force count and list, through erasing an array
 // point and inserting it again, inserting a new point and erasing it again, and the overflow that drops the arrays.
 template <int D>
-static void overlay_matches_brute(const std::string& dist, std::size_t n, std::uint64_t seed) {
+static void overlay_matches_brute(const std::string& dist, std::size_t n, std::uint64_t seed, bool overlay = true) {
   using Tree = Tower32SkipQuadtree<D, NullTracer>;
   auto alloc = make_allocator("arena", sizeof(typename Tree::Node), 4 * n, seed);
   NullTracer tracer;
@@ -331,9 +331,10 @@ static void overlay_matches_brute(const std::string& dist, std::size_t n, std::u
     (live.size() < n ? live : fresh).push_back(p);
   }
   Tree t(*alloc, tracer, seed);
+  t.set_overlay(overlay);
   t.bulk_build(live);
   std::mt19937_64 rng(seed + 5);
-  std::string tag = "overlay/" + dist;
+  std::string tag = std::string(overlay ? "overlay/" : "no overlay/") + dist;
   std::vector<Point<D>> gone;  // erased points that may be inserted again
   std::size_t next = 0;
   auto check = [&]() {
@@ -421,6 +422,7 @@ int main() {
     bulk_matches_relayout<2>(dist, 3000, 42);
     overlay_matches_brute<2>(dist, 3000, 42);
     overlay_matches_brute<3>(dist, 1500, 9);
+    overlay_matches_brute<2>(dist, 3000, 42, false);  // the switch: same answers without the sorted arrays
     bulk_matches_relayout<3>(dist, 2000, 11);
     for (std::uint64_t seed = 1; seed <= 5; ++seed) bulk_matches_relayout<2>(dist, 200, seed);
     bulk_matches_relayout<2>(dist, 1, 3);

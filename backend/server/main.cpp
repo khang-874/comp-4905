@@ -77,6 +77,7 @@ RunConfig config_from(const json& j, RunConfig cfg = {}) {
   cfg.eps = j.value("eps", cfg.eps);
   cfg.range_frac = j.value("range_frac", cfg.range_frac);
   cfg.kd_leaf = j.value("kd_leaf", cfg.kd_leaf);
+  cfg.overlay = j.value("overlay", cfg.overlay);
   if (cfg.kd_leaf < 1 || cfg.kd_leaf > 1000) throw BadRequest("kd_leaf must be between 1 and 1000");
   if (cfg.n > kMaxPoints) throw BadRequest("n is too large");
   if (std::string err = validate(cfg); !err.empty()) throw BadRequest(err);

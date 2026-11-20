@@ -167,6 +167,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     for (int rep = 0; rep < 3; ++rep) {
       auto t0 = Clock::now();
       Sqt t(*alloc, tracer, cfg.seed);
+      t.set_overlay(cfg.overlay);
       t.bulk_build(pts);
       sq.push_back(since_ms(t0));
       t0 = Clock::now();
@@ -174,6 +175,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
       kd.push_back(since_ms(t0));
     }
     Sqt t(*alloc, tracer, cfg.seed);
+    t.set_overlay(cfg.overlay);
     t.bulk_build(pts);
     std::size_t internal = 0, leaves = 0;
     t.for_each_node([&](const auto& v) { (v.leaf ? leaves : internal)++; });
@@ -193,6 +195,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
   }
 
   Sqt tree(*alloc, tracer, cfg.seed);
+  tree.set_overlay(cfg.overlay);
   tree.bulk_build(pts);
   KdStatic kd(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
 
@@ -306,6 +309,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     std::vector<std::uint32_t> kdid(n);
     for (std::size_t i = 0; i < n; ++i) kdid[i] = static_cast<std::uint32_t>(i);
     Sqt t(*alloc, tracer, cfg.seed);
+    t.set_overlay(cfg.overlay);
     t.bulk_build(pts);
     std::mt19937_64 rng(cfg.seed + 2000);
     std::vector<std::size_t> victim(n);
@@ -367,7 +371,97 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     after("sqt rebuilt", t);
   }
 
-  return {{"rows", rows}, {"n", n}, {"kd_leaf", cfg.kd_leaf}, {"pinned_cpu", pin_cpu}};
+  // ---- updates, split: the time of the erases and of the inserts apart, and of locating the same victims. Each pair is
+  // erase(victim), insert(fresh) as above, but every call is timed on its own (the cost of reading the clock, measured
+  // here, is taken off). The locate pass runs over the same victims in a tree that has not been updated; for the kd-tree
+  // the matching query is a nearest-neighbour search at distance 0, since removing by index needs no search.
+  {
+    const std::size_t pairs = n;
+    std::vector<double> sq_e, sq_i, kd_e, kd_i;
+    double clock_ns = 0;
+    {
+      const int reps = 1000000;
+      std::uint64_t acc = 0;
+      auto c0 = Clock::now();
+      for (int i = 0; i < reps; ++i) acc += static_cast<std::uint64_t>(Clock::now().time_since_epoch().count() & 1);
+      clock_ns = since_ms(c0) * 1e6 / reps;
+      if (acc == 42) std::fprintf(stderr, " ");
+    }
+    auto ns_between = [](Clock::time_point a, Clock::time_point b) {
+      return std::chrono::duration<double, std::nano>(b - a).count();
+    };
+    std::vector<std::size_t> order(n);
+    for (std::size_t i = 0; i < n; ++i) order[i] = i;
+    std::mt19937_64 rng(cfg.seed + 2000);
+    std::shuffle(order.begin(), order.end(), rng);
+    for (int rep = 0; rep < 3; ++rep) {
+      {
+        auto a2 = make_allocator("arena", sizeof(Sqt::Node), 4 * all.size(), cfg.seed);
+        Sqt t(*a2, tracer, cfg.seed);
+        t.set_overlay(cfg.overlay);
+        t.bulk_build(pts);
+        double te = 0, ti = 0;
+        for (std::size_t k = 0; k < pairs; ++k) {
+          const auto t0 = Clock::now();
+          t.erase(pts[order[k]]);
+          const auto t1 = Clock::now();
+          t.insert(fresh[k]);
+          const auto t2 = Clock::now();
+          te += ns_between(t0, t1);
+          ti += ns_between(t1, t2);
+        }
+        sq_e.push_back(te / double(pairs) - clock_ns);
+        sq_i.push_back(ti / double(pairs) - clock_ns);
+      }
+      {
+        KdData d2;
+        d2.pts.reserve(2 * n);
+        for (const auto& p : pts) d2.pts.push_back({double(p[0]), double(p[1])});
+        KdDynamic dyn(2, d2);
+        std::vector<std::uint32_t> id(n);
+        for (std::size_t i = 0; i < n; ++i) id[i] = static_cast<std::uint32_t>(i);
+        double te = 0, ti = 0;
+        for (std::size_t k = 0; k < pairs; ++k) {
+          const auto t0 = Clock::now();
+          dyn.removePoint(id[order[k]]);
+          const auto t1 = Clock::now();
+          d2.pts.push_back({double(fresh[k][0]), double(fresh[k][1])});
+          const auto nid = static_cast<std::uint32_t>(d2.pts.size() - 1);
+          dyn.addPoints(nid, nid);
+          const auto t2 = Clock::now();
+          id[order[k]] = nid;
+          te += ns_between(t0, t1);
+          ti += ns_between(t1, t2);
+        }
+        kd_e.push_back(te / double(pairs) - clock_ns);
+        kd_i.push_back(ti / double(pairs) - clock_ns);
+      }
+    }
+    auto split_row = [&](const char* what, const char* structure, const char* detail, double ns) {
+      return json{{"group", "update split"}, {"what", what},       {"structure", structure},
+                  {"detail", detail},        {"ns_per_op", ns},    {"queries", pairs}};
+    };
+    rows.push_back(split_row("erase", "sqt", "ns per erase, in a mixed erase/insert run", median(sq_e)));
+    rows.push_back(split_row("erase", "kd", "logarithmic forest, removePoint", median(kd_e)));
+    rows.push_back(split_row("insert", "sqt", "ns per insert, in a mixed erase/insert run", median(sq_i)));
+    rows.push_back(split_row("insert", "kd", "logarithmic forest, addPoints", median(kd_i)));
+    // locate only, over the victims, in the tree before any update
+    std::vector<Point<D>> victims;
+    for (std::size_t k = 0; k < pairs; ++k) victims.push_back(pts[order[k]]);
+    rows.push_back(row("update split", "locate victims", "sqt", "contains, tree not updated",
+                       measure(pc, victims.size(), [&](std::size_t i) { return tree.contains(victims[i]) ? 1u : 0u; }),
+                       victims.size()));
+    {
+      KdData d3;
+      for (const auto& p : pts) d3.pts.push_back({double(p[0]), double(p[1])});
+      KdDynamic dyn(2, d3);
+      rows.push_back(row("update split", "locate victims", "kd", "nearest at distance 0, forest not updated",
+                         measure(pc, victims.size(), [&](std::size_t i) { return kd_nn(dyn, victims[i], 0.0f); }),
+                         victims.size()));
+    }
+  }
+
+  return {{"rows", rows}, {"n", n}, {"kd_leaf", cfg.kd_leaf}, {"pinned_cpu", pin_cpu}, {"overlay", cfg.overlay}};
 }
 
 }  // namespace sqt
