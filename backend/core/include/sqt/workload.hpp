@@ -147,19 +147,36 @@ std::vector<Point<D>> generate_points(const std::string& dist, std::size_t n, st
 }
 
 // One point per line, D comma- or space-separated numbers; other lines are
-// skipped. Coordinates are rescaled so the bounding box fills the domain.
+// skipped. Coordinates are rescaled so the bounding box fills the domain, unless the file contains the line
+// `# sqt-grid 4294967296`: then the numbers are grid coordinates already (scripts/prepare_geonames.py writes it) and
+// are only clamped to the domain, so distances keep their meaning and the data may leave most of the domain empty.
 template <int D>
 std::vector<Point<D>> load_points_csv(const std::string& path) {
   std::ifstream in(path);
   std::vector<std::array<double, D>> raw;
   std::string line;
+  bool on_grid = false;
   while (std::getline(in, line)) {
+    if (line.rfind("# sqt-grid", 0) == 0) {
+      on_grid = true;
+      continue;
+    }
     std::replace(line.begin(), line.end(), ',', ' ');
     std::istringstream ss(line);
     std::array<double, D> v;
     bool ok = true;
     for (int d = 0; d < D && ok; ++d) ok = static_cast<bool>(ss >> v[d]);
     if (ok) raw.push_back(v);
+  }
+  if (on_grid) {
+    std::vector<Point<D>> pts;
+    pts.reserve(raw.size());
+    for (const auto& v : raw) {
+      Point<D> p;
+      for (int d = 0; d < D; ++d) p[d] = to_coord(v[d] / static_cast<double>(kCoordMax));
+      pts.push_back(p);
+    }
+    return pts;
   }
   std::array<double, D> lo, hi;
   lo.fill(std::numeric_limits<double>::infinity());
@@ -209,6 +226,50 @@ Box<D> box_around(const Point<D>& c, double frac) {
     b.hi[d] = static_cast<std::int64_t>(c[d]) + half;
   }
   return b;
+}
+
+// The window of a map view: centred on c, `w` and `h` of the domain wide in the first two axes and `w` in every other
+// axis, clipped to the domain.
+template <int D>
+Box<D> window_around(const Point<D>& c, double w, double h) {
+  Box<D> b;
+  for (int d = 0; d < D; ++d) {
+    const double half = 0.5 * (d == 1 ? h : w) * static_cast<double>(kCoordMax);
+    b.lo[d] = std::max<std::int64_t>(0, static_cast<std::int64_t>(static_cast<double>(c[d]) - half));
+    b.hi[d] = std::min<std::int64_t>(kCoordMax, static_cast<std::int64_t>(static_cast<double>(c[d]) + half));
+  }
+  return b;
+}
+
+// The g^D cells of a heat map over `window`: disjoint boxes (the bounds are inclusive) whose union is the window,
+// the first axis varying fastest. Needs g >= 1 and a window at least g cells wide in every axis.
+template <int D>
+std::vector<Box<D>> heatmap_cells(const Box<D>& window, int g) {
+  std::size_t total = 1;
+  for (int d = 0; d < D; ++d) total *= static_cast<std::size_t>(g);
+  std::vector<Box<D>> cells(total);
+  for (std::size_t i = 0; i < total; ++i) {
+    std::size_t rest = i;
+    for (int d = 0; d < D; ++d) {
+      const std::int64_t width = window.hi[d] - window.lo[d] + 1;  // cells in [lo, hi]
+      const auto k = static_cast<std::int64_t>(rest % static_cast<std::size_t>(g));
+      rest /= static_cast<std::size_t>(g);
+      cells[i].lo[d] = window.lo[d] + width * k / g;
+      cells[i].hi[d] = window.lo[d] + width * (k + 1) / g - 1;
+    }
+  }
+  return cells;
+}
+
+// A point that has moved: p plus a uniform offset of at most `radius` grid units in every axis, clamped to the domain.
+template <int D, class Rng>
+Point<D> moved_point(const Point<D>& p, std::int64_t radius, Rng& rng) {
+  Point<D> q;
+  for (int d = 0; d < D; ++d) {
+    const std::int64_t off = static_cast<std::int64_t>(rng() % static_cast<std::uint64_t>(2 * radius + 1)) - radius;
+    q[d] = static_cast<Coord>(std::clamp<std::int64_t>(static_cast<std::int64_t>(p[d]) + off, 0, kCoordMax));
+  }
+  return q;
 }
 
 }  // namespace sqt
