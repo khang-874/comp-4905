@@ -146,7 +146,7 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
 }
 ```
 
-Two more sections are written by `sqt_bench` only (not by the server's sweeps) and drawn on the Results tab:
+Three more sections are written by `sqt_bench` only (not by the server's sweeps) and drawn on the Results tab:
 
 ```json
 "kd": { "n": 100000, "kd_leaf": 20, "pinned_cpu": 3, "overlay": true, "shortcut": true,
@@ -155,12 +155,24 @@ Two more sections are written by `sqt_bench` only (not by the server's sweeps) a
 "mixed": { "n": 100000, "pinned_cpu": 3,
            "rows": [ { "what": "box side 0.100", "updates_per_query": 10, "rebuild_every": 1000, "rounds": 2000,
                        "rebuilds": 20, "results_per_query": 72426, "ns_per_round": 517029, "update_ns_per_round": 25627,
-                       "query_ns": 261701, "rebuild_ns_per_round": 229701 }, ... ] }
+                       "query_ns": 261701, "rebuild_ns_per_round": 229701 }, ... ] },
+"app": { "n": 100000, "kd_leaf": 20, "pinned_cpu": 0, "source": "csv", "heat_grid": 32,
+         "window_aspect": 1.78, "move_radius_frac": 0.0002,
+         "rows": [ { "group": "window", "what": "map window, about 1000 points", "structure": "sqt" | "kd",
+                     "detail": "eps 0, listing", "ns_per_op": 8726, "results_per_op": 873.5, "queries": 2000,
+                     "L1d-load-misses": null, "LLC-load-misses": null, "side_frac": 0.0011, "mismatch": 0 }, ... ] }
 ```
 
 `kd` is `--mode kd`, `/api/kd`, or a sweep with `kd` (nanoflann against the skip quadtree; `kd_leaf` is its leaf size, `--kd-leaf`, absent in files made
-before the option existed, where it is 10; `shortcut` is the same switch as `overlay` (`--shortcut on|off`), absent in older files; `overlay` is false when the sorted arrays were off, absent (on) in older files; `group` is build, locate, nn, box, ball, update, "update split" or "after updates"; the "update split" rows are erase, insert and "locate victims", each ns per operation with the clock cost taken off, `queries` = n) and
-`mixed` is `--mode mixed` (rounds of erase-insert pairs and one listing box query; `rebuild_every` 0 is never). `walk`
+before the option existed, where it is 10; `shortcut` is the same switch as `overlay` (`--shortcut on|off`), absent in older files; `overlay` is false when the sorted arrays were off, absent (on) in older files; `group` is build, locate, nn, box, ball, update, "update split" or "after updates"; the "update split" rows are erase, insert and "locate victims", each ns per operation with the clock cost taken off, `queries` = n),
+`mixed` is `--mode mixed` (rounds of erase-insert pairs and one listing box query; `rebuild_every` 0 is never), and
+`app` is `--mode app` (docs/datasets.md): the tower32 tree against nanoflann on two applications over one point set,
+usually a real one given with `--csv`. Rows have the same fields as `kd` rows (`queries` is how many queries each
+figure is the median ns of; a heat-map query is one whole map). `group` is "nn join", "eps-neighbourhood", "window",
+"heat map", "moves" or "after moves"; `side_frac` / `radius_frac` is the window side or ball radius found for the
+result-count target (a fraction of the domain); `cells` is the number of cells of a heat map. Rows named "rebuild from
+the live points" report milliseconds as `ns_per_op` x 1e-6, like the build rows of `kd`. The section is not served by
+a web endpoint. `walk`
 (`--mode walk`) holds per-result time, cycles, instructions and branch misses of range queries. Times are wall
 time per operation on an untraced Release build.
 

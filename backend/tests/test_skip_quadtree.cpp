@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <map>
 #include <random>
 #include <set>
@@ -437,6 +438,75 @@ static void shortcut_switch_matches_brute(const std::string& dist, std::size_t n
   check("off rebuilt");
 }
 
+// The map-application workloads (viewport windows, heat-map cells, moved points) against a brute-force count.
+template <int D>
+static void map_workloads_match_brute(const std::string& dist, std::size_t n, std::uint64_t seed) {
+  using Tree = Tower32SkipQuadtree<D, NullTracer>;
+  auto alloc = make_allocator("arena", sizeof(typename Tree::Node), 4 * n, seed);
+  NullTracer tracer;
+  std::set<Point<D>> seen;
+  std::vector<Point<D>> pts;
+  for (const auto& p : generate_points<D>(dist, 2 * n, seed))
+    if (pts.size() < n && seen.insert(p).second) pts.push_back(p);
+  Tree t(*alloc, tracer, seed);
+  t.bulk_build(pts);
+  std::mt19937_64 rng(seed + 77);
+  const std::string tag = "map/" + dist;
+  for (int i = 0; i < 20; ++i) {
+    const double w = std::pow(10.0, -1.0 - (i % 3));
+    const Box<D> win = window_around<D>(pts[rng() % pts.size()], w, w * 9 / 16);
+    // Heat-map cells tile the window: disjoint, their counts add up to the window's, and each is exact.
+    const auto cells = heatmap_cells<D>(win, 4);
+    std::size_t sum = 0, in_window = 0;
+    for (const auto& p : pts) in_window += box_contains(win, p);
+    for (const auto& c : cells) {
+      std::size_t want = 0;
+      for (const auto& p : pts) want += box_contains(c, p);
+      CHECK(t.approx_range(c, 0.0) == want, "%s: heat-map cell count", tag.c_str());
+      sum += want;
+    }
+    CHECK(sum == in_window, "%s: cells add up to the window (%zu vs %zu)", tag.c_str(), sum, in_window);
+    CHECK(t.approx_range(win, 0.0) == in_window, "%s: window count", tag.c_str());
+  }
+  // Moving a point: erase it, insert the moved copy, and the stored set follows.
+  std::set<Point<D>> live(pts.begin(), pts.end());
+  for (int i = 0; i < 300; ++i) {
+    const Point<D> old = pts[static_cast<std::size_t>(rng() % pts.size())];
+    if (!live.count(old)) continue;
+    Point<D> q = moved_point<D>(old, 1 << 20, rng);
+    if (live.count(q)) continue;
+    CHECK(t.erase(old) && t.insert(q), "%s: move", tag.c_str());
+    live.erase(old);
+    live.insert(q);
+    for (int d = 0; d < D; ++d)
+      CHECK(std::abs(static_cast<std::int64_t>(q[d]) - static_cast<std::int64_t>(old[d])) <= (1 << 20), "%s: radius",
+            tag.c_str());
+  }
+  CHECK(t.size() == live.size(), "%s: size after moves", tag.c_str());
+  const Box<D> all = window_around<D>(pts[0], 2.0, 2.0);  // clipped to the whole domain
+  CHECK(t.approx_range(all, 0.0) == live.size(), "%s: whole-domain count after moves", tag.c_str());
+}
+
+// load_points_csv: rescales to the bounding box, unless the file says its numbers are grid coordinates already.
+static void csv_loader() {
+  const char* path = "sqt_test_points.csv";
+  {
+    std::ofstream f(path);
+    f << "# sqt-grid 4294967296\n10,20\n4294967295,0\nnot a point\n";
+  }
+  auto raw = load_points_csv<2>(path);
+  CHECK(raw.size() == 2 && raw[0][0] == 10 && raw[0][1] == 20 && raw[1][0] == 4294967295u && raw[1][1] == 0,
+        "csv on the grid is not rescaled");
+  {
+    std::ofstream f(path);
+    f << "10 20\n30,40\n";
+  }
+  auto scaled = load_points_csv<2>(path);
+  CHECK(scaled.size() == 2 && scaled[0][0] == 0 && scaled[1][0] == static_cast<Coord>(kCoordMax),
+        "csv without the line is rescaled");
+  std::remove(path);
+}
+
 int main() {
   static_assert(sizeof(SkipQuadtree<2>::Node) == 64, "2D node should be one cache line");
   static_assert(sizeof(CompactSkipQuadtree<2>::Node) == 64, "2D internal node should be one cache line");
@@ -484,6 +554,11 @@ int main() {
     bulk_matches_relayout<2>(dist, 1, 3);
     bulk_matches_relayout<2>(dist, 2, 3);
   }
+  for (const auto& dist : distribution_names()) {
+    map_workloads_match_brute<2>(dist, 3000, 42);
+    map_workloads_match_brute<3>(dist, 1500, 9);
+  }
+  csv_loader();
   if (failures) {
     std::printf("%d failure(s)\n", failures);
     return 1;
