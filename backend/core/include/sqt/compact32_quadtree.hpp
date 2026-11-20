@@ -548,11 +548,24 @@ class Compact32Impl {
     size_ = m;
     if constexpr (kScan) {
       drop_scan();
-      scan_pts_ = P;
-      scan_keys_.resize(m);
-      for (std::size_t g = 0; g < m; ++g) scan_keys_[g] = morton(P[g]);
+      if (use_scan_) {
+        scan_pts_ = P;
+        scan_keys_.resize(m);
+        for (std::size_t g = 0; g < m; ++g) scan_keys_[g] = morton(P[g]);
+      }
     }
   }
+
+  // Turns the whole-cell shortcut (report_all answering a cell from the Morton-sorted arrays) on or off; on by default.
+  // Off, bulk_build and rebuild() do not make the arrays, so report_all always walks the nodes, and the tree is the
+  // same as without the shortcut ever having existed (no extra memory, no overlay upkeep). Turning it off drops the
+  // arrays at once; turning it on takes effect at the next bulk_build or rebuild(). No effect for D != 2 or traced
+  // trees, which never have the shortcut.
+  void set_shortcut(bool on) {
+    use_scan_ = on;
+    if (!on) drop_scan();
+  }
+  bool shortcut() const { return use_scan_; }
 
   // The stored points, in Morton order. Untraced.
   std::vector<Point<D>> points() const {
@@ -1226,6 +1239,7 @@ class Compact32Impl {
   // The level-0 points in Morton order with their keys, made by bulk_build. They let report_all answer for a whole
   // cell by two binary searches and a copy (D = 2, untraced trees only). Updates since the build are kept beside them
   // (see note_insert) until there are too many, when the arrays are dropped.
+  bool use_scan_ = true;  // set_shortcut(false): bulk_build does not make the arrays
   std::vector<std::uint64_t> scan_keys_;
   std::vector<Point<D>> scan_pts_;
   std::vector<std::uint32_t> dead_;      // indices into scan_keys_ of erased points, sorted
