@@ -233,7 +233,7 @@ static void run(const std::string& variant, const std::string& dist, const std::
 
 // bulk_build must give the tree that inserting the points in order and then calling relayout() gives, node for node.
 template <int D>
-static void bulk_matches_relayout(const std::string& dist, std::size_t n, std::uint64_t seed) {
+static void bulk_matches_relayout(const std::string& dist, std::size_t n, std::uint64_t seed, bool shortcut = true) {
   using Tree = Compact32SkipQuadtree<D, NullTracer>;
   auto alloc = make_allocator("arena", sizeof(typename Tree::Node), 4 * n, seed);
   NullTracer tracer;
@@ -241,8 +241,9 @@ static void bulk_matches_relayout(const std::string& dist, std::size_t n, std::u
   Tree a(*alloc, tracer, seed), b(*alloc, tracer, seed);
   for (const auto& p : pts) a.insert(p);
   a.relayout();
+  b.set_shortcut(shortcut);
   b.bulk_build(pts);
-  std::string err, tag = "bulk/" + dist;
+  std::string err, tag = std::string("bulk") + (shortcut ? "/" : "/noshortcut/") + dist;
   CHECK(b.check_invariants(&err), "%s: invariants: %s", tag.c_str(), err.c_str());
   CHECK(a.size() == b.size() && a.levels() == b.levels() && a.node_count() == b.node_count(), "%s: shape", tag.c_str());
   auto dump = [](const Tree& t) {
@@ -387,6 +388,55 @@ static void overlay_matches_brute(const std::string& dist, std::size_t n, std::u
   check();
 }
 
+// The whole-cell shortcut can be switched off; the answers must not change. Two trees on the same points, one with the
+// shortcut and one without, and the same tree switched off after the build and on again by rebuild(), all agree with a
+// brute-force count and list, for boxes of every size up to the whole domain (so whole cells are certainly reported).
+template <int D>
+static void shortcut_switch_matches_brute(const std::string& dist, std::size_t n, std::uint64_t seed) {
+  using Tree = Tower32SkipQuadtree<D, NullTracer>;
+  auto alloc = make_allocator("arena", sizeof(typename Tree::Node), 8 * n, seed);
+  NullTracer tracer;
+  auto pts = generate_points<D>(dist, n, seed);
+  pts.erase(std::unique(pts.begin(), pts.end()), pts.end());
+  std::set<Point<D>> uniq(pts.begin(), pts.end());
+  pts.assign(uniq.begin(), uniq.end());
+  Tree on(*alloc, tracer, seed), off(*alloc, tracer, seed), toggled(*alloc, tracer, seed);
+  CHECK(on.shortcut() && !(off.set_shortcut(false), off.shortcut()), "shortcut flag");
+  on.bulk_build(pts);
+  off.bulk_build(pts);
+  toggled.bulk_build(pts);
+  toggled.set_shortcut(false);  // drops the arrays of a built tree
+  std::string err, tag = "switch/" + dist;
+  for (Tree* t : {&on, &off, &toggled}) CHECK(t->check_invariants(&err), "%s: invariants: %s", tag.c_str(), err.c_str());
+  std::mt19937_64 rng(seed + 77);
+  auto check = [&](const char* what) {
+    for (int i = 0; i < 40; ++i) {
+      const Box<D> bx = i == 39 ? box_around<D>(pts[0], 1.0)
+                                : box_around<D>(pts[rng() % pts.size()], std::pow(10.0, -static_cast<double>(i % 5)));
+      std::vector<Point<D>> want;
+      for (const auto& p : pts)
+        if (box_contains(bx, p)) want.push_back(p);
+      std::sort(want.begin(), want.end());
+      for (Tree* t : {&on, &off, &toggled}) {
+        std::vector<Point<D>> got;
+        CHECK(t->approx_range(bx, 0.0, &got) == want.size(), "%s %s: count with listing", tag.c_str(), what);
+        CHECK(t->approx_range(bx, 0.0) == want.size(), "%s %s: count", tag.c_str(), what);
+        std::sort(got.begin(), got.end());
+        CHECK(got == want, "%s %s: list", tag.c_str(), what);
+      }
+    }
+  };
+  check("built");
+  toggled.set_shortcut(true);  // takes effect at the next rebuild
+  toggled.rebuild();
+  CHECK(toggled.check_invariants(&err), "%s: invariants after rebuild: %s", tag.c_str(), err.c_str());
+  check("rebuilt");
+  // The switch off survives updates and rebuild().
+  off.rebuild();
+  CHECK(!off.shortcut() && off.check_invariants(&err), "%s: off after rebuild: %s", tag.c_str(), err.c_str());
+  check("off rebuilt");
+}
+
 int main() {
   static_assert(sizeof(SkipQuadtree<2>::Node) == 64, "2D node should be one cache line");
   static_assert(sizeof(CompactSkipQuadtree<2>::Node) == 64, "2D internal node should be one cache line");
@@ -420,7 +470,13 @@ int main() {
   }
   for (const auto& dist : distribution_names()) {
     bulk_matches_relayout<2>(dist, 3000, 42);
+    bulk_matches_relayout<2>(dist, 3000, 42, false);
+    bulk_matches_relayout<3>(dist, 1500, 11, false);
     overlay_matches_brute<2>(dist, 3000, 42);
+    overlay_matches_brute<2>(dist, 3000, 42, false);
+    overlay_matches_brute<3>(dist, 1500, 9, false);
+    shortcut_switch_matches_brute<2>(dist, 3000, 42);
+    shortcut_switch_matches_brute<3>(dist, 1500, 5);
     overlay_matches_brute<3>(dist, 1500, 9);
     overlay_matches_brute<2>(dist, 3000, 42, false);  // the switch: same answers without the sorted arrays
     bulk_matches_relayout<3>(dist, 2000, 11);

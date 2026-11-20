@@ -99,8 +99,6 @@ class Compact32Impl {
   // Whether bulk_build keeps the sorted arrays (and with them the overlay of updates) that answer whole cells. On by
   // default; off makes updates and queries walk the tree only, so the arrays' cost and benefit can be separated.
   // Takes effect at the next bulk_build or rebuild().
-  void set_overlay(bool on) { overlay_ = on; }
-  bool overlay() const { return overlay_; }
 
   bool contains(const Point<D>& p) {
     tr_->begin(Op::Locate);
@@ -561,6 +559,20 @@ class Compact32Impl {
       }
     }
   }
+
+  // Turns the whole-cell shortcut (report_all answering a cell from the Morton-sorted arrays) on or off; on by default.
+  // Off, bulk_build and rebuild() do not make the arrays, so report_all always walks the nodes, and the tree is the
+  // same as without the shortcut ever having existed (no extra memory, no overlay upkeep). Turning it off drops the
+  // arrays at once; turning it on takes effect at the next bulk_build or rebuild(). No effect for D != 2 or traced
+  // trees, which never have the shortcut.
+  // This is the same switch as set_overlay(): the whole-cell shortcut and the update overlay both live on the arrays.
+  void set_shortcut(bool on) {
+    overlay_ = on;
+    if (!on) drop_scan();
+  }
+  bool shortcut() const { return overlay_; }
+  void set_overlay(bool on) { set_shortcut(on); }
+  bool overlay() const { return overlay_; }
 
   // The stored points, in Morton order. Untraced.
   std::vector<Point<D>> points() const {

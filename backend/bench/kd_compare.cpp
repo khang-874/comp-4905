@@ -160,6 +160,8 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
   json rows = json::array();
   auto alloc = make_allocator("arena", sizeof(Sqt::Node), 4 * all.size(), cfg.seed);
   NullTracer tracer;
+  // Every skip quadtree below gets the switch before its bulk_build, so the switch applies to all of them (and to rebuild()).
+  auto set_switch = [&](Sqt& t) { t.set_overlay(cfg.overlay && cfg.shortcut); };
 
   // ---- build and memory
   {
@@ -167,7 +169,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     for (int rep = 0; rep < 3; ++rep) {
       auto t0 = Clock::now();
       Sqt t(*alloc, tracer, cfg.seed);
-      t.set_overlay(cfg.overlay);
+    set_switch(t);
       t.bulk_build(pts);
       sq.push_back(since_ms(t0));
       t0 = Clock::now();
@@ -175,7 +177,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
       kd.push_back(since_ms(t0));
     }
     Sqt t(*alloc, tracer, cfg.seed);
-    t.set_overlay(cfg.overlay);
+    set_switch(t);
     t.bulk_build(pts);
     std::size_t internal = 0, leaves = 0;
     t.for_each_node([&](const auto& v) { (v.leaf ? leaves : internal)++; });
@@ -195,7 +197,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
   }
 
   Sqt tree(*alloc, tracer, cfg.seed);
-  tree.set_overlay(cfg.overlay);
+    set_switch(tree);
   tree.bulk_build(pts);
   KdStatic kd(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
 
@@ -309,7 +311,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     std::vector<std::uint32_t> kdid(n);
     for (std::size_t i = 0; i < n; ++i) kdid[i] = static_cast<std::uint32_t>(i);
     Sqt t(*alloc, tracer, cfg.seed);
-    t.set_overlay(cfg.overlay);
+    set_switch(t);
     t.bulk_build(pts);
     std::mt19937_64 rng(cfg.seed + 2000);
     std::vector<std::size_t> victim(n);
@@ -398,7 +400,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
       {
         auto a2 = make_allocator("arena", sizeof(Sqt::Node), 4 * all.size(), cfg.seed);
         Sqt t(*a2, tracer, cfg.seed);
-        t.set_overlay(cfg.overlay);
+        set_switch(t);
         t.bulk_build(pts);
         double te = 0, ti = 0;
         for (std::size_t k = 0; k < pairs; ++k) {
@@ -461,7 +463,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     }
   }
 
-  return {{"rows", rows}, {"n", n}, {"kd_leaf", cfg.kd_leaf}, {"pinned_cpu", pin_cpu}, {"overlay", cfg.overlay}};
+  return {{"rows", rows}, {"n", n}, {"kd_leaf", cfg.kd_leaf}, {"pinned_cpu", pin_cpu}, {"overlay", cfg.overlay}, {"shortcut", cfg.shortcut}};
 }
 
 }  // namespace sqt

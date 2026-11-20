@@ -181,6 +181,7 @@ export interface KdCompare {
   n: number;
   kd_leaf?: number; // nanoflann leaf size; absent in older files (10)
   overlay?: boolean; // tower32 sorted arrays and update overlay were on; absent in older files (on)
+  shortcut?: boolean; // tower32's whole-cell shortcut was on (true) or off; absent in older files (on)
   pinned_cpu: number;
   rows: KdRow[];
 }

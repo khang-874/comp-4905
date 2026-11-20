@@ -79,7 +79,7 @@ rejected.
 ### `POST /api/kd`
 The kd-tree comparison of `sqt_bench --mode kd`: the `tower32` tree (built in one pass, arena memory) against nanoflann's
 kd-tree at `n` points (at most 2,000,000), for every combination of `dists` and `query_modes` (`data` or `uniform`; at
-most 8). `kd_leaf` (1 to 1000, default 10) is the kd-tree's leaf size; `overlay` (default true) keeps the tower32 tree's sorted arrays and update overlay, false drops them (CLI `--overlay on|off`; also used by `--mode mixed`); `seed`, `label` and `save` as for a sweep. Returns
+most 8). `kd_leaf` (1 to 1000, default 10) is the kd-tree's leaf size; `overlay` (default true) keeps the tower32 tree's sorted arrays and update overlay, false drops them (CLI `--overlay on|off`; also used by `--mode mixed`); `shortcut` (default true) is the same switch under its other name (the whole-cell shortcut; the arrays are kept only if `overlay` and `shortcut` are both true; CLI `--shortcut on|off`); `seed`, `label` and `save` as for a sweep. Returns
 a result document with one run per combination, each `{ "config": ..., "kd": ... }` (the `kd` section is described
 under Result files). The run is not pinned to a CPU, so it is noisier than the command line's `--pin`; the server
 does nothing else while it runs (about 6 s per combination at 100,000 points, 35 s at 1,000,000).
@@ -149,7 +149,7 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
 Two more sections are written by `sqt_bench` only (not by the server's sweeps) and drawn on the Results tab:
 
 ```json
-"kd": { "n": 100000, "kd_leaf": 20, "pinned_cpu": 3, "overlay": true,
+"kd": { "n": 100000, "kd_leaf": 20, "pinned_cpu": 3, "overlay": true, "shortcut": true,
         "rows": [ { "group": "box", "what": "box side 0.1, aspect 1", "structure": "sqt" | "kd",
                     "detail": "eps 0.0", "ns_per_op": 32537, "results_per_op": 71555, "mismatch": 0 }, ... ] },
 "mixed": { "n": 100000, "pinned_cpu": 3,
@@ -159,7 +159,7 @@ Two more sections are written by `sqt_bench` only (not by the server's sweeps) a
 ```
 
 `kd` is `--mode kd`, `/api/kd`, or a sweep with `kd` (nanoflann against the skip quadtree; `kd_leaf` is its leaf size, `--kd-leaf`, absent in files made
-before the option existed, where it is 10; `overlay` is false when the sorted arrays were off, absent (on) in older files; `group` is build, locate, nn, box, ball, update, "update split" or "after updates"; the "update split" rows are erase, insert and "locate victims", each ns per operation with the clock cost taken off, `queries` = n) and
+before the option existed, where it is 10; `shortcut` is the same switch as `overlay` (`--shortcut on|off`), absent in older files; `overlay` is false when the sorted arrays were off, absent (on) in older files; `group` is build, locate, nn, box, ball, update, "update split" or "after updates"; the "update split" rows are erase, insert and "locate victims", each ns per operation with the clock cost taken off, `queries` = n) and
 `mixed` is `--mode mixed` (rounds of erase-insert pairs and one listing box query; `rebuild_every` 0 is never). `walk`
 (`--mode walk`) holds per-result time, cycles, instructions and branch misses of range queries. Times are wall
 time per operation on an untraced Release build.

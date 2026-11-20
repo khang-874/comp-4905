@@ -18,6 +18,19 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-11-20  The whole-cell shortcut is a runtime switch, off means the arrays are never built
+**Decided:** `set_shortcut(bool)` on compact32/tower32 (default on), `--shortcut on|off` in `sqt_bench` (`--mode kd`,
+`walk`, `mixed`), `shortcut` in the `/api/kd` request and in the `kd` result section. Off, `bulk_build` and `rebuild()`
+do not make the Morton-sorted arrays, so `report_all` always walks and the update overlay costs nothing.
+**Why:** a runtime flag tested only where the arrays are already tested for emptiness adds no work to the default path;
+a template parameter would have doubled the variants for one experiment. Not building the arrays (rather than building
+and ignoring them) makes "off" the tree as it was before the shortcut, in time and in memory. A tree switched off after
+its build drops the arrays at once; switched on, it needs a `rebuild()`.
+**Simulated misses:** a traced tree never has the shortcut, so `--mode sim` already measures the walk, that is "off".
+The script `scripts/run_step2.sh` therefore gets the on/off contrast from wall time and hardware counters
+(`--mode kd`, `--mode walk`) and the simulated misses once. The kd-tree rows come with every kd run.
+**Evidence:** `scripts/run_step2.sh`, tests `shortcut_switch_matches_brute`, `docs/plan.md` step 2.
+
 ## 2026-11-20  Decisions and findings are recorded in the repository
 **Decided:** `docs/decisions.md` holds decisions, `docs/results-index.md` lists every family of result files with the
 findings section that reads it, and `make check-docs` (part of `make test`) fails when a result file is in neither.
@@ -100,3 +113,12 @@ read path (`contains`, nn, range and ball, `count_all`/`report_all` including th
 and `nchild` bookkeeping must learn it; `check_invariants` needs a relaxed form; a new variant needs the full
 checklist (tests with brute force, `validate`, `run_*` branches).
 
+
+## 2026-11-20: `--overlay` and `--shortcut` are one switch
+
+**What.** Steps 1 and 2 of the plan each added a switch for the tower32 tree's Morton-sorted arrays (`--overlay` for the
+update overlay, `--shortcut` for the whole-cell shortcut). Both only decide whether `bulk_build` makes the arrays, so
+the tree has one flag (`set_overlay` and `set_shortcut` are the same call) and the arrays are kept only if both
+options are on. Both names stay in the CLI, the API and the result files.
+**Why.** The two branches were written separately; one flag avoids two that can disagree.
+**Evidence.** Both tests (`overlay_matches_brute` with the switch off, `shortcut_switch_matches_brute`) run against it.

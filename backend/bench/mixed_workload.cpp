@@ -76,7 +76,7 @@ nlohmann::json run_mixed(const RunConfig& cfg, int pin_cpu) {
       for (std::size_t every : {std::size_t{0}, std::size_t{100}, std::size_t{1000}, std::size_t{10000}}) {
         auto alloc = make_allocator("arena", sizeof(Sqt::Node), 4 * pts.size(), cfg.seed);
         Sqt tree(*alloc, tracer, cfg.seed);
-        tree.set_overlay(cfg.overlay);
+        tree.set_overlay(cfg.overlay && cfg.shortcut);
         tree.bulk_build(pts);
         std::vector<Point<D>> live = pts;
         std::mt19937_64 rng(cfg.seed + 77);
