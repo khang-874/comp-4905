@@ -15,7 +15,7 @@ export function blockLayout(t: TreeDump | null, blockSize: number): BlockLayout 
   const set = new Set<number>();
   const span = (i: number) => [
     Math.floor(t!.addr[i] / blockSize),
-    Math.floor((t!.addr[i] + t!.node_bytes - 1) / blockSize),
+    Math.floor((t!.addr[i] + t!.size[i] - 1) / blockSize),
   ];
   if (t)
     for (let i = 0; i < t.addr.length; i++) {

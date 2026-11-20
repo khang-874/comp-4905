@@ -1,4 +1,4 @@
-import { Network, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { Layers, Network, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CursorTooltip } from "@/components/CursorTooltip";
 import { ErrorText } from "@/components/StatTable";
@@ -42,6 +42,8 @@ export function App() {
   const [rightOpen, setRightOpen] = usePersistentFlag("panel-right-open", true);
   // The tree drawing is hidden by default; the memory map and address plots use the full width.
   const [structureOpen, setStructureOpen] = usePersistentFlag("panel-structure-open", false);
+  // The tower-layout comparison replaces the Explore panels while it is open.
+  const [layoutOpen, setLayoutOpen] = useState(false);
   useEffect(() => void init(), [init]);
 
   if (!machine)
@@ -86,6 +88,15 @@ export function App() {
           <span className="ml-auto text-xs text-muted-foreground">{status}</span>
           {tab === "explore" && (
             <>
+              <Button
+                variant={layoutOpen ? "secondary" : "ghost"}
+                size="icon-xs"
+                aria-label={layoutOpen ? "Hide tower layout" : "Show tower layout"}
+                title={layoutOpen ? "Hide tower layout" : "Compare the memory layout of baseline and tower32"}
+                onClick={() => setLayoutOpen(!layoutOpen)}
+              >
+                <Layers />
+              </Button>
               {/* At least one of the two stays open, so the tab is never blank. */}
               <Button
                 variant={structureOpen ? "secondary" : "ghost"}
@@ -116,6 +127,7 @@ export function App() {
             onStructureOpenChange={setStructureOpen}
             rightOpen={rightOpen}
             onRightOpenChange={setRightOpen}
+            layoutOpen={layoutOpen}
           />
         </TabsContent>
         <TabsContent value="results" forceMount className={content}>

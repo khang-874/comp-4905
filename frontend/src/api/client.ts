@@ -57,15 +57,18 @@ export interface BuildInfo extends TreeStats {
 // One entry per node, column-oriented. Coordinates are in [0, 1).
 export interface TreeDump {
   tree_version: number;
+  variant: string; // baseline | compact32 | tower32
   levels: number;
-  node_bytes: number;
+  node_bytes: number; // an internal node
+  leaf_bytes: number; // a leaf (the compact trees have small ones)
   coord_bits: number;
   id: number[];
   level: number[];
   k: number[]; // log2 of the cell side on the 2^coord_bits grid; 0 = leaf
   x: number[];
   y: number[];
-  addr: number[];
+  addr: number[]; // where this node starts
+  size: number[]; // its bytes: node_bytes or leaf_bytes
   parent: number[]; // node id or -1
   down: number[]; // node id or -1
 }

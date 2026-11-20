@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useDefaultLayout, type GroupImperativeHandle, type PanelImperativeHandle } from "react-resizable-panels";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { AddressTime } from "./AddressTime";
+import { LayoutCompare } from "./layout/LayoutCompare";
 import { MemoryMap } from "./MemoryMap";
 import { Structure2d } from "./structure/Structure2d";
 
@@ -15,11 +16,14 @@ export function ExploreTab({
   onStructureOpenChange,
   rightOpen,
   onRightOpenChange,
+  layoutOpen,
 }: {
   structureOpen: boolean;
   onStructureOpenChange: (open: boolean) => void;
   rightOpen: boolean;
   onRightOpenChange: (open: boolean) => void;
+  // Show the tower-layout comparison instead of the panels below (they stay mounted).
+  layoutOpen: boolean;
 }) {
   const cols = useDefaultLayout({ id: "explore-cols" });
   const rows = useDefaultLayout({ id: "explore-rows" });
@@ -43,54 +47,59 @@ export function ExploreTab({
   }, [rightOpen]);
 
   return (
-    <ResizablePanelGroup
-      orientation="horizontal"
-      groupRef={colsRef}
-      defaultLayout={cols.defaultLayout}
-      onLayoutChanged={cols.onLayoutChanged}
-    >
-      <ResizablePanel
-        id="structure"
-        panelRef={structureRef}
-        defaultSize={`${COLS.structure}`}
-        minSize="25"
-        collapsible
-        collapsedSize="0"
-        onResize={(size) => size.asPercentage === 0 && onStructureOpenChange(false)}
-      >
-        <Structure2d className="h-full" />
-      </ResizablePanel>
-      <ResizableHandle
-        className={rightOpen && structureOpen ? "mx-1" : "hidden"}
-        onDoubleClick={() => colsRef.current?.setLayout({ structure: COLS.structure, right: COLS.right })}
-      />
-      <ResizablePanel
-        id="right"
-        panelRef={rightRef}
-        defaultSize={`${COLS.right}`}
-        minSize="25"
-        collapsible
-        collapsedSize="0"
-        onResize={(size) => size.asPercentage === 0 && onRightOpenChange(false)}
-      >
+    <>
+      {layoutOpen && <LayoutCompare className="h-full" />}
+      <div className={layoutOpen ? "hidden" : "h-full"}>
         <ResizablePanelGroup
-          orientation="vertical"
-          groupRef={rowsRef}
-          defaultLayout={rows.defaultLayout}
-          onLayoutChanged={rows.onLayoutChanged}
+          orientation="horizontal"
+          groupRef={colsRef}
+          defaultLayout={cols.defaultLayout}
+          onLayoutChanged={cols.onLayoutChanged}
         >
-          <ResizablePanel id="map" defaultSize={`${ROWS.map}`} minSize="15">
-            <MemoryMap className="h-full" />
+          <ResizablePanel
+            id="structure"
+            panelRef={structureRef}
+            defaultSize={`${COLS.structure}`}
+            minSize="25"
+            collapsible
+            collapsedSize="0"
+            onResize={(size) => size.asPercentage === 0 && onStructureOpenChange(false)}
+          >
+            <Structure2d className="h-full" />
           </ResizablePanel>
           <ResizableHandle
-            className="my-1"
-            onDoubleClick={() => rowsRef.current?.setLayout({ map: ROWS.map, address: ROWS.address })}
+            className={rightOpen && structureOpen ? "mx-1" : "hidden"}
+            onDoubleClick={() => colsRef.current?.setLayout({ structure: COLS.structure, right: COLS.right })}
           />
-          <ResizablePanel id="address" defaultSize={`${ROWS.address}`} minSize="15">
-            <AddressTime className="h-full" />
+          <ResizablePanel
+            id="right"
+            panelRef={rightRef}
+            defaultSize={`${COLS.right}`}
+            minSize="25"
+            collapsible
+            collapsedSize="0"
+            onResize={(size) => size.asPercentage === 0 && onRightOpenChange(false)}
+          >
+            <ResizablePanelGroup
+              orientation="vertical"
+              groupRef={rowsRef}
+              defaultLayout={rows.defaultLayout}
+              onLayoutChanged={rows.onLayoutChanged}
+            >
+              <ResizablePanel id="map" defaultSize={`${ROWS.map}`} minSize="15">
+                <MemoryMap className="h-full" />
+              </ResizablePanel>
+              <ResizableHandle
+                className="my-1"
+                onDoubleClick={() => rowsRef.current?.setLayout({ map: ROWS.map, address: ROWS.address })}
+              />
+              <ResizablePanel id="address" defaultSize={`${ROWS.address}`} minSize="15">
+                <AddressTime className="h-full" />
+              </ResizablePanel>
+            </ResizablePanelGroup>
           </ResizablePanel>
         </ResizablePanelGroup>
-      </ResizablePanel>
-    </ResizablePanelGroup>
+      </div>
+    </>
   );
 }

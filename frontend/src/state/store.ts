@@ -18,6 +18,7 @@ export interface BuildForm {
   n: number;
   dist: string;
   alloc: string;
+  variant: string; // baseline | compact32 | tower32; the last two keep their nodes in arena memory
   seed: number;
 }
 
@@ -119,7 +120,7 @@ export const useStore = create<State>()((set, get) => ({
   error: "",
   building: false,
   running: false,
-  buildForm: { n: 20000, dist: "uniform", alloc: "malloc", seed: 1 },
+  buildForm: { n: 20000, dist: "uniform", alloc: "malloc", variant: "baseline", seed: 1 },
   opForm: { op: "locate", query_mode: "uniform", count: 200, eps: 0.1, range_frac: 0.05, op_seed: 1 },
 
   async init() {
@@ -135,7 +136,12 @@ export const useStore = create<State>()((set, get) => ({
     await get().buildTree();
   },
 
-  setBuildForm: (patch) => set((s) => ({ buildForm: { ...s.buildForm, ...patch } })),
+  setBuildForm: (patch) =>
+    set((s) => {
+      const form = { ...s.buildForm, ...patch };
+      // The compact trees manage their own memory, so the server accepts only arena for them.
+      return { buildForm: form.variant === "baseline" ? form : { ...form, alloc: "arena" } };
+    }),
   setOpForm: (patch) => set((s) => ({ opForm: { ...s.opForm, ...patch } })),
 
   async setSimRequest(req) {

@@ -69,6 +69,7 @@ Explore-tab request. Components subscribe with selectors and re-render only when
 | `features/explore/structure/` | Structure view (hidden by default; the toolbar button next to the right-panel button shows it): one skip level at a time as a flat quadtree on a canvas, a build replay (sparsest level first), a strip of level pictures, the quadtree of the shown level as a node diagram or list (dropdown); misses as colour, the selected operation as a path |
 | `features/explore/structure3d/` | The earlier 3D view (one plane per skip level). Not mounted; kept for future 3D point-cloud work |
 | `features/explore/AddressTime.tsx` | every access: time against memory position, coloured by the cache level that served it |
+| `features/explore/layout/` | The tower-layout comparison (Layers button in the Explore toolbar): the same tree and query as baseline and a compact variant, one above the other, one canvas cell per cache line with the nodes of the line as stripes, coloured by skip level or by tower, and the lines the query reads outlined in order (orange: missed the first cache level). `layoutView.ts` groups nodes into lines, finds towers and runs, and lists a query's lines; it is tested. State in `state/layoutCompare.ts` |
 | `features/explore/MemoryMap.tsx` | heat map of every cache block holding part of the tree, in address order, coloured by misses; scroll to zoom, drag to pan, double-click to fit. Above Address over time in the right column |
 | `features/results/` | the Results tab: one page with the sweep form and the result-set and setting filters (from `features/curves/`) above one card whose dropdown picks the view (a metric against n, where the misses are by skip level, locate cost as the tree is updated, or the update-and-query workload). The same choices drive all of it |
 | `features/kd/` | the "Against a kd-tree" tab: a "Run comparison" row (points, distribution, query mode, kd leaf size, seed; calls `POST /api/kd`) above the bar chart of the quadtree's time divided by nanoflann's. It reads every result file and ignores the Results filters. For the chosen size, distribution, query mode and leaf size its one "result set" dropdown lists everything the result files hold (a set at one size, distribution, query mode and leaf size; files whose labels differ only in the seed are one set and their seeds are averaged), newest first, and draws the one picked. Sets are never mixed, because older ones may come from older code |
@@ -129,9 +130,9 @@ such places is known, a single registry may be worth adding.
    over the tree class template.
 4. Add a copy of the loop in `main` of `tests/test_skip_quadtree.cpp` with the new template in place of
    `SkipQuadtree`, so it faces the same randomized checks against the brute-force set.
-5. Not yet generic: the Explore tab. `/api/build` rejects any variant but `baseline`, because the tree dump
-   (`/api/tree`) assumes one address per node; a layout that packs several logical nodes into a block should report
-   each logical node with its own address. Exposing the choice in the sidebar comes with that.
+5. The Explore tab and `/api/build` accept `baseline`, `compact32` and `tower32` (the dump `tree_dump.hpp` reports every
+   logical node with its own address and size, so several nodes may share a line); a new variant needs a branch in
+   `build_session` in `server/main.cpp` and a line in the sidebar's tree choice. `compact` is not wired in.
 
 `sqt_bench --variant NAME` and the sweeps' `variants` list select the tree. `sqt_bench --mode breakdown` shows where
 one operation's misses come from (by skip level, by leaf or internal node, by field size) for any variant; use it to
