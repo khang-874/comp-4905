@@ -16,6 +16,16 @@
 //    from the root of that level, which costs extra reads but happens only when a cell disappears.
 //
 // The NodeAllocator argument of the constructor is accepted for the common interface and ignored.
+//
+// With Tombstone = true (the `tombstone32` variant) erase does not unlink anything: it finds the level-0 leaf and sets
+// a dead mark in the reference to it, in the parent's child slot (bit 30 of the 32-bit reference; the leaf itself is a
+// bare 8-byte point with no spare bit). Every read path already reads that slot, so it sees the mark at no extra
+// memory access, and erase costs a locate plus one 4-byte write. The tree keeps its exact shape: the node counts, the
+// copies of the point on the higher levels and the cells above it stay, so `check_invariants` stays strict, and an
+// insert of the same point revives the leaf by clearing the mark. When dead leaves exceed a fraction of all level-0
+// leaves (set_rebuild_threshold, default 0.5, negative for never) the tree is rebuilt from its live points with
+// bulk_build. size() is the number of live points; node_count() counts every node still stored, dead leaves included.
+// With Tombstone = false every dead-mark branch is a compile-time constant and the code is the tower32 code.
 
 #include <algorithm>
 #include <bit>
@@ -24,6 +34,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <map>
 #include <new>
 #include <optional>
@@ -46,7 +57,7 @@ namespace sqt {
 // Nodes are placed in the order they are created, so the copies of a cell made by different inserts end up far apart.
 // relayout() re-places every node so that the copies of a cell follow each other ("tower" order); with
 // RelayoutAfterBuild set, the benchmark calls it once after building the tree.
-template <int D, class Tracer = NullTracer, bool RelayoutAfterBuild = false>
+template <int D, class Tracer = NullTracer, bool RelayoutAfterBuild = false, bool Tombstone = false>
 class Compact32Impl {
  public:
   static constexpr int kFanout = 1 << D;
@@ -56,6 +67,19 @@ class Compact32Impl {
   static constexpr Ref kNil = 0xffffffffu;
   static constexpr Ref kLeafBit = 0x80000000u;
   static bool is_leaf(Ref r) { return r != kNil && (r & kLeafBit) != 0; }
+  // The dead mark of a tombstone tree: bit 30 of a leaf reference (a node reference never has it: the pools stay below
+  // 2^30 entries).
+  static constexpr bool kTombstone = Tombstone;
+  static constexpr Ref kDead = Tombstone ? 0x40000000u : 0u;
+  static constexpr Ref kIndex = ~(kLeafBit | kDead);  // the pool index of a leaf reference
+  static constexpr bool is_dead(Ref r) {
+    return kDead != 0 && r != kNil && (r & (kLeafBit | kDead)) == (kLeafBit | kDead);
+  }
+  static constexpr Ref strip(Ref r) { return r == kNil ? r : r & ~kDead; }
+  // 1 for a live leaf reference, 0 for a dead one, a node or kNil; arithmetic, for the branch-free walks.
+  static constexpr Ref live_leaf(Ref c) {
+    return (c >> 31) & static_cast<Ref>(c != kNil) & (kDead != 0 ? (~(c >> 30) & 1u) : 1u);
+  }
 
   struct alignas(32) Node {
     Point<D> corner;
@@ -79,19 +103,31 @@ class Compact32Impl {
     std::uint64_t addr;  // where the node is, for layout experiments
     Ref parent, down;    // parent is never stored: always kNil
     std::array<Ref, kFanout> child;
+    bool dead = false;  // a leaf marked dead (tombstone trees only)
     Point<D> raw_corner() const { return corner; }
     std::uint8_t raw_k() const { return static_cast<std::uint8_t>(k); }
     std::uint8_t raw_level() const { return static_cast<std::uint8_t>(level); }
     std::uint16_t raw_nchild() const { return static_cast<std::uint16_t>(nchild); }
     std::uint32_t raw_id() const { return id; }
     bool raw_leaf() const { return leaf; }
+    bool raw_dead() const { return dead; }
   };
 
   Compact32Impl(NodeAllocator&, Tracer& tracer, std::uint64_t seed = 1) : mem_(tracer), tr_(&tracer), rng_(seed) {
     roots_.push_back(mem_.new_node(Point<D>{}, kCoordBits, 0));
   }
 
-  std::size_t size() const { return size_; }
+  std::size_t size() const { return size_; }  // live points
+  // Tombstone trees: dead level-0 leaves still stored, and the rebuild policy. A negative fraction never rebuilds; the
+  // tree is rebuilt from its live points after an erase leaves more than `frac` of its level-0 leaves dead (and at
+  // least min_dead of them, so a tiny tree is not rebuilt on every erase).
+  std::size_t dead_count() const { return ndead_; }
+  std::size_t auto_rebuilds() const { return auto_rebuilds_; }
+  void set_rebuild_threshold(double frac, std::size_t min_dead = 16) {
+    rebuild_dead_ = frac;
+    min_dead_ = min_dead;
+  }
+  double rebuild_threshold() const { return rebuild_dead_; }
   int levels() const { return static_cast<int>(roots_.size()); }
   std::size_t node_count() const { return mem_.nodes(); }
   const std::vector<Ref>& roots() const { return roots_; }
@@ -104,7 +140,8 @@ class Compact32Impl {
     tr_->begin(Op::Locate);
     Ref path[kMaxLevels];
     locate_all(p, p, path, nullptr);
-    bool found = leaf_of(path[0], p) != kNil;
+    const Ref l = leaf_of(path[0], p);
+    bool found = l != kNil && !is_dead(l);
     tr_->end();
     return found;
   }
@@ -114,7 +151,17 @@ class Compact32Impl {
     Ref path[kMaxLevels];
     Walk w;
     locate_all(p, p, path, &w);
-    if (leaf_of(path[0], p) != kNil) {
+    if (const Ref old = leaf_of(path[0], p); old != kNil) {
+      if constexpr (Tombstone) {
+        if (is_dead(old)) {  // the leaf is still there: clear the mark. The point keeps the height it had.
+          mem_.set_child(path[0], quadrant(p, mem_.known(path[0]).k), old & ~kDead);
+          --ndead_;
+          ++size_;
+          note_insert(p);
+          tr_->end();
+          return true;
+        }
+      }
       tr_->end();
       return false;
     }
@@ -140,6 +187,20 @@ class Compact32Impl {
     Ref path[kMaxLevels];
     Walk w;
     locate_all(p, p, path, &w);
+    if constexpr (Tombstone) {
+      const Ref l = leaf_of(path[0], p);
+      if (l == kNil || is_dead(l)) {
+        tr_->end();
+        return false;
+      }
+      mem_.set_child(path[0], quadrant(p, mem_.known(path[0]).k), l | kDead);
+      ++ndead_;
+      --size_;
+      note_erase(p);
+      tr_->end();
+      maybe_rebuild();
+      return true;
+    }
     if (leaf_of(path[0], p) == kNil) {
       tr_->end();
       return false;
@@ -264,18 +325,23 @@ class Compact32Impl {
     Ref path[kMaxLevels];
     locate_all(q, q, path, nullptr);
     Ref s = path[0];
-    Point<D> best;
+    Point<D> best{};
+    double best2 = std::numeric_limits<double>::infinity();
     for (;;) {
       Ref next = kNil;
-      for (int i = 0; i < kFanout && next == kNil; ++i) next = mem_.child(s, i);
+      for (int i = 0; i < kFanout && next == kNil; ++i) {
+        const Ref c = mem_.child(s, i);
+        if (!is_dead(c)) next = c;
+      }
+      if (next == kNil) break;  // tombstone trees only: nothing live here, the search below finds the nearest
       if (is_leaf(next)) {
         best = mem_.corner(next);
+        best2 = dist2(q, best);
         break;
       }
       mem_.head(next);
       s = next;
     }
-    double best2 = dist2(q, best);
     const double f = (1 + eps) * (1 + eps);
 
     using Item = std::pair<double, Ref>;
@@ -289,6 +355,7 @@ class Compact32Impl {
         Ref c = mem_.child(n, i);
         if (c == kNil) continue;
         if (is_leaf(c)) {
+          if (is_dead(c)) continue;
           Point<D> pt = mem_.corner(c);
           double dd = dist2(q, pt);
           if (dd < best2) {
@@ -314,6 +381,7 @@ class Compact32Impl {
       auto [r, depth] = stack.back();
       stack.pop_back();
       if (is_leaf(r)) {
+        if (is_dead(r)) continue;
         ++leaves;
         sum += depth;
         mx = std::max(mx, depth);
@@ -346,7 +414,7 @@ class Compact32Impl {
     std::vector<Ref> base;  // level-0 nodes, depth first, children in slot order
     std::vector<Ref> stack{roots_[0]};
     while (!stack.empty()) {
-      Ref r = stack.back();
+      Ref r = strip(stack.back());
       stack.pop_back();
       base.push_back(r);
       if (!is_leaf(r))
@@ -583,7 +651,7 @@ class Compact32Impl {
       const Ref r = stack.back();
       stack.pop_back();
       if (is_leaf(r)) {
-        out.push_back(mem_.leaf(r).corner);
+        if (!is_dead(r)) out.push_back(mem_.leaf(r).corner);
         continue;
       }
       const Node& n = mem_.node(r);
@@ -604,6 +672,7 @@ class Compact32Impl {
     mem_.load({root}, {0}, {}, {});
     roots_.assign(1, 0);
     size_ = 0;
+    ndead_ = 0;
     bulk_build(pts);
   }
 
@@ -614,7 +683,7 @@ class Compact32Impl {
       if (err) *err = msg;
       return false;
     };
-    std::size_t leaves0 = 0, total = 0;
+    std::size_t leaves0 = 0, dead0 = 0, total = 0;
     for (int lvl = 0; lvl < levels(); ++lvl) {
       const Ref r = roots_[static_cast<std::size_t>(lvl)];
       const Node& rn = mem_.node(r);
@@ -628,7 +697,12 @@ class Compact32Impl {
         const NodeView v = view(n);
         if (v.level != lvl) return fail("level field");
         if (v.leaf) {
-          if (lvl == 0) ++leaves0;
+          if (lvl == 0) {
+            ++leaves0;
+            dead0 += v.dead;
+          } else if (v.dead) {
+            return fail("dead mark above level 0");
+          }
           continue;
         }
         const Node& nn = mem_.node(n);
@@ -652,7 +726,8 @@ class Compact32Impl {
         if (n != r && cnt < 2) return fail("uncompressed node");
       }
     }
-    if (leaves0 != size_) return fail("size mismatch");
+    if (dead0 != ndead_) return fail("dead count mismatch");
+    if (leaves0 != size_ + ndead_) return fail("size mismatch");
     if (total != mem_.nodes()) return fail("node count mismatch");
     return true;
   }
@@ -679,8 +754,8 @@ class Compact32Impl {
 
     // Untraced access for the dumps and the invariant check.
     Node& node(Ref r) const { return *nodes_.at(r); }
-    Leaf& leaf(Ref r) const { return *leaves_.at(r & ~kLeafBit); }
-    int level(Ref r) const { return is_leaf(r) ? leaf_level_[r & ~kLeafBit] : node_level_[r]; }
+    Leaf& leaf(Ref r) const { return *leaves_.at(r & kIndex); }
+    int level(Ref r) const { return is_leaf(r) ? leaf_level_[r & kIndex] : node_level_[r]; }
 
     // A node's cell: everything before `down` for an internal node, the point for a leaf.
     View head(Ref r) const {
@@ -761,7 +836,7 @@ class Compact32Impl {
     void free_node(Ref r) {
       if (is_leaf(r)) {
         tr_->touch(&leaf(r), sizeof(Leaf), r, static_cast<std::uint8_t>(level(r)), Access::Free);
-        leaves_.free(r & ~kLeafBit);
+        leaves_.free(r & kIndex);
       } else {
         tr_->touch(&node(r), sizeof(Node), r, static_cast<std::uint8_t>(level(r)), Access::Free);
         nodes_.free(r);
@@ -791,12 +866,12 @@ class Compact32Impl {
         Ref r = nl.alloc();
         *nl.at(r) = leaf(old);
         if (nll.size() <= r) nll.resize(r + 1);
-        nll[r] = leaf_level_[old & ~kLeafBit];
-        lmap[old & ~kLeafBit] = r;
+        nll[r] = leaf_level_[old & kIndex];
+        lmap[old & kIndex] = r;
       }
       auto remap = [&](Ref r) {
         if (r == kNil) return kNil;
-        return is_leaf(r) ? (lmap[r & ~kLeafBit] | kLeafBit) : imap[r];
+        return is_leaf(r) ? (lmap[r & kIndex] | kLeafBit | (r & kDead)) : imap[r];
       };
       for (Ref old : inodes) {
         Node& n = *np.at(imap[old]);
@@ -826,12 +901,12 @@ class Compact32Impl {
    private:
     template <class T>
     void rd(Ref r, const T& obj, std::size_t off, std::size_t bytes) const {
-      tr_->touch(reinterpret_cast<const char*>(&obj) + off, static_cast<std::uint32_t>(bytes), r,
+      tr_->touch(reinterpret_cast<const char*>(&obj) + off, static_cast<std::uint32_t>(bytes), strip(r),
                  static_cast<std::uint8_t>(level(r)), Access::Read);
     }
     template <class T>
     void wr(Ref r, const T& obj, std::size_t off, std::size_t bytes) const {
-      tr_->touch(reinterpret_cast<const char*>(&obj) + off, static_cast<std::uint32_t>(bytes), r,
+      tr_->touch(reinterpret_cast<const char*>(&obj) + off, static_cast<std::uint32_t>(bytes), strip(r),
                  static_cast<std::uint8_t>(level(r)), Access::Write);
     }
 
@@ -845,13 +920,17 @@ class Compact32Impl {
   NodeView view(Ref r) const {
     if (is_leaf(r)) {
       const Leaf& l = mem_.leaf(r);
-      NodeView v{r, l.corner, 0, mem_.level(r), 0, true, reinterpret_cast<std::uint64_t>(&l), kNil, kNil, {}};
+      NodeView v{strip(r), l.corner, 0, mem_.level(r), 0, true, reinterpret_cast<std::uint64_t>(&l), kNil, kNil, {}};
       v.child.fill(kNil);
+      v.dead = is_dead(r);
       return v;
     }
     const Node& n = mem_.node(r);
-    return {r,    n.corner, n.k,    mem_.level(r), n.nchild, false, reinterpret_cast<std::uint64_t>(&n),
-            kNil, n.down,   n.child};
+    NodeView v{r,    n.corner, n.k,    mem_.level(r), n.nchild, false, reinterpret_cast<std::uint64_t>(&n),
+               kNil, n.down,   n.child};
+    if constexpr (Tombstone)
+      for (Ref& c : v.child) c = strip(c);
+    return v;
   }
 
   // --- search ----------------------------------------------------------------
@@ -1046,7 +1125,7 @@ class Compact32Impl {
       for (int q = 0; q < kFanout; ++q) {
         const Ref c = mem_.child(n, q);
         const Ref bit = c >> 31;
-        cnt += bit & static_cast<Ref>(c != kNil);
+        cnt += live_leaf(c);
         st[sp] = c;
         sp += static_cast<int>(bit ^ 1u);
       }
@@ -1109,7 +1188,7 @@ class Compact32Impl {
         const Ref c = mem_.child(n, q);
         const Ref bit = c >> 31;
         lv[nl] = c;
-        nl += static_cast<int>(bit & static_cast<Ref>(c != kNil));
+        nl += static_cast<int>(live_leaf(c));
         st[sp] = c;
         sp += static_cast<int>(bit ^ 1u);
       }
@@ -1130,6 +1209,7 @@ class Compact32Impl {
       Ref c = mem_.child(n, q);
       if (c == kNil) continue;
       if (is_leaf(c)) {
+        if (is_dead(c)) continue;
         const Point<D> pt = mem_.corner(c);
         if (box_contains(r, pt)) report(pt, count, out);
         continue;
@@ -1159,6 +1239,7 @@ class Compact32Impl {
       Ref ch = mem_.child(n, q);
       if (ch == kNil) continue;
       if (is_leaf(ch)) {
+        if (is_dead(ch)) continue;
         const Point<D> pt = mem_.corner(ch);
         if (dist2(b.c, pt) <= b.r2) report(pt, count, out);
         continue;
@@ -1197,7 +1278,7 @@ class Compact32Impl {
       }
       if (dist2(b.c, qb) > b.r2) continue;
       const Ref ch = mem_.child(p, q);
-      if (ch == kNil) continue;
+      if (ch == kNil || is_dead(ch)) continue;
       Kid& k = kids[static_cast<std::size_t>(nk)];
       k.n = ch;
       if (is_leaf(ch)) {
@@ -1238,11 +1319,22 @@ class Compact32Impl {
     }
   }
 
+  void maybe_rebuild() {
+    if (rebuild_dead_ >= 0 && ndead_ >= min_dead_ &&
+        static_cast<double>(ndead_) > rebuild_dead_ * static_cast<double>(ndead_ + size_)) {
+      ++auto_rebuilds_;
+      rebuild();
+    }
+  }
+
   Mem mem_;
   Tracer* tr_;
   std::mt19937_64 rng_;
   std::vector<Ref> roots_;  // roots_[i] is the root of level i
   std::size_t size_ = 0;
+  std::size_t ndead_ = 0;  // dead level-0 leaves still stored (tombstone trees)
+  double rebuild_dead_ = 0.5;
+  std::size_t min_dead_ = 16, auto_rebuilds_ = 0;
   // The level-0 points in Morton order with their keys, made by bulk_build. They let report_all answer for a whole
   // cell by two binary searches and a copy (D = 2, untraced trees only). Updates since the build are kept beside them
   // (see note_insert) until there are too many, when the arrays are dropped.
@@ -1258,5 +1350,8 @@ template <int D, class Tracer = NullTracer>
 using Compact32SkipQuadtree = Compact32Impl<D, Tracer, false>;
 template <int D, class Tracer = NullTracer>
 using Tower32SkipQuadtree = Compact32Impl<D, Tracer, true>;  // compact32, relaid out in tower order after the build
+// tower32 whose erase marks the leaf dead instead of unlinking it; see the comment at the top of the file.
+template <int D, class Tracer = NullTracer>
+using Tombstone32SkipQuadtree = Compact32Impl<D, Tracer, true, true>;
 
 }  // namespace sqt
