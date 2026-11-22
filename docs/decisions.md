@@ -166,3 +166,11 @@ the tree has one flag (`set_overlay` and `set_shortcut` are the same call) and t
 options are on. Both names stay in the CLI, the API and the result files.
 **Why.** The two branches were written separately; one flag avoids two that can disagree.
 **Evidence.** Both tests (`overlay_matches_brute` with the switch off, `shortcut_switch_matches_brute`) run against it.
+
+## 2026-11-22: no tombstone variant yet
+
+**What.** Step 1.4 of the plan (a tree that marks an erased leaf dead instead of unlinking it) was not built.
+**Why.** The measured bound (findings, "Updates: which half is slow") puts the best case level with the kd-tree on a
+pair of updates, before the tax on later queries; a tombstone needs a side bitmap (a leaf has 8 bytes and no spare bit)
+and a change in every read path, `nchild` upkeep and a relaxed `check_invariants`.
+**Evidence.** `step1 overlay *` result files. To be revisited if the supervisor wants it (plan, "Open points").

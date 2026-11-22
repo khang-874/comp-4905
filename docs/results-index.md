@@ -5,8 +5,8 @@ that reads it. `make check-docs` fails if a file's label (without its trailing "
 names a section that does not exist. Add a row when you add a family of files. Do not edit or delete the files
 themselves unless asked (`AGENTS.md`).
 
-The first column is a pattern for the label: `*` stands for any text. All files so far come from the laptop (host
-`archlinux`); give files from another machine their own labels and rows and say which host in the description.
+The first column is a pattern for the label: `*` stands for any text. Files up to 2026-11-13 come from the laptop (host
+`archlinux`); later ones say `khang-tran-pc` in their row; give files from another machine their own labels and rows and say which host in the description.
 
 | Label pattern | Files | Date | What it is | Section of `docs/findings.md` |
 |---|---|---|---|---|
@@ -25,3 +25,8 @@ The first column is a pattern for the label: `*` stands for any text. All files 
 | `kdfast *` | 4 | 2026-11-11 | The branch-free boundary walk on small queries (kept as evidence; reverted; the interface skips it) | Small queries: a branch-free boundary walk did not help |
 | `kd1m *` | 8 | 2026-11-11 | The comparison at 1,000,000 points, leaf size 10 and 20 | The comparison at 1,000,000 points |
 | `kddist *` | 8 | 2026-11-13 | The comparison on gaussian, exponential, grid, ring and zipf, 100,000 and 1,000,000 points, leaf size 20 | Five more point distributions against the kd-tree |
+| `step1 overlay *` | 24 | 2026-11-20 | Erase, insert and locate timed apart, tower32 against nanoflann, sorted-points overlay on and off, 100,000 and 1,000,000 points, uniform and clustered. Host `khang-tran-pc` (i5-10500) | Updates: which half is slow, and what a tombstone could save |
+| `step2 kd *` | 8 | 2026-11-20 | The kd comparison with the whole-cell shortcut on and off. Host `khang-tran-pc` | Separating the whole-cell shortcut from the layout |
+| `step2 walk *` | 8 | 2026-11-20 | Per-result walk profile with the shortcut on and off. Host `khang-tran-pc` | Separating the whole-cell shortcut from the layout |
+| `step2 sim *` | 3 | 2026-11-20 | Simulated misses of range queries on tower32 at range-frac 0.001, 0.01 and 0.1 (0.1 at 100,000 points only). Host `khang-tran-pc` | Separating the whole-cell shortcut from the layout |
+| `geoapp *` | 4 | 2026-11-22 | nanoflann against tower32 on GeoNames points: nearest neighbour, eps-neighbourhoods, map windows, heat maps, moving points. Host `khang-tran-pc` | A real point set: GeoNames |

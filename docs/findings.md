@@ -865,3 +865,104 @@ side 0.1, aspect 1 (1% of the area).
 - Limits: one machine; 2 seeds; the kd-tree is nanoflann as shipped (see the
   scope above); the parameters of each distribution (sd 0.1, mean 0.1, 32 clusters, radius 0.4) were fixed once and
   not varied.
+
+## Updates: which half is slow, and what a tombstone could save
+
+Measured 2026-11-20 on the PC (i5-10500, L1d 32 KiB, L2 256 KiB, L3 12 MiB, governor `powersave`, hardware counters not
+readable: `perf_event_paranoid` = 4), tower32 and nanoflann (leaf 20), uniform and clustered points at 100,000 and
+1,000,000, `--query-mode data`, pinned to CPU 2, median of three seeds (two for one clustered 1,000,000 case).
+Command: `scripts/run_step1.sh 2` (`--mode kd --overlay on|off`). Files: label `step1 overlay *` (24 files). This is
+the PC, not the laptop of the older sections; the two are not mixed.
+
+Nanoseconds per call, uniform / clustered:
+
+| | n | sqt erase | kd erase | sqt insert | kd insert | sqt locate of the victims | kd nearest at distance 0 |
+|---|---|---|---|---|---|---|---|
+| 100,000 | uniform | 483 | 74 | 359 | 608 | 268 | 884 |
+| | clustered | 519 | 74 | 387 | 723 | 285 | 956 |
+| 1,000,000 | uniform | 944 | 192 | 683 | 915 | 467 | 2189 |
+| | clustered | 982 | 193 | 710 | 1033 | 495 | 2447 |
+
+- The slow half is the **erase**: ours costs 6.5 times the kd-tree's at 100,000 and 5 times at 1,000,000, because
+  nanoflann only marks the point removed. Our insert is *faster* than the kd-tree's (0.6 to 0.8 times).
+- The erase + insert pair is 1.15 to 1.5 times slower than the kd-tree's (1.15 clustered and 1.25 uniform at 100,000;
+  1.4 to 1.5 at 1,000,000), less than the 1.5 to 2.5 recorded on the laptop. The old "update" row is the mean per call, not per pair.
+- **The bound.** Locating a victim (a `contains` in a tree not yet updated) costs about 55 percent of our erase, so
+  unlinking costs the other 45 percent (217 ns at 100,000 uniform). A tombstone still has to locate the point, so the
+  best it can do is replace our erase by the locate. The pair would then take 268 + 359 = 627 ns against the
+  kd-tree's 682 ns (100,000 uniform), 1,150 against 1,107 (1,000,000 uniform) and 1,200 against 1,226 (1,000,000
+  clustered): **level with the kd-tree at best, not clearly faster**, and before the tax on later queries (the kd-tree's
+  lazy erase made its nearest neighbour 6.3 times slower after updates, ours 1.5 times).
+- The sorted-points overlay does not matter here: on and off give the same update times within 1 percent. At n pairs
+  of updates the arrays are dropped long before the end (the limit is n/64 updates).
+
+**Does not show.** The tombstone was not built (a leaf has no spare bit, so it needs a side bitmap and a change in
+every read path; see the step 1 branch report in `docs/decisions.md`), so the saving is a bound, not a measurement.
+The locate pass runs in a clean tree, the erase pass in a tree that is changing, so their cache states differ. Each
+call includes a measured clock read (about 20 ns) that is subtracted. Counters are not available, so we do not know
+how many of the erase's nanoseconds are cache misses.
+
+## Separating the whole-cell shortcut from the layout
+
+Measured 2026-11-20 on the PC (as above), seeds 1 and 2, `--mode kd --shortcut on|off`, leaf 20, uniform and clustered
+points at 100,000 and 1,000,000, query points taken from the data. Command: `scripts/run_step2.sh` (with
+`PIN=2`). Files: `step2 kd *`, `step2 walk *`, `step2 sim *`. The simulated misses always count the walk (a traced tree
+has no shortcut), so on versus off is a wall-time contrast here, not a miss contrast.
+
+Median ns per box query, square boxes of side 0.1 (large results) and 0.01:
+
+| n | distribution | side | kd-tree | tower32 shortcut off | tower32 shortcut on |
+|---|---|---|---|---|---|
+| 100,000 | uniform | 0.1 | 7,896 | 11,070 | 6,907 |
+| | clustered | 0.1 | 45,851 | 71,981 | 7,523 |
+| 1,000,000 | uniform | 0.1 | 140,370 | 148,577 | 30,423 |
+| | clustered | 0.1 | 1,229,827 | 1,270,993 | 40,299 |
+| 100,000 | uniform | 0.01 | 647 | 868 | 888 |
+| 1,000,000 | clustered | 0.01 | 73,705 | 75,458 | 46,977 |
+
+- With the shortcut off, the quadtree is level with the kd-tree on large boxes at 1,000,000 points (1.0 to 1.06 times
+  its time) and 1.4 to 1.6 times *slower* at 100,000. With it on, it is 1.1 to 30 times faster. **The large-range win
+  is the shortcut, not the layout**: a kd-tree that answered a whole subtree from a sorted array could do the same.
+- Small boxes: no effect (0.01 side, uniform: 868 against 888 ns), except clustered 1,000,000 where it helps (75 to 47
+  microseconds).
+
+**Does not show.** No hardware counters, so we cannot say how much of the remaining gap is cache and how much branches.
+The shortcut is only built for D = 2 and untraced trees. Two seeds; the `uniform` query mode and the `walk` per-result
+numbers are in the files but are not tabulated here. The simulated run at range-frac 0.1 failed at 1,000,000 points
+(`std::bad_alloc`, the trace of 10 percent boxes is too large); only the 100,000-point run exists (`step2 sim
+range-frac 0.1 n=100000 only`).
+
+## A real point set: GeoNames
+
+Measured 2026-11-22 on the PC (as above), 100,000 and 1,000,000 points from `allCountries` (GeoNames, CC BY 4.0, Web
+Mercator on the 2^32 grid; `docs/datasets.md`), seeds 1 and 2, tower32 against nanoflann (leaf 20), pinned to CPU 2.
+Command: `scripts/run_step3.sh` (`PIN=2`; `--mode app`). Files: `geoapp *` (4 files). Every row says its query count in
+the file; the answers of the two trees agree on every query (`mismatch` 0).
+
+Median ns per query (1,000,000 points; 100,000 in brackets):
+
+| Application | kd-tree | tower32 | Ratio sqt / kd |
+|---|---|---|---|
+| nearest stored point | 582 (291) | 1,517 (1,094) | 2.6 (3.8) |
+| eps-neighbourhood, about 100 points | 3,812 (1,706) | 5,400 (4,096) | 1.4 (2.4) |
+| map window, about 100 points | 3,962 (1,972) | 4,046 (3,082) | 1.0 (1.6) |
+| map window, about 1,000 points | 21,759 (8,818) | 18,926 (12,122) | 0.87 (1.4) |
+| map window, about 10,000 points | 166,694 (54,211) | 55,082 (28,380) | 0.33 (0.52) |
+| same, with a 10 percent approximation | | 11,899 (5,998) | 0.07 (0.11) |
+| heat map 32 x 32, 30,000 points | 947,432 (621,116) | 1,221,008 (729,512) | 1.3 (1.2) |
+| moving a point (erase + insert) | 870 (284) | 658 (422) | 0.76 (1.5) |
+| rebuild from the live points (ms) | 216 (13) | 225 (20) | |
+
+- The split the plan expected holds: **the kd-tree wins nearest neighbour and small neighbourhoods** (2.6 to 3.8 times
+  at nearest neighbour); **the quadtree wins large map windows** (3 times at 10,000 results, 14 times with 10 percent
+  approximation, at 1,000,000 points) and moves points faster at 1,000,000 (but not at 100,000).
+- Break-even is around 1,000 results per window at 1,000,000 points.
+- The heat map is not a win: the kd-tree lists every cell and still wins by 1.2 to 1.3 times, although ours only
+  counts (the comparison is lopsided in the kd-tree's disfavour and it still wins).
+- After the moves, the quadtree's windows are 1.1 to 1.6 times slower than a freshly rebuilt kd-tree, but its nearest
+  neighbour is 1.3 times *faster* than the kd-tree's logarithmic forest (1,626 against 2,152 ns at 1,000,000).
+
+**Does not show.** One data set, one hash-sampled subset of 2,000,000 distinct cells; no taxi data. The kd-tree for the
+window after the moves is rebuilt from the live points, which is a generous baseline for it. The heat-map comparison is
+asymmetric (counts against lists). The nearest-neighbour join and DBSCAN are single-query measures, not a full join or
+a full clustering run. The controls on uniform and zipf points (`CONTROLS=1`) were not run. No hardware counters.
