@@ -987,3 +987,92 @@ neighbourhoods, quadtree wins windows of about 1,000 results and more and moves 
 a property of GeoNames' clustering. At 100,000 points the quadtree is further behind on most rows; the 10,000-result window is the exception (0.55 on
 uniform, 0.52 on GeoNames, 0.24 on zipf). Answers agree on every query
 (`mismatch` 0). **Does not show:** anything about other real sets, or counters.
+
+## The tombstone variant: erase cost, query tax and the rebuild threshold
+
+Measured 2026-11-22 on the PC (i5-10500, L1d 32 KiB, L2 256 KiB, L3 12 MiB, governor `powersave`, no hardware counters),
+`tombstone32` (an erase marks the leaf dead with one bit in the parent's child slot; `docs/decisions.md`) against
+`tower32` and nanoflann (leaf 20), 100,000 and 1,000,000 points, uniform and clustered, seeds 1 and 2, pinned to CPU 2,
+median of two seeds. Command: `scripts/run_tombstone.sh` (`PIN=2`; parts `kd`, `mixed` at 100,000 points only, `misses`).
+Files: `tombstone kd` (8), `tombstone mixed` (4), `tombstone misses` (8), `tombstone churn *` (16). The tables give
+uniform points; clustered is in the files and moves the same way. "Threshold f" rebuilds the tree with `bulk_build` inside
+the erase that makes the dead leaves exceed the fraction f of all leaves; "never" does not rebuild.
+
+Nanoseconds per call, mean over n erase + insert pairs (the rebuild time is inside the erase):
+
+| n | | kd | tower32 | tombstone never | f = 0.5 | f = 0.25 | f = 0.1 |
+|---|---|---|---|---|---|---|---|
+| 100,000 | erase | 76 | 488 | 319 | 526 | 647 | 1,614 |
+| | insert | 600 | 343 | 360 | 375 | 348 | 366 |
+| | pair, mean per call | 337 | 419 | 337 | 462 | 495 | 990 |
+| 1,000,000 | erase | 194 | 940 | 660 | 903 | 994 | 2,054 |
+| | insert | 917 | 660 | 639 | 644 | 580 | 588 |
+| | pair, mean per call | 558 | 797 | 647 | 767 | 781 | 1,301 |
+
+- **The tombstone makes the erase 30 to 35 percent cheaper (never rebuilding), which is as far as the bound allowed.**
+  It lands 72 ns (100,000) and 203 ns (1,000,000) above a plain locate (247 and 457 ns). The simulated misses agree: an
+  erase touches the same lines as a locate (10.7 L1 misses at 100,000, 14.7 at 1,000,000) against 15.2 and 20.9 for
+  tower32's erase.
+- **Without rebuilding it reaches the kd-tree on the pair at 100,000 points (337 against 337) and comes within 16 percent
+  at 1,000,000 (647 against 558).** With any rebuild policy it does not: threshold 0.5 costs about what tower32 costs
+  (462 against 419; 767 against 797) and thresholds 0.25 and 0.1 cost more, because a rebuild costs about 220 ns per live
+  point, paid inside the erase that triggers it. No threshold tried is both cheaper than tower32 and bounded in memory.
+- **Never rebuilding is not free in space**: after n pairs the tree holds 650,000 nodes against 325,000 (100,000 points,
+  uniform), because dead leaves and their copies stay.
+- **Mixed updates and queries** (100,000 points, one listing box query of side 0.01 per round of u erase + insert pairs,
+  ns per round, tower32 without rebuild / tombstone never / f = 0.5): u = 1: 2,384 / 1,934 / 2,120; u = 10: 9,060 /
+  8,217 / 10,011; u = 100: 81,662 / 70,124 / 89,167; u = 1000: 797,239 / 691,211 / 880,506. Never rebuilding is 9 to 19
+  percent faster than tower32; threshold 0.5 is 11 percent faster at u = 1 and 9 to 10 percent slower from u = 10 up.
+  Rebuilding tower32 on a fixed schedule every 100 or 1000 updates is 7 to 190 times slower than either; every 10,000
+  updates it is 0.9 to 3 times tower32 without rebuilds.
+- **Query tax.** *Nearest neighbour*: none; after n pairs it takes 567 to 590 ns (100,000) and 843 to 1,093 ns
+  (1,000,000) for every threshold, against 719 and 1,206 for tower32 and 979 and 2,554 for the kd-tree's forest.
+  *Locate misses* after churn grow from 14.7 to 16.7 per query after n updates (1,000,000 points, never) and return to 14.7
+  once a rebuild has happened. *Large boxes* (side 0.1, listing) after n pairs: 28,001 ns (never) against 17,071
+  (tower32) at 100,000 points and 625,217 against 403,903 at 1,000,000, 1.5 to 1.6 times slower; the other thresholds
+  give 10,783 to 17,843 and 48,947 to 294,990 depending on where in the rebuild cycle the measurement falls. For
+  reference, the same box on a fresh tree is 6,907 and 30,423 ns (section on the shortcut): updates cost tower32 its
+  shortcut too, and dead leaves add to that.
+
+**What it means.** The tombstone buys a cheaper erase and costs a bigger tree and slower large boxes; it does not make
+the quadtree faster than the kd-tree at updates, except at 100,000 points when it never rebuilds. The kd-tree's
+advantage on erases stays (76 and 194 ns against 319 and 660). Our insert stays faster than the kd-tree's.
+
+**Does not show.** Threshold 0.5 is the default only because it was provisional; the curve above shows no value that
+dominates. "After n pairs" large-box numbers depend on where in the rebuild cycle the measurement falls, so they are not
+monotonic in the threshold. The hardware erase time at 100,000 points (439 ns tombstone against 409 ns tower32, `misses`
+files) points the other way from the 30 percent fewer misses and is not explained (the 200,000 timed erases on a
+100,000-point tree include rebuilds, which we did not separate). Mixed runs at 1,000,000 points were not made. Two seeds,
+no counters.
+
+## A second real point set: NYC taxi pickups
+
+Measured 2026-11-22 as above, 100,000 and 1,000,000 points from the 2014 NYC yellow-taxi pickup positions (NYC Open Data
+`gkne-dk5s`; 2,000,000 distinct cells after cleaning; `docs/datasets.md`), seeds 1 and 2, `--mode app`, tower32 against
+nanoflann (leaf 20). Command: `scripts/run_step3b.sh` (`PIN=2`). Files: `geoapp nyctaxi n=...` (4, in the `geoapp *`
+family). Answers agree on every query. Ratio of tower32's time to the kd-tree's at 1,000,000 points (GeoNames in
+brackets; 100,000 points in the second line):
+
+| Application | 1,000,000 points | 100,000 points |
+|---|---|---|
+| nearest stored point | 2.61 (2.61) | 3.67 (3.76) |
+| eps-neighbourhood, about 100 points | 1.37 (1.42) | 2.31 (2.40) |
+| map window, about 100 points | 1.00 (1.02) | 1.54 (1.56) |
+| map window, about 1,000 points | 0.97 (0.87) | 1.54 (1.37) |
+| **map window, about 10,000 points** | **0.96 (0.33)** | **1.46 (0.52)** |
+| heat map 32 x 32, 30,000 points | 1.24 (1.29) | 1.58 (1.55) |
+| moving a point | 0.89 (0.76) | 1.68 (1.49) |
+
+- Every row repeats the GeoNames result **except the large window**: on GeoNames the quadtree wins windows of about
+  10,000 results by 3 times (14 times with a 10 percent approximation); on the taxi pickups it only ties the kd-tree
+  (139,000 to 150,000 ns against 144,000 to 155,000 at 1,000,000 points) and the 10 percent approximation does not help
+  (162,000 to 172,000 ns, against 10,000 to 14,000 on GeoNames).
+- So **the large-window win is not a property of real data in general**: it holds for GeoNames and the generated sets
+  (uniform 0.35, zipf 0.45) and not for one dense city.
+- The nearest-neighbour, small-window and heat-map conclusions hold on both sets.
+
+**Does not show: why.** We did not investigate. The set spans 0.18 percent of the domain per axis (the windows' side is
+under 0.05 percent of the domain, so the file records 0.0), and its points are street-aligned; both are candidate
+explanations for the whole-cell shortcut not firing, and neither is tested (a run with `--shortcut off` on this set would
+show whether the shortcut is involved at all). The move radius is a fixed fraction of the domain, about 6 km here, coarse
+for one city; the moving-points row is therefore not comparable with GeoNames. Two seeds, no counters, one city, one year.

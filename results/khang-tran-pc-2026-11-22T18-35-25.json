@@ -1,0 +1,706 @@
+{
+ "created": "2026-11-22T18:35:25",
+ "label": "tombstone churn never seed 1",
+ "machine": {
+  "caches": [
+   {
+    "assoc": 8,
+    "block": 64,
+    "name": "L1",
+    "size": 32768
+   },
+   {
+    "assoc": 4,
+    "block": 64,
+    "name": "L2",
+    "size": 262144
+   },
+   {
+    "assoc": 16,
+    "block": 64,
+    "name": "L3",
+    "size": 12582912
+   }
+  ],
+  "caches_detected": true,
+  "compiler": "gcc 15.2.0",
+  "cores": 12,
+  "cpu": "Intel(R) Core(TM) i5-10500 CPU @ 3.10GHz",
+  "host": "khang-tran-pc",
+  "kernel": "Linux 7.0.0-34-generic x86_64",
+  "thp": "madvise"
+ },
+ "runs": [
+  {
+   "churn": {
+    "points": [
+     {
+      "fraction": 0.0,
+      "models": [
+       {
+        "levels": [
+         {
+          "assoc": 8,
+          "block": 64,
+          "name": "L1",
+          "size": 32768
+         },
+         {
+          "assoc": 4,
+          "block": 64,
+          "name": "L2",
+          "size": 262144
+         },
+         {
+          "assoc": 16,
+          "block": 64,
+          "name": "L3",
+          "size": 12582912
+         }
+        ],
+        "miss_per_op": [
+         15.482625,
+         11.5405,
+         5.685625
+        ],
+        "name": "machine"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         15.28675
+        ],
+        "name": "ideal B=64 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         8.653875
+        ],
+        "name": "ideal B=64 M=1048576"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         8.5544375
+        ],
+        "name": "ideal B=4096 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         4.9531875
+        ],
+        "name": "ideal B=4096 M=1048576"
+       }
+      ],
+      "ops": 16000,
+      "updates": 0
+     },
+     {
+      "fraction": 0.1,
+      "models": [
+       {
+        "levels": [
+         {
+          "assoc": 8,
+          "block": 64,
+          "name": "L1",
+          "size": 32768
+         },
+         {
+          "assoc": 4,
+          "block": 64,
+          "name": "L2",
+          "size": 262144
+         },
+         {
+          "assoc": 16,
+          "block": 64,
+          "name": "L3",
+          "size": 12582912
+         }
+        ],
+        "miss_per_op": [
+         15.6913125,
+         11.7378125,
+         5.8096875
+        ],
+        "name": "machine"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         15.507375
+        ],
+        "name": "ideal B=64 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         8.84025
+        ],
+        "name": "ideal B=64 M=1048576"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         9.0491875
+        ],
+        "name": "ideal B=4096 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         5.34925
+        ],
+        "name": "ideal B=4096 M=1048576"
+       }
+      ],
+      "ops": 16000,
+      "updates": 100000
+     },
+     {
+      "fraction": 0.25,
+      "models": [
+       {
+        "levels": [
+         {
+          "assoc": 8,
+          "block": 64,
+          "name": "L1",
+          "size": 32768
+         },
+         {
+          "assoc": 4,
+          "block": 64,
+          "name": "L2",
+          "size": 262144
+         },
+         {
+          "assoc": 16,
+          "block": 64,
+          "name": "L3",
+          "size": 12582912
+         }
+        ],
+        "miss_per_op": [
+         15.996125,
+         12.000875,
+         5.9723125
+        ],
+        "name": "machine"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         15.8109375
+        ],
+        "name": "ideal B=64 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         9.0856875
+        ],
+        "name": "ideal B=64 M=1048576"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         9.699625
+        ],
+        "name": "ideal B=4096 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         5.91025
+        ],
+        "name": "ideal B=4096 M=1048576"
+       }
+      ],
+      "ops": 16000,
+      "updates": 250000
+     },
+     {
+      "fraction": 0.5,
+      "models": [
+       {
+        "levels": [
+         {
+          "assoc": 8,
+          "block": 64,
+          "name": "L1",
+          "size": 32768
+         },
+         {
+          "assoc": 4,
+          "block": 64,
+          "name": "L2",
+          "size": 262144
+         },
+         {
+          "assoc": 16,
+          "block": 64,
+          "name": "L3",
+          "size": 12582912
+         }
+        ],
+        "miss_per_op": [
+         16.478875,
+         12.460625,
+         6.2559375
+        ],
+        "name": "machine"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         16.2659375
+        ],
+        "name": "ideal B=64 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         9.4995
+        ],
+        "name": "ideal B=64 M=1048576"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         10.7586875
+        ],
+        "name": "ideal B=4096 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         6.723
+        ],
+        "name": "ideal B=4096 M=1048576"
+       }
+      ],
+      "ops": 16000,
+      "updates": 500000
+     },
+     {
+      "fraction": 1.0,
+      "models": [
+       {
+        "levels": [
+         {
+          "assoc": 8,
+          "block": 64,
+          "name": "L1",
+          "size": 32768
+         },
+         {
+          "assoc": 4,
+          "block": 64,
+          "name": "L2",
+          "size": 262144
+         },
+         {
+          "assoc": 16,
+          "block": 64,
+          "name": "L3",
+          "size": 12582912
+         }
+        ],
+        "miss_per_op": [
+         17.3151875,
+         13.2168125,
+         6.693625
+        ],
+        "name": "machine"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         17.1464375
+        ],
+        "name": "ideal B=64 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         10.191375
+        ],
+        "name": "ideal B=64 M=1048576"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         12.8875
+        ],
+        "name": "ideal B=4096 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         8.18025
+        ],
+        "name": "ideal B=4096 M=1048576"
+       }
+      ],
+      "ops": 16000,
+      "updates": 1000000
+     },
+     {
+      "fraction": 2.0,
+      "models": [
+       {
+        "levels": [
+         {
+          "assoc": 8,
+          "block": 64,
+          "name": "L1",
+          "size": 32768
+         },
+         {
+          "assoc": 4,
+          "block": 64,
+          "name": "L2",
+          "size": 262144
+         },
+         {
+          "assoc": 16,
+          "block": 64,
+          "name": "L3",
+          "size": 12582912
+         }
+        ],
+        "miss_per_op": [
+         18.4753125,
+         14.3629375,
+         7.4235625
+        ],
+        "name": "machine"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         18.316875
+        ],
+        "name": "ideal B=64 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         11.2630625
+        ],
+        "name": "ideal B=64 M=1048576"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         15.0795625
+        ],
+        "name": "ideal B=4096 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         10.4710625
+        ],
+        "name": "ideal B=4096 M=1048576"
+       }
+      ],
+      "ops": 16000,
+      "updates": 2000000
+     },
+     {
+      "fraction": 2.0,
+      "models": [
+       {
+        "levels": [
+         {
+          "assoc": 8,
+          "block": 64,
+          "name": "L1",
+          "size": 32768
+         },
+         {
+          "assoc": 4,
+          "block": 64,
+          "name": "L2",
+          "size": 262144
+         },
+         {
+          "assoc": 16,
+          "block": 64,
+          "name": "L3",
+          "size": 12582912
+         }
+        ],
+        "miss_per_op": [
+         16.3775625,
+         12.6903125,
+         6.70825
+        ],
+        "name": "machine"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         16.285125
+        ],
+        "name": "ideal B=64 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 64,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         9.8859375
+        ],
+        "name": "ideal B=64 M=1048576"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 32768
+         }
+        ],
+        "miss_per_op": [
+         8.927125
+        ],
+        "name": "ideal B=4096 M=32768"
+       },
+       {
+        "levels": [
+         {
+          "assoc": 0,
+          "block": 4096,
+          "name": "ideal",
+          "size": 1048576
+         }
+        ],
+        "miss_per_op": [
+         5.411625
+        ],
+        "name": "ideal B=4096 M=1048576"
+       }
+      ],
+      "ops": 16000,
+      "relayout": true,
+      "relayout_ms": 2841.802275,
+      "updates": 2000000
+     }
+    ],
+    "tree": {
+     "levels": 22,
+     "max_depth0": 17,
+     "mean_depth0": 13.16575,
+     "node_bytes": 32,
+     "nodes": 3248932,
+     "points": 1000000
+    }
+   },
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "tomb_dead": [
+     -1.0
+    ],
+    "variant": "tombstone32",
+    "warmup_frac": 0.2
+   }
+  }
+ ],
+ "schema": 1
+}

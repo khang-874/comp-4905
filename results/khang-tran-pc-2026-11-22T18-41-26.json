@@ -1,0 +1,1471 @@
+{
+ "created": "2026-11-22T18:41:26",
+ "label": "tombstone misses seed 2",
+ "machine": {
+  "caches": [
+   {
+    "assoc": 8,
+    "block": 64,
+    "name": "L1",
+    "size": 32768
+   },
+   {
+    "assoc": 4,
+    "block": 64,
+    "name": "L2",
+    "size": 262144
+   },
+   {
+    "assoc": 16,
+    "block": 64,
+    "name": "L3",
+    "size": 12582912
+   }
+  ],
+  "caches_detected": true,
+  "compiler": "gcc 15.2.0",
+  "cores": 12,
+  "cpu": "Intel(R) Core(TM) i5-10500 CPU @ 3.10GHz",
+  "host": "khang-tran-pc",
+  "kernel": "Linux 7.0.0-34-generic x86_64",
+  "thp": "madvise"
+ },
+ "runs": [
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 1000000,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 728.345985,
+    "ns_per_op_runs": [
+     727.48207,
+     730.598855,
+     728.345985,
+     729.97688,
+     726.641525
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 134.500875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       22.1065625,
+       16.453125,
+       7.36825
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 134.500875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       21.9036875
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 134.500875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       12.3518125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 134.500875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       20.759625
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 134.500875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       6.6599375
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 1000000,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 418.508625,
+    "ns_per_op_runs": [
+     419.31638,
+     418.508625,
+     418.20393,
+     417.824685,
+     427.03203
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       10.3465625,
+       4.6335625,
+       1.2105625
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       10.1038125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       1.4075
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       15.04825
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       0.4421875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 1000000,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 491.26901,
+    "ns_per_op_runs": [
+     491.62346,
+     491.26901,
+     492.48342,
+     490.963515,
+     490.835785
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       15.289,
+       11.454875,
+       5.6810625
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       15.139375
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       8.6554375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       8.6374375
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       4.8713125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 2094503827706800,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 952.014375,
+    "ns_per_op_runs": [
+     950.717165,
+     953.484905,
+     950.65684,
+     953.348055,
+     952.014375
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       31.626625,
+       22.5184375,
+       8.6509375
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       31.3820625
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       16.536125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       23.9358125
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       10.4264375
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "range",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 5826373805,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 58854.28202,
+    "ns_per_op_runs": [
+     58957.008645,
+     58854.28202,
+     58822.952035,
+     58829.336285,
+     59112.894525
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       2754.1044375,
+       2730.512125,
+       1342.6963125
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       2753.9029375
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       2642.761125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       89.13975
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       77.6426875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "tomb_dead": [
+     0.5
+    ],
+    "variant": "tombstone32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 1000000,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 504.904175,
+    "ns_per_op_runs": [
+     507.13521,
+     504.8092,
+     504.69029,
+     504.904175,
+     505.5278
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 84.81425,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       15.2805625,
+       11.412125,
+       5.7505
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 84.81425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       15.1378125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 84.81425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       8.672
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 84.81425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       8.6300625
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 84.81425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       4.8758125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "tomb_dead": [
+     0.5
+    ],
+    "variant": "tombstone32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 1000000,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 419.21069,
+    "ns_per_op_runs": [
+     417.542105,
+     419.59274,
+     419.005695,
+     419.21069,
+     494.69046
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       10.3465625,
+       4.65175,
+       1.2105625
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       10.1038125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       1.4075
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       15.04825
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 87.5304375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       0.4421875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "tomb_dead": [
+     0.5
+    ],
+    "variant": "tombstone32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 1000000,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 488.408355,
+    "ns_per_op_runs": [
+     488.71724,
+     486.43961,
+     488.408355,
+     487.47041,
+     488.519265
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       15.289,
+       11.4775625,
+       5.6805
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       15.139375
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       8.6554375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       8.6374375
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 83.83425,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       4.8713125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "tomb_dead": [
+     0.5
+    ],
+    "variant": "tombstone32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 2094503827706800,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 951.57978,
+    "ns_per_op_runs": [
+     958.809325,
+     956.650865,
+     951.32588,
+     951.57978,
+     949.95501
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       31.626625,
+       22.39775,
+       8.65275
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       31.3820625
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       16.536125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       23.9358125
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 142.2721875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       10.4264375
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dist": "clustered",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "range",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 2,
+    "sim_queries": 20000,
+    "tomb_dead": [
+     0.5
+    ],
+    "variant": "tombstone32",
+    "warmup_frac": 0.2
+   },
+   "hw": {
+    "checksum": 5826373805,
+    "counters": {
+     "L1d-load-misses": null,
+     "L1d-loads": null,
+     "LLC-load-misses": null,
+     "cycles": null,
+     "dTLB-load-misses": null,
+     "instructions": null
+    },
+    "error": "perf_event_open: Permission denied",
+    "ns_per_op": 61529.100645,
+    "ns_per_op_runs": [
+     61497.291045,
+     61529.100645,
+     61657.62404,
+     61704.66195,
+     61510.48818
+    ],
+    "ops": 200000,
+    "pinned_cpu": 2,
+    "repeats": 5
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       2754.1044375,
+       2730.504125,
+       1342.922
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       2753.9029375
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       2642.761125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       89.13975
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 14602.022375,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       77.6426875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 20,
+     "max_depth0": 17,
+     "mean_depth0": 13.114595,
+     "node_bytes": 32,
+     "nodes": 3245589,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  }
+ ],
+ "schema": 1
+}
