@@ -184,3 +184,12 @@ works, and takes screenshots a reader can look at. It stays out of `make test` b
 and the built server.
 **Evidence.** Two passing tests; the layout comparison screenshots in `frontend/test-results/`. No pixel-diff baselines
 yet (fonts differ between machines).
+
+## 2026-11-22: nanoflann as shipped is the kd-tree of the comparison
+
+**What.** The kd-tree in every comparison stays nanoflann as shipped (static `KDTreeSingleIndexAdaptor` for queries and
+builds, the logarithmic-forest `KDTreeSingleIndexDynamicAdaptor` for updates), including the real-data application.
+**Why.** It is the widely used implementation of a kd-tree, so a result against it is one a reader can reproduce and
+trust; a hand-written kd-tree would be open to the objection that it was weakened or tuned.
+**Evidence.** Answer to the plan's first open point, from the project owner, 2026-11-22. Leaf size 20 is used throughout
+(`docs/findings.md`, "Tuning the kd-tree's leaf size").

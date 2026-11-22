@@ -98,6 +98,6 @@ emphasise), then 4, then 5. Step 4 is the largest build; it can move earlier if 
 
 ## Open points for the supervisor
 
-- Is the kd-tree acceptable as shipped (nanoflann) for the real-application comparison, as for the synthetic one?
+- ~~Is the kd-tree acceptable as shipped (nanoflann) for the real-application comparison?~~ Yes (decisions, 2026-11-22).
 - Which real data set and application does he have in mind?
 - Is a tombstone variant wanted as a new tree variant, or is the analysis alone enough?
