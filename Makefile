@@ -3,7 +3,7 @@ BUILD ?= build
 PORT  ?= 8080
 HOST  ?= 127.0.0.1
 
-.PHONY: help build test check-docs serve web web-build bench fmt clean
+.PHONY: help build test check-docs serve web web-build e2e bench fmt clean
 
 help:
 	@echo "make build      compile the C++ backend into $(BUILD)/"
@@ -12,6 +12,7 @@ help:
 	@echo "make web-build  build the frontend into frontend/dist"
 	@echo "make serve      build everything and serve the site on http://$(HOST):$(PORT)"
 	@echo "make web        frontend dev server with hot reload (needs 'make serve' running)"
+	@echo "make e2e        browser tests of the real site (Playwright, headless Chromium, port 18080; needs make build)"
 	@echo "make bench      run the default sweep and write a file to results/ (ARGS='...' to change it)"
 	@echo "make fmt        format the C++ and frontend sources"
 
@@ -34,6 +35,9 @@ serve: build web-build
 
 web:
 	cd frontend && npm install --silent && npm run dev
+
+e2e: build
+	cd frontend && npm install --silent && npx playwright install chromium && npm run build && npx playwright test
 
 bench: build
 	$(BUILD)/sqt_bench --n 1000,10000,100000,1000000 --dist uniform,clustered,nested --alloc malloc,arena,scatter $(ARGS)

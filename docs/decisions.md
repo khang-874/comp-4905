@@ -174,3 +174,13 @@ options are on. Both names stay in the CLI, the API and the result files.
 pair of updates, before the tax on later queries; a tombstone needs a side bitmap (a leaf has 8 bytes and no spare bit)
 and a change in every read path, `nchild` upkeep and a relaxed `check_invariants`.
 **Evidence.** `step1 overlay *` result files. To be revisited if the supervisor wants it (plan, "Open points").
+
+## 2026-11-22: browser tests with Playwright (`make e2e`)
+
+**What.** `@playwright/test` is a dev dependency of `frontend`; `frontend/e2e/*.spec.ts` drive the real site against the real
+backend (port 18080) in headless Chromium. `make e2e` runs them; `make test` does not.
+**Why.** Step 4's drawing could only be compile-checked. A browser test checks that the canvases draw and the tooltip
+works, and takes screenshots a reader can look at. It stays out of `make test` because it needs a downloaded browser
+and the built server.
+**Evidence.** Two passing tests; the layout comparison screenshots in `frontend/test-results/`. No pixel-diff baselines
+yet (fonts differ between machines).

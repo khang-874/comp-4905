@@ -19,6 +19,7 @@ Data", IJCGA 18(1-2), 2008 (arXiv cs/0507049). Definitions and invariants are in
 | Run the site at http://127.0.0.1:8080 | `make serve` |
 | Frontend with hot reload (backend must be running) | `make web` |
 | Benchmark sweep, writes `results/<host>-<time>.json` | `make bench ARGS='--op nn'` |
+| Browser tests of the real site (headless Chromium, port 18080, screenshots in `frontend/test-results/`) | `make e2e` |
 | Format C++ and frontend | `make fmt` |
 | Check that every result file is in the index | `make check-docs` (also part of `make test`) |
 

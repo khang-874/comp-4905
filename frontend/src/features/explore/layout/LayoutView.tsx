@@ -275,6 +275,7 @@ export function LayoutView({
     >
       <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
         <canvas
+          data-testid="layout-canvas"
           ref={canvas}
           className="cursor-grab active:cursor-grabbing"
           onMouseDown={(ev) => (drag.current = { x: ev.clientX, y: ev.clientY, panX, panY })}
