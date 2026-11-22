@@ -103,6 +103,23 @@ describe("kd comparison", () => {
     expect(box.runs).toBe(2);
   });
 
+  it("compares the erase, insert and locate rows of the update split, whatever the detail text", () => {
+    const split = (what: string, structure: string, detail: string, ns: number) =>
+      row("update split", what, structure, detail, ns);
+    const run = kdRun("uniform", "data", 20, [
+      split("erase", "sqt", "ns per erase, in a mixed erase/insert run", 480),
+      split("erase", "kd", "logarithmic forest, removePoint", 80),
+      split("insert", "sqt", "ns per insert, in a mixed erase/insert run", 360),
+      split("insert", "kd", "logarithmic forest, addPoints", 600),
+      split("locate victims", "sqt", "contains, tree not updated", 270),
+      split("locate victims", "kd", "nearest at distance 0, forest not updated", 880),
+    ]);
+    const sets = [source([{ ...run, config: { ...run.config, seed: 1 } } as Run], false, "x seed 1")];
+    const cells = kdCompare(sets, kdEntries(sets)[0].key).filter((c) => c.group === "update split");
+    expect(cells.map((c) => c.what)).toEqual(["erase", "insert", "locate victims"]);
+    expect(cells.map((c) => c.ratio)).toEqual([6, 0.6, 270 / 880]);
+  });
+
   it("keeps entries apart: another set, size or setting is not mixed in", () => {
     const sets = [
       source([scaled(100, 1)], false, "old seed 1", "2026-11-09T00:00:00"),

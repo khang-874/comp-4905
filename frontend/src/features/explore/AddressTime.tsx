@@ -98,7 +98,15 @@ export function AddressTime({ className }: { className?: string }) {
         <div>
           node #{trace.events.node[best]}, skip level {trace.events.level[best]}
         </div>
-        <div>{fieldName(offset, trace.events.size[best], tree?.node_bytes ?? 64)}</div>
+        <div>
+          {fieldName(
+            offset,
+            trace.events.size[best],
+            tree?.node_bytes ?? 64,
+            tree?.variant,
+            row !== undefined && tree?.k[row] === 0,
+          )}
+        </div>
         <div>0x{trace.events.addr[best].toString(16)}</div>
         <div>{served === 255 ? "free (not an access)" : servedLabel(served, sim.levels)}</div>
       </>,

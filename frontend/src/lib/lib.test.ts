@@ -32,6 +32,14 @@ describe("format", () => {
     expect(fieldName(24, 8, 64)).toBe("down pointer");
     expect(fieldName(48, 8, 64)).toBe("child pointer 2");
   });
+  it("fieldName follows the 32-byte layout of compact32 and tower32", () => {
+    expect(fieldName(0, 32, 32, "tower32")).toBe("whole node");
+    expect(fieldName(0, 8, 32, "tower32")).toBe("corner");
+    expect(fieldName(8, 2, 32, "compact32")).toBe("header (level, child count)");
+    expect(fieldName(12, 4, 32, "tower32")).toBe("down reference");
+    expect(fieldName(24, 4, 32, "tower32")).toBe("child reference 2");
+    expect(fieldName(0, 8, 32, "tower32", true)).toBe("leaf (the point)");
+  });
   it("servedLabel", () => {
     const levels = [{ name: "L1" }, { name: "L2" }];
     expect(servedLabel(0, levels)).toBe("L1 hit");

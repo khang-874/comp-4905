@@ -29,4 +29,4 @@ The first column is a pattern for the label: `*` stands for any text. Files up t
 | `step2 kd *` | 8 | 2026-11-20 | The kd comparison with the whole-cell shortcut on and off. Host `khang-tran-pc` | Separating the whole-cell shortcut from the layout |
 | `step2 walk *` | 8 | 2026-11-20 | Per-result walk profile with the shortcut on and off. Host `khang-tran-pc` | Separating the whole-cell shortcut from the layout |
 | `step2 sim *` | 3 | 2026-11-20 | Simulated misses of range queries on tower32 at range-frac 0.001, 0.01 and 0.1 (0.1 at 100,000 points only). Host `khang-tran-pc` | Separating the whole-cell shortcut from the layout |
-| `geoapp *` | 4 | 2026-11-22 | nanoflann against tower32 on GeoNames points: nearest neighbour, eps-neighbourhoods, map windows, heat maps, moving points. Host `khang-tran-pc` | A real point set: GeoNames |
+| `geoapp *` | 8 | 2026-11-22 | nanoflann against tower32 on GeoNames points (and uniform/zipf controls): nearest neighbour, eps-neighbourhoods, map windows, heat maps, moving points. Host `khang-tran-pc` | A real point set: GeoNames |

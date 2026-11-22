@@ -965,4 +965,25 @@ Median ns per query (1,000,000 points; 100,000 in brackets):
 **Does not show.** One data set, one hash-sampled subset of 2,000,000 distinct cells; no taxi data. The kd-tree for the
 window after the moves is rebuilt from the live points, which is a generous baseline for it. The heat-map comparison is
 asymmetric (counts against lists). The nearest-neighbour join and DBSCAN are single-query measures, not a full join or
-a full clustering run. The controls on uniform and zipf points (`CONTROLS=1`) were not run. No hardware counters.
+a full clustering run. No hardware counters. The uniform and zipf controls follow below.
+
+### Controls: the same workloads on generated points
+
+Measured 2026-11-22 as above (`geoapp control n=... seed ...`, 4 files; the `--mode app` commands of `scripts/run_step3.sh`
+with `--dist uniform,zipf` in place of `--csv`, run by hand because `CONTROLS=1` also repeats the GeoNames runs). Ratio
+of tower32's time to the kd-tree's at 1,000,000 points, median of two seeds (GeoNames in brackets):
+
+| Application | uniform | zipf | (GeoNames) |
+|---|---|---|---|
+| nearest stored point | 2.5 | 2.4 | (2.6) |
+| eps-neighbourhood, about 100 points | 1.6 | 1.4 | (1.4) |
+| map window, about 1,000 points | 0.79 | 0.96 | (0.87) |
+| map window, about 10,000 points | 0.35 | 0.45 | (0.33) |
+| heat map 32 x 32, 30,000 points | 1.3 | 1.2 | (1.3) |
+| moving a point | 0.77 | 0.80 | (0.76) |
+
+The real set behaves like the generated ones: the split in the section above (kd-tree wins nearest neighbour and small
+neighbourhoods, quadtree wins windows of about 1,000 results and more and moves points faster at 1,000,000) is not
+a property of GeoNames' clustering. At 100,000 points the quadtree is further behind on most rows; the 10,000-result window is the exception (0.55 on
+uniform, 0.52 on GeoNames, 0.24 on zipf). Answers agree on every query
+(`mismatch` 0). **Does not show:** anything about other real sets, or counters.
