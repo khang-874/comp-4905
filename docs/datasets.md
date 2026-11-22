@@ -39,6 +39,43 @@ Duplicate cells are stored once (`docs/decisions.md`, 2026-11-20 "Real data").
 Output used for the runs: `geonames-2m.csv`, 2,000,000 points, 43,792,537 bytes, sha256
 `c1359a5bef93df5cf32bef14595e70f76c9c68bf319008201aee0b5ea56578c5`, about 1 minute to make.
 
+## NYC yellow-taxi pickups, 2014
+
+| | |
+|---|---|
+| What | GPS pickup positions of yellow-taxi trips in New York City in 2014: one city, very dense along avenues and at airports, nothing outside the five boroughs |
+| URL | NYC Open Data dataset `gkne-dk5s`, "2014 Yellow Taxi Trip Data", through the SODA API (`https://data.cityofnewyork.us/resource/gkne-dk5s.csv`); publisher: NYC Taxi and Limousine Commission (https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page). The TLC's own downloads are Parquet only (no standard-library reader), and the Chicago taxi table only has census-tract centroids as positions (a few hundred distinct values), so neither would do |
+| Fetched | 2026-11-22, 365 plain GETs (no identifying headers), 4 to 10 in parallel, about 40 minutes. The dataset is historical and "published once" (last row update 2016-02) |
+| Size | The table has 165,114,361 rows. Too large to take whole, so `--fetch` takes a time-stratified sample: for each day of 2014 the trips that start in one 18-minute window (slot 29 d mod 80 of the day's 80 slots, so all times of day are covered). That is 2,064,814 rows, 126,728,661 bytes of slice files in `data/nyctaxi/raw/` (one file per day, columns `:id`, longitude, latitude) |
+| Licence | No licence field is set on the dataset. NYC Open Data's terms of use (https://www.nyc.gov/html/data/terms.html and the Open Data Law) make the data free to use and re-use, without restriction on purpose, "as is"; the data carry no personal fields (we fetch only the id and the pickup position). Credit "NYC Taxi and Limousine Commission (TLC), via NYC Open Data" wherever results with these points are shown. Check the terms again before redistributing the points themselves |
+| Why this one | Real, public, and different in character from GeoNames: one dense city instead of the world (the whole set spans 0.18% of the domain per axis, about 55 km), points follow streets (lines and grids at the 1 m scale), a few huge hot spots (Midtown, JFK, LaGuardia), and the same location repeats on many days. Pickups are what map windows, heat maps and nearest-neighbour joins ("which stand is closest to this request") are used for |
+
+### Conversion (`scripts/prepare_nyctaxi.py`)
+
+1. Clean. A row is dropped when a coordinate is missing or unparsable, is exactly 0 (the meter's "no fix" value, the
+   largest group), or lies outside lon in [-74.30, -73.65], lat in [40.45, 40.95] (five boroughs, JFK, LaGuardia, Newark
+   with a margin; the rest are bad fixes at sea or off the map). 41,102 of 2,064,814 rows (2.0%) are dropped; 2,023,712
+   remain.
+2. Project with Web Mercator onto the 2^32 grid, exactly as for GeoNames (same function), floor to the cell. A grid unit is
+   about 0.76 cm in New York; the points fill x in [0.29361, 0.29541], y in [0.62309, 0.62489] of the domain.
+3. Order by splitmix64 of the first 8 bytes of sha256(`:id`), keep the first 2,000,000 distinct cells. Any prefix is a
+   uniform random sample of the cleaned rows, and the samples nest, as for GeoNames. 23,712 rows (1.2%) repeat the cell of
+   an earlier one and are dropped, so the file has exactly the 2,000,000 points that `--n 1000000` (1,000,000 stored
+   plus 1,000,000 held out) needs and no more: this is the largest `--n` this sample supports. To go beyond it, fetch
+   more windows (a wider window in `day_window`).
+4. Write `# sqt-grid 4294967296`, then `x,y` per line.
+
+Output used for the runs: `nyctaxi-2m.csv`, 2,000,000 points, 44,000,022 bytes, sha256
+`dc9fcd80304bcfbf7f7a9e5465d5e1fe6f5fdc51e8737f15d58d8d9a82f72e93`; running the script again on the same slices gives the
+same bytes. Because the sample depends on which windows were fetched (the `$where` clauses are in the script) and the
+dataset is static, a re-download gives the same slices.
+
+Application workloads on this set: `scripts/run_step3b.sh` (labels `geoapp nyctaxi n=<n> seed <s>`). Window and radius
+sizes are calibrated per set to the result-count targets, so they shrink to a few hundred metres here. The move
+workload's radius is 0.02% of the domain per axis, as for GeoNames: about 6 km on the ground at New York's latitude (8 km
+at the equator), which is about 11% of this set's 55 km extent. A "move" here is a hop of a few neighbourhoods, not of a
+few blocks; the constant is kept so both sets use the same rule and the same code.
+
 ## The two application workloads (`sqt_bench --mode app`, `backend/bench/app_workload.cpp`)
 
 Both trees are the ones of `--mode kd`: tower32 built by `bulk_build` and nanoflann (leaf size `--kd-leaf`, 20 in
