@@ -31,11 +31,13 @@ static int failures = 0;
 
 template <template <int, class> class TreeT, int D, class Tracer>
 static void run(const std::string& variant, const std::string& dist, const std::string& alloc_name, std::size_t n,
-                std::uint64_t seed) {
+                std::uint64_t seed, double dead_frac = 0.5) {
   using Tree = TreeT<D, Tracer>;
   auto alloc = make_allocator(alloc_name, sizeof(typename Tree::Node), 4 * n, seed);
   Tracer tracer;
   Tree tree(*alloc, tracer, seed);
+  // A tombstone tree rebuilds when many leaves are dead: a small floor so that the tests cross the threshold.
+  if constexpr (requires { tree.set_rebuild_threshold(0.5); }) tree.set_rebuild_threshold(dead_frac, 4);
   std::set<Point<D>> ref;
   std::mt19937_64 rng(seed * 7919);
   std::string err;
@@ -227,6 +229,11 @@ static void run(const std::string& variant, const std::string& dist, const std::
   CHECK(tree.check_invariants(&err), "%s: after mixed ops: %s", tag, err.c_str());
 
   for (const auto& p : std::vector<Point<D>>(ref.begin(), ref.end())) CHECK(tree.erase(p), "%s: final erase", tag);
+  if constexpr (requires { tree.dead_count(); }) {
+    CHECK(tree.size() == 0 && tree.check_invariants(&err), "%s: all dead: %s", tag, err.c_str());
+    CHECK(!tree.approx_nn(Point<D>{}, 0.0).has_value(), "%s: nn on a tree of dead leaves", tag);
+    tree.rebuild();  // leaves the empty tree the checks below expect
+  }
   CHECK(tree.size() == 0 && tree.levels() == 1 && tree.node_count() == 1, "%s: tree not empty at the end", tag);
   CHECK(tree.check_invariants(&err), "%s: empty tree: %s", tag, err.c_str());
   CHECK(!tree.approx_nn(Point<D>{}, 0.0).has_value(), "%s: nn on empty tree", tag);
@@ -487,6 +494,146 @@ static void map_workloads_match_brute(const std::string& dist, std::size_t n, st
   CHECK(t.approx_range(all, 0.0) == live.size(), "%s: whole-domain count after moves", tag.c_str());
 }
 
+// The tombstone tree: erase marks a leaf dead, every read path skips dead leaves, insert of an erased point revives it,
+// and the tree is rebuilt when the dead leaves pass the threshold. Compared with a brute-force set after every few
+// updates on every query type, through re-inserts, erases of recent inserts and the threshold being crossed (or never).
+template <int D>
+static void tombstone_matches_brute(const std::string& dist, std::size_t n, std::uint64_t seed, double frac,
+                                    bool overlay = true, bool bulk = true) {
+  using Tree = Tombstone32SkipQuadtree<D, NullTracer>;
+  auto alloc = make_allocator("arena", sizeof(typename Tree::Node), 4 * n, seed);
+  NullTracer tracer;
+  auto all = generate_points<D>(dist, 3 * n, seed);
+  std::set<Point<D>> seen;
+  std::vector<Point<D>> live, fresh;
+  for (const auto& p : all) {
+    if (!seen.insert(p).second) continue;
+    (live.size() < n ? live : fresh).push_back(p);
+  }
+  Tree t(*alloc, tracer, seed);
+  t.set_overlay(overlay);
+  t.set_rebuild_threshold(frac, 8);
+  if (bulk) {
+    t.bulk_build(live);
+  } else {
+    for (const auto& p : live) t.insert(p);
+    t.relayout();
+  }
+  std::mt19937_64 rng(seed + 5);
+  char name[96];
+  std::snprintf(name, sizeof(name), "tombstone%dD/%s/frac %g%s%s", D, dist.c_str(), frac, overlay ? "" : "/no overlay",
+                bulk ? "" : "/inserted");
+  const std::string tag = name;
+  std::vector<Point<D>> gone;
+  std::size_t next = 0;
+  std::string err;
+  auto check = [&](const char* what) {
+    CHECK(t.size() == live.size(), "%s %s: size %zu vs %zu", tag.c_str(), what, t.size(), live.size());
+    CHECK(t.check_invariants(&err), "%s %s: invariants: %s", tag.c_str(), what, err.c_str());
+    for (int i = 0; i < 8; ++i) {
+      const Box<D> bx = i == 7 ? box_around<D>(live[0], 1.0)
+                               : box_around<D>(live[rng() % live.size()], std::pow(10.0, -static_cast<double>(i % 4)));
+      std::vector<Point<D>> want, got;
+      for (const auto& p : live)
+        if (box_contains(bx, p)) want.push_back(p);
+      CHECK(t.approx_range(bx, 0.0, &got) == want.size(), "%s %s: range count with listing", tag.c_str(), what);
+      CHECK(t.approx_range(bx, 0.0) == want.size(), "%s %s: range count", tag.c_str(), what);
+      std::sort(want.begin(), want.end());
+      std::sort(got.begin(), got.end());
+      CHECK(got == want, "%s %s: range list", tag.c_str(), what);
+    }
+    const std::set<Point<D>> lv(live.begin(), live.end());
+    for (int i = 0; i < 6; ++i) {
+      const Point<D> c = live[rng() % live.size()];
+      const Box<D> bb = box_around<D>(c, std::pow(10.0, -static_cast<double>(i % 4)));
+      const double rad = 0.5 * static_cast<double>(bb.hi[0] - bb.lo[0] + 1);
+      std::size_t want = 0;
+      for (const auto& p : live) want += dist2(c, p) <= rad * rad;
+      std::vector<Point<D>> got;
+      CHECK(t.approx_range_ball(c, rad, 0.0, &got) == want && got.size() == want, "%s %s: ball", tag.c_str(), what);
+      CHECK(t.approx_range_ball(c, rad, 0.0) == want, "%s %s: ball count", tag.c_str(), what);
+      got.clear();
+      CHECK(t.approx_range_ball_critical(c, rad, 0.0, &got) == want && got.size() == want, "%s %s: critical",
+            tag.c_str(), what);
+      got.clear();  // with eps the answer may include points up to the grown radius, but never a dead one
+      t.approx_range_ball(c, rad, 0.3, &got);
+      for (const auto& p : got) CHECK(lv.count(p), "%s %s: ball reported a dead point", tag.c_str(), what);
+      got.clear();
+      t.approx_range_ball_critical(c, rad, 0.3, &got);
+      for (const auto& p : got) CHECK(lv.count(p), "%s %s: critical reported a dead point", tag.c_str(), what);
+    }
+    for (int i = 0; i < 20; ++i) {
+      const Point<D> q = i % 2 ? live[rng() % live.size()] : generate_queries<D>("uniform", live, 1, rng())[0];
+      const auto got = t.approx_nn(q, 0.0);
+      CHECK(got.has_value(), "%s %s: nn nothing", tag.c_str(), what);
+      double best = std::numeric_limits<double>::infinity();
+      for (const auto& p : live) best = std::min(best, dist2(q, p));
+      if (got) CHECK(dist2(q, *got) == best, "%s %s: nn %.3g vs %.3g", tag.c_str(), what, dist2(q, *got), best);
+    }
+    for (int i = 0; i < 20; ++i)
+      CHECK(t.contains(live[rng() % live.size()]), "%s %s: live not found", tag.c_str(), what);
+    for (int i = 0; i < 20 && !gone.empty(); ++i)
+      CHECK(!t.contains(gone[rng() % gone.size()]), "%s %s: dead point found", tag.c_str(), what);
+  };
+  check("built");
+  for (int step = 0; step < 600; ++step) {
+    const unsigned op = static_cast<unsigned>(rng() % 5);
+    if (op == 0 && next < fresh.size()) {  // insert a new point
+      CHECK(t.insert(fresh[next]), "%s: insert new", tag.c_str());
+      live.push_back(fresh[next++]);
+    } else if ((op == 1 || op == 4 || live.size() < 10) && live.size() > 2) {  // erase a random point
+      const std::size_t v = static_cast<std::size_t>(rng() % live.size());
+      CHECK(t.erase(live[v]), "%s: erase", tag.c_str());
+      CHECK(!t.erase(live[v]), "%s: erase twice", tag.c_str());
+      gone.push_back(live[v]);
+      live[v] = live.back();
+      live.pop_back();
+    } else if (op == 2 && live.size() > 2) {  // erase the newest point, which may sit beside dead leaves
+      CHECK(t.erase(live.back()), "%s: erase recent", tag.c_str());
+      gone.push_back(live.back());
+      live.pop_back();
+    } else if (!gone.empty()) {  // insert an erased point again (a dead leaf is revived, or a rebuilt tree inserts it)
+      const std::size_t v = static_cast<std::size_t>(rng() % gone.size());
+      CHECK(t.insert(gone[v]), "%s: reinsert", tag.c_str());
+      CHECK(!t.insert(gone[v]), "%s: insert of a live point", tag.c_str());
+      live.push_back(gone[v]);
+      gone[v] = gone.back();
+      gone.pop_back();
+    }
+    if (step % 25 == 0) check("updating");
+  }
+  check("end");
+  if (frac < 0) {
+    CHECK(t.auto_rebuilds() == 0 && t.dead_count() > 0, "%s: never means never (%zu dead)", tag.c_str(),
+          t.dead_count());
+  } else if (frac < 0.3) {
+    CHECK(t.auto_rebuilds() > 0, "%s: the threshold was never crossed", tag.c_str());
+    CHECK(static_cast<double>(t.dead_count()) <= frac * static_cast<double>(t.dead_count() + t.size()) + 8,
+          "%s: dead leaves above the threshold", tag.c_str());
+  }
+  // relayout keeps dead leaves and their marks; rebuild drops them.
+  const std::size_t dead = t.dead_count(), nodes = t.node_count();
+  t.relayout();
+  CHECK(t.dead_count() == dead && t.node_count() == nodes && t.size() == live.size(), "%s: relayout changed counts",
+        tag.c_str());
+  check("relaid out");
+  t.rebuild();
+  CHECK(t.dead_count() == 0 && t.size() == live.size(), "%s: rebuild left dead leaves", tag.c_str());
+  check("rebuilt");
+  // Erase everything, then bring a few back.
+  const auto copy = live;
+  for (const auto& p : copy) CHECK(t.erase(p), "%s: erase all", tag.c_str());
+  CHECK(t.size() == 0 && !t.contains(copy[0]) && t.approx_range(box_around<D>(copy[0], 1.0), 0.0) == 0 &&
+            !t.approx_nn(copy[0], 0.0).has_value(),
+        "%s: empty live set", tag.c_str());
+  CHECK(t.check_invariants(&err), "%s: all erased: %s", tag.c_str(), err.c_str());
+  const auto keep = static_cast<std::ptrdiff_t>(std::min<std::size_t>(3, copy.size()));
+  live.assign(copy.begin(), copy.begin() + keep);
+  gone.assign(copy.begin() + keep, copy.end());
+  for (const auto& p : live) CHECK(t.insert(p), "%s: bring back", tag.c_str());
+  check("brought back");
+}
+
 // load_points_csv: rescales to the bounding box, unless the file says its numbers are grid coordinates already.
 static void csv_loader() {
   const char* path = "sqt_test_points.csv";
@@ -532,6 +679,13 @@ int main() {
     run<Compact32SkipQuadtree, 3, NullTracer>("compact32", dist, "arena", 2000, 11);
     for (std::uint64_t seed = 1; seed <= 5; ++seed)
       run<Compact32SkipQuadtree, 2, NullTracer>("compact32", dist, "arena", 200, seed);
+    for (double frac : {0.5, 0.05, -1.0}) {
+      run<Tombstone32SkipQuadtree, 2, NullTracer>("tombstone32", dist, "arena", 3000, 42, frac);
+      run<Tombstone32SkipQuadtree, 2, RecordingTracer>("tombstone32", dist, "arena", 1500, 7, frac);
+      run<Tombstone32SkipQuadtree, 3, NullTracer>("tombstone32", dist, "arena", 2000, 11, frac);
+    }
+    for (std::uint64_t seed = 1; seed <= 5; ++seed)
+      run<Tombstone32SkipQuadtree, 2, NullTracer>("tombstone32", dist, "arena", 200, seed);
     run<Tower32SkipQuadtree, 2, NullTracer>("tower32", dist, "arena", 3000, 42);
     run<Tower32SkipQuadtree, 2, RecordingTracer>("tower32", dist, "arena", 1500, 7);
     run<Tower32SkipQuadtree, 3, NullTracer>("tower32", dist, "arena", 2000, 11);
@@ -553,6 +707,15 @@ int main() {
     for (std::uint64_t seed = 1; seed <= 5; ++seed) bulk_matches_relayout<2>(dist, 200, seed);
     bulk_matches_relayout<2>(dist, 1, 3);
     bulk_matches_relayout<2>(dist, 2, 3);
+  }
+  for (const auto& dist : distribution_names()) {
+    for (double frac : {-1.0, 0.5, 0.1}) {
+      tombstone_matches_brute<2>(dist, 2000, 42, frac);
+      tombstone_matches_brute<3>(dist, 800, 9, frac);
+    }
+    tombstone_matches_brute<2>(dist, 2000, 7, 0.08, false);
+    tombstone_matches_brute<2>(dist, 1000, 3, 0.08, true, false);
+    tombstone_matches_brute<2>(dist, 60, 5, 0.2);
   }
   for (const auto& dist : distribution_names()) {
     map_workloads_match_brute<2>(dist, 3000, 42);

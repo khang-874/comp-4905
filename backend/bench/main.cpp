@@ -74,7 +74,8 @@ static void usage() {
       "  --dist LIST       uniform,clustered,diagonal,nested,gaussian,exponential,grid,ring,zipf (default uniform)\n"
       "  --csv FILE        use points from FILE instead of a distribution\n"
       "  --alloc LIST      malloc,arena,scatter              (default malloc)\n"
-      "  --variant LIST    baseline,compact,compact32,tower32 (default baseline; others need --alloc arena)\n"
+      "  --variant LIST    baseline,compact,compact32,tower32,tombstone32 (default baseline; others need --alloc "
+      "arena)\n"
       "  --op LIST         locate,insert,erase,range,range_ball,range_critical,nn (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
       "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize | build | kd | walk | "
@@ -98,6 +99,8 @@ static void usage() {
       "  --kd-leaf N       nanoflann leaf size in --mode kd  (default 10)\n"
       "  --overlay on|off  tower32 sorted arrays + update overlay in --mode kd and mixed  (default on)\n"
       "  --shortcut on|off whole-cell shortcut of tower32 in --mode kd, walk, mixed (default on)\n"
+      "  --tomb-dead LIST  tombstone32: rebuild when this fraction of the leaves is dead, or 'never' (default 0.5);\n"
+      "                    with --mode kd and mixed, --variant tombstone32 adds rows for each value\n"
       "  --seed N                                            (default 1)\n"
       "  --label TEXT      stored in the result file\n"
       "  --out DIR         result directory, '' to skip      (default results)\n");
@@ -213,6 +216,7 @@ int main(int argc, char** argv) {
                                          {"kd-leaf", "10"},
                                          {"overlay", "on"},
                                          {"shortcut", "on"},
+                                         {"tomb-dead", "0.5"},
                                          {"seed", "1"},
                                          {"label", ""},
                                          {"out", "results"}};
@@ -251,6 +255,9 @@ int main(int argc, char** argv) {
   const bool overlay = opt["overlay"] == "on";
   if (opt["shortcut"] != "on" && opt["shortcut"] != "off") bad_value("shortcut", opt["shortcut"]);
   const bool shortcut = opt["shortcut"] == "on";
+  std::vector<double> tomb_dead;
+  for (const auto& s : split(opt["tomb-dead"]))
+    tomb_dead.push_back(s == "never" ? -1.0 : parse_num<double>("tomb-dead", s));
   const auto repeats = parse_num<int>("repeats", opt["repeats"]);
   const auto pin = parse_num<int>("pin", opt["pin"]);
   auto models = default_models(machine, blocks, sizes);
@@ -309,6 +316,7 @@ int main(int argc, char** argv) {
             cfg.kd_leaf = kd_leaf;
             cfg.overlay = overlay;
             cfg.shortcut = shortcut;
+            cfg.tomb_dead = tomb_dead;
             if (std::string err = validate(cfg); !err.empty()) {
               std::fprintf(stderr, "%s\n", err.c_str());
               return 2;
@@ -388,11 +396,17 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "\n%s\n", e.what());
                 return 2;
               }
-              for (const auto& r : run["mixed"]["rows"])
-                std::printf("\n  %-15s %5zu updates/query  rebuild every %6zu  %9.1f results  %10.0f ns per round",
-                            r["what"].get<std::string>().c_str(), r["updates_per_query"].get<std::size_t>(),
-                            r["rebuild_every"].get<std::size_t>(), r["results_per_query"].get<double>(),
-                            r["ns_per_round"].get<double>());
+              for (const auto& r : run["mixed"]["rows"]) {
+                char policy[40];
+                if (r.contains("dead_threshold"))
+                  std::snprintf(policy, sizeof(policy), "tombstone, dead > %s",
+                                tomb_label(r["dead_threshold"].get<double>()).c_str());
+                else
+                  std::snprintf(policy, sizeof(policy), "rebuild every %6zu", r["rebuild_every"].get<std::size_t>());
+                std::printf("\n  %-15s %5zu updates/query  %-26s  %9.1f results  %10.0f ns per round",
+                            r["what"].get<std::string>().c_str(), r["updates_per_query"].get<std::size_t>(), policy,
+                            r["results_per_query"].get<double>(), r["ns_per_round"].get<double>());
+              }
             }
             if (do_app) {
               try {

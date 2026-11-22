@@ -166,6 +166,12 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                           <div>
                             quadtree <b>{fmt(c.sqt)}</b> ns, kd-tree <b>{fmt(c.kd)}</b> ns
                           </div>
+                          {c.tomb !== undefined && (
+                            <div>
+                              tombstone variant <b>{fmt(c.tomb)}</b> ns (ratio to the kd-tree{" "}
+                              <b>{(c.tomb / c.kd).toFixed(2)}</b>)
+                            </div>
+                          )}
                           <div>
                             ratio <b>{c.ratio.toFixed(2)}</b>
                             {c.queries !== undefined && <> · {countLabel(c)}</>}

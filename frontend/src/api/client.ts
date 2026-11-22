@@ -37,6 +37,7 @@ export interface RunConfig {
   seed: number;
   eps: number;
   range_frac: number;
+  tomb_dead?: number[]; // tombstone32 runs: rebuild thresholds (negative = never)
 }
 
 export interface TreeStats {
@@ -174,12 +175,17 @@ export interface KdRow {
   // window | heat map | moves | after moves
   group: string;
   what: string;
-  structure: string; // "sqt", "kd", or "sqt rebuilt"
+  structure: string; // "sqt", "kd", "sqt rebuilt" or "sqt tombstone"
   detail: string;
   ns_per_op: number;
   queries?: number; // queries (or updates) timed; 0 for a build
   results_per_op?: number;
   mismatch?: number; // of 50 sampled queries, how many disagree with the other structure
+  dead_threshold?: number; // "sqt tombstone" rows: rebuild when this fraction of the leaves is dead; negative = never
+  rebuilds?: number; // "sqt tombstone" update rows: rebuilds the threshold caused
+  dead_leaves?: number; // "sqt tombstone" update rows: dead leaves left after the updates
+  live?: number; // same: live points
+  nodes?: number; // update rows: nodes stored after the updates
   side_frac?: number; // app rows: window side (fraction of the domain) found for the result-count target
   radius_frac?: number; // app rows: ball radius, same
   cells?: number; // app heat-map rows: cells per map
@@ -204,6 +210,10 @@ export interface KdCompare {
 
 // A round of u erase-insert pairs and one listing box query (sqt_bench --mode mixed).
 export interface MixedRow {
+  structure?: string; // "tombstone32" for its rows; absent for the tower32 rows
+  dead_threshold?: number; // tombstone32 rows: rebuild when this fraction of the leaves is dead; negative = never
+  dead_leaves?: number; // tombstone32 rows: dead leaves at the end
+  query_ns_last_tenth?: number; // tombstone32 rows: mean query time over the last tenth of the rounds
   what: string; // "box side 0.100"
   updates_per_query: number;
   rebuild_every: number; // pairs between rebuilds; 0 = never
@@ -219,6 +229,7 @@ export interface MixedRow {
 export interface Mixed {
   n: number;
   overlay?: boolean; // absent in older files (on)
+  tomb_dead?: number[]; // tombstone32 rows: the thresholds run
   pinned_cpu: number;
   rows: MixedRow[];
 }

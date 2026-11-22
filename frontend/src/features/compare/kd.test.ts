@@ -198,6 +198,44 @@ const mrow = (every: number, u: number, ns: number, query: number): MixedRow => 
   rebuild_ns_per_round: 0,
 });
 
+describe("tombstone rows of the kd comparison", () => {
+  const rows = [
+    row("update", "erase + insert pairs (n pairs)", "sqt", "ns per update", 900),
+    row("update", "erase + insert pairs (n pairs)", "sqt tombstone", "dead threshold 0.5", 500),
+    row("update", "erase + insert pairs (n pairs)", "sqt tombstone", "dead threshold never", 400),
+    row("update", "erase + insert pairs (n pairs)", "kd", "logarithmic forest", 450),
+    row("after updates", "nearest neighbour", "sqt", "eps 0", 400),
+    row("after updates", "nearest neighbour", "sqt tombstone", "dead threshold 0.5; 9000 nodes, eps 0", 520),
+    row("after updates", "nearest neighbour", "kd", "logarithmic forest, eps 0", 200),
+    row("after updates", "nearest neighbour, after 10% of n pairs", "sqt tombstone", "dead threshold 0.5", 410),
+  ];
+  const sources = [source([kdRun("uniform", "data", 20, rows)])];
+
+  it("shows the first tombstone row of a run beside the quadtree and the kd-tree, and leaves the ratio alone", () => {
+    const cells = kdCompare(sources, kdEntries(sources)[0].key);
+    const update = cells.find((c) => c.group === "update")!;
+    expect([update.sqt, update.tomb, update.kd, update.ratio]).toEqual([900, 500, 450, 2]);
+    const nn = cells.find((c) => c.group === "after updates")!;
+    expect([nn.sqt, nn.tomb, nn.kd]).toEqual([400, 520, 200]);
+    // a row that has no kd-tree counterpart makes no cell
+    expect(cells.map((c) => c.what)).toEqual(["erase + insert pairs (n pairs)", "nearest neighbour after updates"]);
+  });
+
+  it("has no tombstone value where the file has none", () => {
+    const plain = [
+      source([
+        kdRun(
+          "uniform",
+          "data",
+          20,
+          rows.filter((r) => r.structure !== "sqt tombstone"),
+        ),
+      ]),
+    ];
+    expect(kdCompare(plain, kdEntries(plain)[0].key).every((c) => c.tomb === undefined)).toBe(true);
+  });
+});
+
 describe("mixed workload", () => {
   const run = (rows: MixedRow[]) =>
     ({
@@ -219,5 +257,28 @@ describe("mixed workload", () => {
     expect(s[0].points[0].ns).toBe(60);
     expect(s[1].points[0].query).toBe(10);
     expect(mixedSeries(sources, { dist: "uniform", what: "box side 0.100" })).toEqual([]);
+  });
+
+  it("keeps the tombstone lines apart from the tower32 'never rebuild' line, by threshold, never last", () => {
+    const tomb = (dead: number, u: number, ns: number): MixedRow => ({
+      ...mrow(0, u, ns, ns / 2),
+      structure: "tombstone32",
+      dead_threshold: dead,
+    });
+    const withTomb = [
+      source([run([mrow(0, 1, 50, 40), tomb(-1, 1, 20), tomb(0.5, 1, 30), tomb(0.5, 10, 90), tomb(0.25, 1, 35)])]),
+    ];
+    const s = mixedSeries(withTomb, { dist: "nested", what: "box side 0.100" });
+    expect(s.map((x) => [x.rebuildEvery, x.deadThreshold])).toEqual([
+      [0, undefined],
+      [0, 0.25],
+      [0, 0.5],
+      [0, -1],
+    ]);
+    expect(s[0].points[0].ns).toBe(50); // the tower32 line is not mixed with the tombstone rows
+    expect(s[2].points.map((p) => [p.updatesPerQuery, p.ns])).toEqual([
+      [1, 30],
+      [10, 90],
+    ]);
   });
 });
