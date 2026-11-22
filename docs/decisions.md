@@ -193,3 +193,48 @@ builds, the logarithmic-forest `KDTreeSingleIndexDynamicAdaptor` for updates), i
 trust; a hand-written kd-tree would be open to the objection that it was weakened or tuned.
 **Evidence.** Answer to the plan's first open point, from the project owner, 2026-11-22. Leaf size 20 is used throughout
 (`docs/findings.md`, "Tuning the kd-tree's leaf size").
+
+## 2026-11-22: tombstone32 built; the dead mark lives in the reference to the leaf
+
+**What.** `Tombstone32SkipQuadtree` (variant `tombstone32`) is the tower32 class with a template flag. `erase` locates the
+level-0 leaf and sets bit 30 of the leaf's 32-bit reference in the parent's child slot; nothing is unlinked or freed. This
+replaces "no tombstone variant yet" (above); the bound it was waiting for is in findings, "Updates: which half is slow".
+**Why not a bitmap or a parallel array.** A leaf is 8 bytes with no spare bit, so the mark must be outside it. A bitmap
+indexed by the leaf's pool position (or a byte array) is a separate memory object: every read of a leaf would also read the mark,
+a second cache line per leaf visited, which is exactly the "tax on later queries" the variant should keep small. A reference
+has 31 usable bits and pools stay far below 2^30 entries, so bit 30 is free; the parent's child slot is read anyway by every
+path that reaches the leaf, and a dead leaf is skipped without reading the leaf at all (a query visits fewer lines than before,
+not more). Erase becomes locate plus one 4-byte write to a line the locate has just read. Costs: the mark is in the parent, so
+one leaf has one mark (only the level-0 copy is marked; the copies on higher levels are only navigated, never reported, so
+they need none), and every place that turns a reference into a pool index masks bit 30 (`kIndex`; with the flag off it is the
+old mask and the generated code is tower32's).
+**Dead leaves stay in the structure.** Cells, `nchild`, the higher-level copies and the skip levels are untouched, so the
+tree is exactly the tree before the erase plus a mark, `check_invariants` stays strict (leaves0 = live + dead, marks only on
+level 0, `dead_count()` agrees), and insert of an erased point clears the mark (the point keeps its old height, which draws
+no new random number). The cost is that a cell can hold only dead leaves and the tree does not shrink until a rebuild.
+**Shortcut and overlay kept.** Disabling the sorted-array shortcut while dead leaves exist would have thrown away the
+large-range-query win after one erase. The existing overlay already is a tombstone for the arrays (a sorted list of erased
+array indices, subtracted from a whole-cell answer), and an erase goes through `note_erase` as before; once the overlay
+overflows and drops the arrays, the walk skips dead leaves by the mark. Both paths are tested against brute force.
+**Rebuild policy.** After an erase, if dead leaves are more than a fraction of all level-0 leaves (and at least `min_dead` =
+16), the tree is rebuilt from its live points with `bulk_build` (untraced, fresh heights, inside the erase that crossed it, so
+timing loops include it). Default 0.5, `never` for the curve (`--tomb-dead 0.5,0.25,0.1,never`). Reasoning, provisional until
+`scripts/run_tombstone.sh` is timed: a rebuild costs about 220 ns per live point (findings, "Updates and the sorted points"), and
+a threshold f needs f/(1-f) erases per live point to be reached, so a rebuild adds 220(1-f)/f ns to each erase: 660 ns at 0.25
+(more than the 480 to 980 ns an erase costs now), 220 at 0.5, 73 at 0.75. 0.5 bounds memory and the walked leaves at twice the
+live count at a rebuild cost that is under half an erase; lower thresholds only pay if the tax on queries is large.
+**Not done.** The Explore tab does not show tombstone32 (the dump has no dead flag in the browser types); `check_invariants` does
+not verify that a dead leaf is unreachable by the queries (the brute-force tests do).
+**Evidence.** `tombstone_matches_brute` and the `tombstone32` loop in `backend/tests/test_skip_quadtree.cpp` (D = 2 and 3, all
+distributions, thresholds never / 0.5 / 0.1 / 0.08, overlay on and off, built by `bulk_build` and by inserts; mutating
+`count_all` to ignore the mark makes them fail).
+
+## 2026-11-22: tombstone rows are opt-in (`--variant tombstone32`) and added beside the old rows
+
+**Decided.** `--mode kd` and `--mode mixed` add the tombstone rows only when the variant is `tombstone32`, as new rows
+(`structure` "sqt tombstone" in `kd`; `structure` "tombstone32" and `dead_threshold` in `mixed`) after the existing ones, which
+do not change. Their `kd` rows are compared with tower32 on the same victims and fresh points. `mixed` runs n pairs (at most
+200,000, at least 50 rounds) so the dead leaves can reach any threshold, and adds the query time of the last tenth of the rounds.
+**Why.** Old result files and the frontend keep their meaning; a plain `--mode kd` run costs what it did. The first
+threshold of a run is the one the kd tab shows as "tombstone variant" next to the quadtree and kd bars; the mixed chart draws a
+line per threshold.

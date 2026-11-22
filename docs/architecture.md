@@ -173,3 +173,22 @@ the higher levels. It is untraced and changes only addresses. `variant: "tower32
 called once after the build (`kRelayoutAfterBuild`). A relayout is a rebuild, not an update: how quickly the layout
 degrades under inserts and erases is measured in `docs/findings.md`. Placing a new cell next to its copy at
 creation time was tried and changes nothing (see there).
+
+### The tombstone32 variant
+
+`variant: "tombstone32"` is `Tombstone32SkipQuadtree`, the same class as tower32 with the template flag `Tombstone` set
+(`Compact32Impl<D, Tracer, true, true>`; with the flag off every dead-mark branch is a compile-time constant, so tower32
+is unchanged). `erase` locates the level-0 leaf as before and, instead of unlinking anything, sets bit 30 of the leaf's
+reference in its parent's child slot: one 4-byte write. Nothing else changes, so the cells, the copies of the point on the
+higher levels and `nchild` stay as they were and `check_invariants` stays strict (it also checks that the dead marks are
+only on level 0 and that their number is `dead_count()`). Reads see the mark for free because they already read that
+slot: `contains`, `approx_nn`, `approx_range`, `approx_range_ball` and the critical-square search skip a dead leaf
+reference without reading the leaf, and `count_all` / `report_all` count it with arithmetic (`live_leaf`). `insert` of a point whose dead leaf is still there
+clears the mark (the point keeps the height it had). The whole-cell shortcut and its overlay of updates work unchanged: an erase
+of an array point goes into the overlay's list of erased indices as before, and when the overlay overflows and the arrays are
+dropped, the walk skips dead leaves. When the dead leaves exceed a fraction of the level-0 leaves
+(`set_rebuild_threshold(frac, min_dead = 16)`, default 0.5, negative for never) the erase that crossed it ends with `rebuild()`
+(untraced `bulk_build` of the live points, fresh heights). `size()` counts live points, `dead_count()` the dead leaves, `node_count()`
+every node still stored. `relayout()` keeps the dead leaves and their marks. Costs: dead leaves are still walked (the tax of later
+queries: more leaves per cell, more cells, bigger tree), and a rebuild costs about 220 ns per live point. `--tomb-dead` and the
+`kd` / `mixed` rows are described in `docs/api.md`; the timing script is `scripts/run_tombstone.sh`.

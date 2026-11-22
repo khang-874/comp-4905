@@ -96,7 +96,7 @@ scripts/                   small checks run by `make test` (`check_results.py`)
 See `docs/architecture.md`, "Adding a variant". In short: same public operations and tracer calls, a name checked in
 `validate` and in `run_simulated` / `run_hardware` / `run_breakdown` (`bench/experiment.cpp`), and a copy of the loop
 in the tests. Compare variants with `--mode breakdown` as well as the miss counts. Variants so far: `baseline`,
-`compact` (`compact_quadtree.hpp`), `compact32` and `tower32` (`compact32_quadtree.hpp`); the last three keep their
+`compact` (`compact_quadtree.hpp`), `compact32`, `tower32` and `tombstone32` (`compact32_quadtree.hpp`); the last four keep their
 nodes in their own pools, so `--alloc arena` only. To estimate what a layout could
 gain before writing the tree, use `--mode layout` (`docs/architecture.md`).
 

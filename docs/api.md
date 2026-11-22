@@ -15,7 +15,7 @@ Run configuration, used by build, op and sweep. All optional.
 | `n` | 100000 | number of points generated (duplicates are dropped by the tree), at most 10,000,000 |
 | `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested`, `gaussian`, `exponential`, `grid`, `ring`, `zipf` |
 | `alloc` | `malloc` | `malloc`, `arena`, `scatter` |
-| `variant` | `baseline` | tree implementation: `baseline`, `compact`, `compact32`, `tower32` (listed by `/api/machine`). All but `baseline` need `alloc` `arena`. `/api/build` accepts `baseline`, `compact32` and `tower32`; `/api/sweep` takes a list as `variants` |
+| `variant` | `baseline` | tree implementation: `baseline`, `compact`, `compact32`, `tower32`, `tombstone32` (listed by `/api/machine`; `tombstone32` rebuilds at 50% dead leaves in a sweep, the CLI's `--tomb-dead LIST` sets it). All but `baseline` need `alloc` `arena`. `/api/build` accepts `baseline`, `compact32` and `tower32`; `/api/sweep` takes a list as `variants` |
 | `op` | `locate` | `locate`, `insert`, `erase`, `range` (box), `range_ball`, `range_critical` (the paper's ball query and its critical-square search; ball radius is half of `range_frac`), `nn` |
 | `query_mode` | `uniform` | `uniform` (anywhere) or `data` (at stored points) |
 | `seed` | 1 | seed for points, promotion coin flips and scatter order |
@@ -169,7 +169,20 @@ Three more sections are written by `sqt_bench` only (not by the server's sweeps)
 
 `kd` is `--mode kd`, `/api/kd`, or a sweep with `kd` (nanoflann against the skip quadtree; `kd_leaf` is its leaf size, `--kd-leaf`, absent in files made
 before the option existed, where it is 10; `shortcut` is the same switch as `overlay` (`--shortcut on|off`), absent in older files; `overlay` is false when the sorted arrays were off, absent (on) in older files; `group` is build, locate, nn, box, ball, update, "update split" or "after updates"; the "update split" rows are erase, insert and "locate victims", each ns per operation with the clock cost taken off, `queries` = n),
-`mixed` is `--mode mixed` (rounds of erase-insert pairs and one listing box query; `rebuild_every` 0 is never), and
+`mixed` is `--mode mixed` (rounds of erase-insert pairs and one listing box query; `rebuild_every` 0 is never).
+
+With `--variant tombstone32` (`--tomb-dead LIST`, a fraction of dead leaves or `never`, default `0.5`) both sections get extra rows and the run
+config gets `"tomb_dead": [0.5, ...]` (negative = never): in `kd`, rows with `"structure": "sqt tombstone"` and a
+`dead_threshold` (the update rows also carry `rebuilds`, `dead_leaves`, `live` and `nodes`; "update split" erase rows include the
+rebuilds) for the groups "update", "update split" and "after updates" (nearest neighbour and listing boxes after 10%, 50% and
+all n erase-insert pairs; the rows named without "after k% of n pairs" are the n-pair state the existing rows use), plus rows
+of structure `sqt` and detail "tower32, same updates" for the same checkpoints; in `mixed`, rows with `"structure": "tombstone32"`,
+`dead_threshold`, `rebuild_every` 0, `rebuilds` (the tree's own), `dead_leaves` at the end, and `query_ns_last_tenth` (query time over the last tenth of
+the rounds), running n pairs (at most 200,000, at least 50 rounds) per row, `rebuild_ns_per_round` 0 because the rebuild is inside the erase that
+triggers it (it is part of `update_ns_per_round`). Rows without `structure` are the tower32 rows as before. The `sim`, `hw`, `breakdown`, `churn`
+and `layout` sections work on `tombstone32` as on its siblings (a fresh tree has no dead leaves; churn shows the effect of the updates).
+The kd tab and the mixed chart read these rows (`frontend/src/features/compare/kd.ts`).
+
 `app` is `--mode app` (docs/datasets.md): the tower32 tree against nanoflann on two applications over one point set,
 usually a real one given with `--csv`. Rows have the same fields as `kd` rows (`queries` is how many queries each
 figure is the median ns of; a heat-map query is one whole map). `group` is "nn join", "eps-neighbourhood", "window",
