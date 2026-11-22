@@ -9,10 +9,17 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import type { Source } from "@/features/curves/metrics";
 import { GRID, INK_2, SERIES } from "@/lib/colors";
 import { fmt } from "@/lib/format";
-import { mixedChoices, mixedSeries, sizeLabel } from "./kd";
+import { mixedChoices, mixedSeries, sizeLabel, type MixedSeries } from "./kd";
 
 const key = (i: number) => `s${i}`;
-const policy = (every: number) => (every === 0 ? "never rebuild" : `rebuild every ${fmt(every)} pairs`);
+const policy = (s: MixedSeries) =>
+  s.deadThreshold !== undefined
+    ? s.deadThreshold < 0
+      ? "tombstone, never rebuild"
+      : `tombstone, rebuild at ${fmt(100 * s.deadThreshold)}% dead`
+    : s.rebuildEvery === 0
+      ? "never rebuild"
+      : `rebuild every ${fmt(s.rebuildEvery)} pairs`;
 
 export function MixedPanel({ sources }: { sources: Source[] }) {
   const options = useMemo(() => mixedChoices(sources), [sources]);
@@ -35,9 +42,7 @@ export function MixedPanel({ sources }: { sources: Source[] }) {
     return row;
   });
   const color = (i: number) => SERIES[i % SERIES.length];
-  const config: ChartConfig = Object.fromEntries(
-    series.map((s, i) => [key(i), { label: policy(s.rebuildEvery), color: color(i) }]),
-  );
+  const config: ChartConfig = Object.fromEntries(series.map((s, i) => [key(i), { label: policy(s), color: color(i) }]));
   const tick = { fontSize: 11, fill: INK_2 };
 
   return (
@@ -125,11 +130,7 @@ export function MixedPanel({ sources }: { sources: Source[] }) {
               ))}
             </LineChart>
           </ChartContainer>
-          <Legend
-            line
-            className="pt-1"
-            items={series.map((s, i) => ({ color: color(i), label: policy(s.rebuildEvery) }))}
-          />
+          <Legend line className="pt-1" items={series.map((s, i) => ({ color: color(i), label: policy(s) }))} />
         </>
       )}
     </div>

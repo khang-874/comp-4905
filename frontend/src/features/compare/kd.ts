@@ -158,6 +158,7 @@ export interface KdCell {
   group: string;
   what: string;
   sqt: number; // ns per operation, mean over the runs (seeds)
+  tomb?: number; // the tombstone tree ("sqt tombstone" rows, first rebuild threshold of the run), where the file has them
   kd: number;
   ratio: number; // sqt / kd: below 1 the quadtree is faster
   results?: number;
@@ -165,15 +166,20 @@ export interface KdCell {
   runs: number;
 }
 
+// The structure label of the tombstone tree's rows (sqt_bench --variant tombstone32 --mode kd). Each rebuild threshold has
+// its own rows; the first one in the run is the one shown. Rows of the other structures are not touched by them.
+export const TOMBSTONE = "sqt tombstone";
+
 // The quadtree row that stands for a query: exact (eps 0) where there is an eps, and for balls the ball query.
 const wanted = (r: KdRow) =>
   r.structure === "sqt" &&
-  (["", "eps 0", "eps 0.0", "eps 0.0, ball query"].includes(r.detail) || ["update", "update split", "build"].includes(r.group));
+  (["", "eps 0", "eps 0.0", "eps 0.0, ball query"].includes(r.detail) ||
+    ["update", "update split", "build"].includes(r.group));
 
 export function kdCompare(sources: Source[], key: string | undefined): KdCell[] {
   const acc = new Map<
     string,
-    { group: string; what: string; sqt: number[]; kd: number[]; results: number[]; queries: number[] }
+    { group: string; what: string; sqt: number[]; tomb: number[]; kd: number[]; results: number[]; queries: number[] }
   >();
   const matching = kdRuns(sources).filter((m) => m.key === key);
   for (const { run } of matching) {
@@ -181,10 +187,10 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
     const first = new Set<string>();
     for (const r of run.kd.rows) {
       const id = `${r.group}|${r.what}`;
-      const side = wanted(r) ? "sqt" : r.structure === "kd" ? "kd" : undefined;
+      const side = wanted(r) ? "sqt" : r.structure === "kd" ? "kd" : r.structure === TOMBSTONE ? "tomb" : undefined;
       if (!side || first.has(`${id}|${side}`)) continue; // the first matching row of this run
       first.add(`${id}|${side}`);
-      const a = acc.get(id) ?? { group: r.group, what: r.what, sqt: [], kd: [], results: [], queries: [] };
+      const a = acc.get(id) ?? { group: r.group, what: r.what, sqt: [], tomb: [], kd: [], results: [], queries: [] };
       a[side].push(r.ns_per_op);
       if (side === "kd" && r.results_per_op !== undefined) a.results.push(r.results_per_op);
       if (side === "kd" && r.queries !== undefined) a.queries.push(r.queries);
@@ -201,6 +207,7 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
       group: a.group,
       what: a.group === "after updates" ? "nearest neighbour after updates" : sizeLabel(a.what), // its row is a nearest-neighbour query
       sqt,
+      tomb: a.tomb.length ? mean(a.tomb) : undefined,
       kd,
       ratio: sqt / kd,
       results: a.results.length ? mean(a.results) : undefined,
@@ -227,6 +234,7 @@ export function mixedChoices(sources: Source[]): { dists: string[]; whats: strin
 
 export interface MixedSeries {
   rebuildEvery: number; // 0 = never
+  deadThreshold?: number; // set for the tombstone tree's lines: it rebuilds when this fraction of its leaves is dead; negative = never
   points: { updatesPerQuery: number; ns: number; query: number; rebuild: number; results: number }[];
 }
 
@@ -238,15 +246,20 @@ export function mixedSeries(sources: Source[], where: MixedWhere): MixedSeries[]
     if (!run.mixed || run.config.dist !== where.dist) continue;
     for (const r of run.mixed.rows) {
       if (r.what !== where.what) continue;
-      const id = `${r.rebuild_every}|${r.updates_per_query}`;
+      const id = `${r.dead_threshold ?? ""}|${r.rebuild_every}|${r.updates_per_query}`;
       acc.set(id, [...(acc.get(id) ?? []), r]);
     }
   }
   const mean = (rows: MixedRow[], f: (r: MixedRow) => number) => rows.reduce((a, r) => a + f(r), 0) / rows.length;
-  const byPolicy = new Map<number, MixedSeries>();
+  const byPolicy = new Map<string, MixedSeries>();
   for (const [id, rows] of acc) {
-    const [every, u] = id.split("|").map(Number);
-    const s = byPolicy.get(every) ?? { rebuildEvery: every, points: [] };
+    const [dead, every, u] = id.split("|").map((x) => (x === "" ? undefined : Number(x))) as [
+      number | undefined,
+      number,
+      number,
+    ];
+    const policy = `${dead ?? ""}|${every}`;
+    const s = byPolicy.get(policy) ?? { rebuildEvery: every, deadThreshold: dead, points: [] };
     s.points.push({
       updatesPerQuery: u,
       ns: mean(rows, (r) => r.ns_per_round),
@@ -254,9 +267,14 @@ export function mixedSeries(sources: Source[], where: MixedWhere): MixedSeries[]
       rebuild: mean(rows, (r) => r.rebuild_ns_per_round),
       results: mean(rows, (r) => r.results_per_query),
     });
-    byPolicy.set(every, s);
+    byPolicy.set(policy, s);
   }
-  const out = [...byPolicy.values()].sort((a, b) => a.rebuildEvery - b.rebuildEvery);
+  // the tower32 lines by rebuild period, then the tombstone lines by threshold (never last)
+  const rank = (s: MixedSeries) => (s.deadThreshold === undefined ? 0 : 1e9);
+  const dead = (s: MixedSeries) => (s.deadThreshold === undefined ? 0 : s.deadThreshold < 0 ? 1e6 : s.deadThreshold);
+  const out = [...byPolicy.values()].sort(
+    (a, b) => rank(a) - rank(b) || dead(a) - dead(b) || a.rebuildEvery - b.rebuildEvery,
+  );
   for (const s of out) s.points.sort((a, b) => a.updatesPerQuery - b.updatesPerQuery);
   return out;
 }
