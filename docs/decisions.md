@@ -18,6 +18,29 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-11-22  A second real point set: NYC taxi pickups, sampled by time window, same conversion
+**Decided:** the second real set for `--mode app` is the 2014 NYC yellow-taxi pickup positions (NYC Open Data
+`gkne-dk5s`), converted by `scripts/prepare_nyctaxi.py` the way GeoNames is: Web Mercator onto the 2^32 grid, hash-ordered
+(sha256 of the row id, then splitmix64) so every prefix is a random sample, duplicate cells stored once, 2,000,000 distinct
+points. The 165 M-row table is sampled by fetching, for each day of 2014, one 18-minute window whose position in the day
+cycles (slot 29 d mod 80); that gives 2.06 M rows. Cleaning: coordinates equal to 0 and anything outside lon
+[-74.30, -73.65] x lat [40.45, 40.95] are dropped (2.0%). The file holds exactly the 2,000,000 points that n = 1,000,000
+needs (stored plus held out); nothing larger is supported without fetching more windows. `scripts/run_step3b.sh` runs the
+same workloads as step 3 (n = 100,000 and 1,000,000, seeds 1 and 2, kd leaf 20) with labels `geoapp nyctaxi n=<n> seed <s>`.
+The workload constants are unchanged: sizes are calibrated per set; the move radius stays at 0.02% of the domain (about
+6 km here, 11% of the extent), so moves are coarser relative to this set than to GeoNames.
+**Why:** it differs from GeoNames in character (one dense city, street-aligned, hot spots, a repeating set of places) and
+is the application the project named (taxi pickups). NYC TLC's own files are Parquet, which the standard library cannot
+read; Chicago's taxi table gives census-tract centroids, a few hundred distinct positions; the SODA API of the 2014 table
+has real GPS positions as CSV with no authentication. A time-window sample was taken instead of the first rows, because
+the table is not in time order (the first rows of its CSV export are from November), so the first rows are not a sample of the year; whole days would cluster in time
+(weather, events). Hash by row id rather than by position so the order does not depend on how many windows were fetched
+in what order. Left out: Overpass/OSM extracts (the nodes of a city are mostly street and building geometry, not events, and the API caps result size), Geofabrik `.pbf` (needs a protobuf reader).
+**Evidence:** `docs/datasets.md` (provenance, licence, hashes), `scripts/prepare_nyctaxi.py`, `scripts/run_step3b.sh`;
+no timing results yet (smoke test only).
+**Revisit if:** the timing shows the 0.02% move radius is not comparable on a 55 km set (then make it a fraction of the
+data extent, which changes the GeoNames rows too); or 2,000,000 points turn out too few.
+
 ## 2026-11-20  The whole-cell shortcut is a runtime switch, off means the arrays are never built
 **Decided:** `set_shortcut(bool)` on compact32/tower32 (default on), `--shortcut on|off` in `sqt_bench` (`--mode kd`,
 `walk`, `mixed`), `shortcut` in the `/api/kd` request and in the `kd` result section. Off, `bulk_build` and `rebuild()`
