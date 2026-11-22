@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <nlohmann/json.hpp>
 #include <random>
 #include <string>
@@ -36,7 +37,18 @@ struct RunConfig {
   std::size_t kd_leaf = 10;  // leaf size of the nanoflann tree in --mode kd
   bool overlay = true;       // tower32: keep the sorted arrays and the update overlay (kd and mixed modes)
   bool shortcut = true;      // --mode kd and walk: false turns off the tower32 tree's whole-cell shortcut
+  // tombstone32: rebuild when this fraction of the level-0 leaves is dead; negative = never. The single-run modes use
+  // the first entry; --mode kd and mixed add one set of rows per entry (--tomb-dead).
+  std::vector<double> tomb_dead = {0.5};
 };
+
+// "never" or "0.5" for a rebuild threshold.
+inline std::string tomb_label(double frac) {
+  if (frac < 0) return "never";
+  char buf[32];
+  std::snprintf(buf, sizeof(buf), "%g", frac);
+  return buf;
+}
 
 struct CacheModel {
   std::string name;

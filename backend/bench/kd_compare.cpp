@@ -37,6 +37,7 @@ using KdStatic = nanoflann::KDTreeSingleIndexAdaptor<Metric, KdData, 2>;
 // update at 80,000 points against 0.5 us), for a reason I did not track down, so it is not used.
 using KdDynamic = nanoflann::KDTreeSingleIndexDynamicAdaptor<Metric, KdData, 2>;
 using Sqt = Tower32SkipQuadtree<D, NullTracer>;
+using Tomb = Tombstone32SkipQuadtree<D, NullTracer>;
 
 double median(std::vector<double> v) {
   std::sort(v.begin(), v.end());
@@ -127,6 +128,137 @@ std::size_t kd_nn(const Kd& kd, const Point<D>& c, float eps, double* dist = nul
 
 // Queries to run for a scenario whose queries return about `mean` results: about 2e7 results in all.
 std::size_t query_count(double mean) { return static_cast<std::size_t>(std::clamp(2e7 / (mean + 30), 40.0, 2000.0)); }
+
+// The tombstone tree against tower32 on the same updates: the update rows ("sqt tombstone", one set per rebuild
+// threshold of cfg.tomb_dead), and the nearest-neighbour and box queries after a tenth, a half and all n erase-insert
+// pairs, which is where the dead leaves tax the queries. Same victims and fresh points as the update rows above. Added
+// only for --variant tombstone32; nothing above changes.
+void tombstone_rows(const RunConfig& cfg, const std::vector<Point<D>>& pts, const std::vector<Point<D>>& fresh,
+                    std::size_t pool, PerfCounters& pc, json& rows) {
+  const std::size_t n = pts.size();
+  NullTracer tracer;
+  std::vector<std::size_t> order(n);
+  for (std::size_t i = 0; i < n; ++i) order[i] = i;
+  {
+    std::mt19937_64 rng(cfg.seed + 2000);
+    std::shuffle(order.begin(), order.end(), rng);
+  }
+  double clock_ns = 0;
+  {
+    const int reps = 1000000;
+    std::uint64_t acc = 0;
+    auto c0 = Clock::now();
+    for (int i = 0; i < reps; ++i) acc += static_cast<std::uint64_t>(Clock::now().time_since_epoch().count() & 1);
+    clock_ns = since_ms(c0) * 1e6 / reps;
+    if (acc == 42) std::fprintf(stderr, " ");
+  }
+  const std::size_t marks[3] = {std::max<std::size_t>(n / 10, 1), n / 2, n};
+
+  // One walk through the updates: queries are measured at the marks, the time of the updates alone is summed up.
+  // Returns {ns per update, tree after all pairs is kept in `tree`}.
+  auto walk = [&](auto& tree, const char* structure, const std::string& detail, json extra) {
+    std::vector<Point<D>> live = pts;
+    double upd_ns = 0;
+    std::size_t done = 0;
+    for (std::size_t mark : marks) {
+      auto t0 = Clock::now();
+      for (; done < mark; ++done) {
+        tree.erase(live[order[done]]);
+        tree.insert(fresh[done]);
+        live[order[done]] = fresh[done];
+      }
+      upd_ns += since_ms(t0) * 1e6;
+      char pairs[64];
+      std::snprintf(pairs, sizeof(pairs), "%zu%% of n pairs", 100 * mark / n);
+      const std::string where = mark == n ? "" : std::string(", after ") + pairs;
+      const std::string d = detail + "; " + std::to_string(tree.node_count()) + " nodes";
+      auto qs = generate_queries<D>(cfg.query_mode, live, 20000, cfg.seed + 15);
+      rows.push_back(row("after updates", "nearest neighbour" + where, structure, d + ", eps 0",
+                         measure(pc, qs.size(), [&](std::size_t i) { return tree.approx_nn(qs[i], 0.0) ? 1u : 0u; }),
+                         qs.size()));
+      for (double side : {0.01, 0.1}) {
+        auto centres = generate_queries<D>(cfg.query_mode, live, 300, cfg.seed + 16);
+        std::vector<Box<D>> boxes;
+        for (const auto& c : centres) boxes.push_back(make_box(c, side, side));
+        std::vector<Point<D>> out;
+        char name[64];
+        std::snprintf(name, sizeof(name), "box side %.3g", side);
+        rows.push_back(row("after updates", name + where, structure, d + ", eps 0, listing",
+                           measure(pc, boxes.size(),
+                                   [&](std::size_t i) {
+                                     out.clear();
+                                     return tree.approx_range(boxes[i], 0.0, &out);
+                                   }),
+                           boxes.size()));
+      }
+    }
+    json r = {{"group", "update"},
+              {"what", "erase + insert pairs (n pairs)"},
+              {"structure", structure},
+              {"detail", detail},
+              {"ns_per_op", upd_ns / double(2 * n)},
+              {"queries", 2 * n},
+              {"nodes", tree.node_count()}};
+    for (auto& [k, v] : extra.items()) r[k] = v;
+    rows.push_back(r);
+  };
+
+  {
+    auto a = make_allocator("arena", sizeof(Sqt::Node), 4 * pool, cfg.seed);
+    Sqt t(*a, tracer, cfg.seed);
+    t.set_overlay(cfg.overlay && cfg.shortcut);
+    t.bulk_build(pts);
+    walk(t, "sqt", "tower32, same updates", json::object());
+  }
+  for (double th : cfg.tomb_dead) {
+    const std::string detail = "dead threshold " + tomb_label(th);
+    auto a = make_allocator("arena", sizeof(Tomb::Node), 4 * pool, cfg.seed);
+    Tomb t(*a, tracer, cfg.seed);
+    t.set_overlay(cfg.overlay && cfg.shortcut);
+    t.set_rebuild_threshold(th);
+    t.bulk_build(pts);
+    walk(t, "sqt tombstone", detail, json::object());
+    rows.back()["dead_threshold"] = th;
+    rows.back()["rebuilds"] = t.auto_rebuilds();
+    rows.back()["dead_leaves"] = t.dead_count();
+    rows.back()["live"] = t.size();
+
+    // erase and insert timed call by call, as the "update split" rows above (clock cost taken off)
+    std::vector<double> te, ti;
+    std::size_t rebuilds = 0;
+    for (int rep = 0; rep < 3; ++rep) {
+      auto a2 = make_allocator("arena", sizeof(Tomb::Node), 4 * pool, cfg.seed);
+      Tomb t2(*a2, tracer, cfg.seed);
+      t2.set_overlay(cfg.overlay && cfg.shortcut);
+      t2.set_rebuild_threshold(th);
+      t2.bulk_build(pts);
+      double e = 0, i = 0;
+      for (std::size_t k = 0; k < n; ++k) {
+        const auto t0 = Clock::now();
+        t2.erase(pts[order[k]]);
+        const auto t1 = Clock::now();
+        t2.insert(fresh[k]);
+        const auto t3 = Clock::now();
+        e += std::chrono::duration<double, std::nano>(t1 - t0).count();
+        i += std::chrono::duration<double, std::nano>(t3 - t1).count();
+      }
+      te.push_back(e / double(n) - clock_ns);
+      ti.push_back(i / double(n) - clock_ns);
+      rebuilds = t2.auto_rebuilds();
+    }
+    for (int which = 0; which < 2; ++which) {
+      json r = {{"group", "update split"},
+                {"what", which == 0 ? "erase" : "insert"},
+                {"structure", "sqt tombstone"},
+                {"detail", detail + (which == 0 ? ", rebuilds included" : "")},
+                {"ns_per_op", median(which == 0 ? te : ti)},
+                {"queries", n},
+                {"dead_threshold", th},
+                {"rebuilds", rebuilds}};
+      rows.push_back(r);
+    }
+  }
+}
 
 }  // namespace
 
@@ -463,7 +595,16 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     }
   }
 
-  return {{"rows", rows}, {"n", n}, {"kd_leaf", cfg.kd_leaf}, {"pinned_cpu", pin_cpu}, {"overlay", cfg.overlay}, {"shortcut", cfg.shortcut}};
+  if (cfg.variant == "tombstone32") tombstone_rows(cfg, pts, fresh, all.size(), pc, rows);
+
+  json out = {{"rows", rows},
+              {"n", n},
+              {"kd_leaf", cfg.kd_leaf},
+              {"pinned_cpu", pin_cpu},
+              {"overlay", cfg.overlay},
+              {"shortcut", cfg.shortcut}};
+  if (cfg.variant == "tombstone32") out["tomb_dead"] = cfg.tomb_dead;
+  return out;
 }
 
 }  // namespace sqt

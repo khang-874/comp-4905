@@ -22,9 +22,12 @@ namespace {
 constexpr int D = 2;
 using Clock = std::chrono::steady_clock;
 using Sqt = Tower32SkipQuadtree<D, NullTracer>;
+using Tomb = Tombstone32SkipQuadtree<D, NullTracer>;
 
 // Inserts the longest configuration needs: 50 rounds of 1000 pairs, or 2000 rounds of 10.
 constexpr std::size_t kFresh = 50000;
+// The most erase-insert pairs of a tombstone row.
+constexpr std::size_t kTombPairs = 200000;
 
 Box<D> centred_box(const Point<D>& c, double side) {
   const double half = 0.5 * side * double(kCoordMax);
@@ -51,17 +54,21 @@ nlohmann::json run_mixed(const RunConfig& cfg, int pin_cpu) {
   RunConfig pool_cfg = cfg;
   pool_cfg.n = 3 * cfg.n;
   std::vector<Point<D>> pts, fresh;  // n stored, then fresh points for the inserts
+  // The tombstone rows run n pairs (so the dead leaves can reach any threshold), at most kTombPairs.
+  const bool tomb = cfg.variant == "tombstone32";
+  const std::size_t tomb_pairs = std::min(cfg.n, kTombPairs);
+  const std::size_t fresh_wanted = tomb ? std::max(kFresh, tomb_pairs) : kFresh;
   {
     std::set<Point<D>> seen;
     for (const auto& p : make_points<D>(pool_cfg)) {
       if (!seen.insert(p).second) continue;
       if (pts.size() < cfg.n)
         pts.push_back(p);
-      else if (fresh.size() < kFresh)
+      else if (fresh.size() < fresh_wanted)
         fresh.push_back(p);
     }
   }
-  if (pts.size() < cfg.n || fresh.size() < kFresh)
+  if (pts.size() < cfg.n || fresh.size() < fresh_wanted)
     throw std::invalid_argument("not enough distinct points for the mixed workload");
   NullTracer tracer;
   nlohmann::json rows = nlohmann::json::array();
@@ -121,8 +128,68 @@ nlohmann::json run_mixed(const RunConfig& cfg, int pin_cpu) {
       }
     }
   }
+
+  // ---- tombstone32: no rebuild policy of ours; the tree rebuilds itself when more than the threshold of its leaves
+  // are dead (or never). Rows carry structure "tombstone32", the threshold and, besides the usual fields, the query
+  // time over the last tenth of the rounds (where the most leaves are dead) and the dead leaves at the end. n pairs in
+  // all (at most kTombPairs), so with u updates per query there are n / u rounds.
+  if (tomb) {
+    for (double side : {0.01, 0.1}) {
+      for (std::size_t u : {1, 10, 100, 1000}) {
+        const std::size_t rounds = std::max<std::size_t>(tomb_pairs / u, 50);
+        for (double th : cfg.tomb_dead) {
+          auto alloc = make_allocator("arena", sizeof(Tomb::Node), 4 * pts.size(), cfg.seed);
+          Tomb tree(*alloc, tracer, cfg.seed);
+          tree.set_overlay(cfg.overlay && cfg.shortcut);
+          tree.set_rebuild_threshold(th);
+          tree.bulk_build(pts);
+          std::vector<Point<D>> live = pts;
+          std::mt19937_64 rng(cfg.seed + 77);
+          std::size_t next = 0;
+          double t_upd = 0, t_qry = 0, t_qry_last = 0, results = 0;
+          const std::size_t last_from = rounds - std::max<std::size_t>(rounds / 10, 1);
+          for (std::size_t r = 0; r < rounds; ++r) {
+            auto t0 = Clock::now();
+            for (std::size_t k = 0; k < u; ++k) {
+              const std::size_t v = static_cast<std::size_t>(rng() % live.size());
+              tree.erase(live[v]);
+              tree.insert(fresh[next % fresh.size()]);
+              live[v] = fresh[next++ % fresh.size()];
+            }
+            t_upd += ns_since(t0);
+            const Box<D> box = centred_box(live[static_cast<std::size_t>(rng() % live.size())], side);
+            out.clear();
+            t0 = Clock::now();
+            const auto c = tree.approx_range(box, 0.0, &out);
+            const double q = ns_since(t0);
+            t_qry += q;
+            if (r >= last_from) t_qry_last += q;
+            results += double(c);
+            sink += out.size();
+          }
+          const double R = double(rounds);
+          rows.push_back({{"what", "box side " + std::to_string(side).substr(0, 5)},
+                          {"structure", "tombstone32"},
+                          {"dead_threshold", th},
+                          {"updates_per_query", u},
+                          {"rebuild_every", 0},
+                          {"rounds", rounds},
+                          {"rebuilds", tree.auto_rebuilds()},
+                          {"dead_leaves", tree.dead_count()},
+                          {"results_per_query", results / R},
+                          {"ns_per_round", (t_upd + t_qry) / R},
+                          {"update_ns_per_round", t_upd / R},
+                          {"query_ns", t_qry / R},
+                          {"query_ns_last_tenth", t_qry_last / double(rounds - last_from)},
+                          {"rebuild_ns_per_round", 0.0}});
+        }
+      }
+    }
+  }
   if (sink == 42) std::fprintf(stderr, " ");
-  return {{"n", pts.size()}, {"pinned_cpu", pin_cpu}, {"overlay", cfg.overlay}, {"rows", rows}};
+  nlohmann::json head = {{"n", pts.size()}, {"pinned_cpu", pin_cpu}, {"overlay", cfg.overlay}, {"rows", rows}};
+  if (tomb) head["tomb_dead"] = cfg.tomb_dead;
+  return head;
 }
 
 }  // namespace sqt

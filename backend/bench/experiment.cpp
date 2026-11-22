@@ -50,6 +50,8 @@ template <class Tree, class Tracer>
 std::unique_ptr<Tree> build(const RunConfig& cfg, const std::vector<Point<D>>& pts, NodeAllocator& alloc,
                             Tracer& tracer) {
   auto tree = std::make_unique<Tree>(alloc, tracer, cfg.seed);
+  if constexpr (requires { tree->set_rebuild_threshold(0.5); })
+    tree->set_rebuild_threshold(cfg.tomb_dead.empty() ? 0.5 : cfg.tomb_dead[0]);
   for (const auto& p : pts) tree->insert(p);
   if constexpr (requires { Tree::kRelayoutAfterBuild; })
     if (Tree::kRelayoutAfterBuild) tree->relayout();
@@ -65,8 +67,12 @@ std::string validate(const RunConfig& cfg) {
   if (cfg.dist == "csv" && cfg.csv.empty()) return "dist csv needs a file";
   if (!(cfg.warmup_frac >= 0 && cfg.warmup_frac < 1)) return "warmup_frac must be at least 0 and below 1";
   if (cfg.alloc != "malloc" && cfg.alloc != "arena" && cfg.alloc != "scatter") return "unknown allocator: " + cfg.alloc;
-  if (cfg.variant != "baseline" && cfg.variant != "compact" && cfg.variant != "compact32" && cfg.variant != "tower32")
+  if (cfg.variant != "baseline" && cfg.variant != "compact" && cfg.variant != "compact32" && cfg.variant != "tower32" &&
+      cfg.variant != "tombstone32")
     return "unknown variant: " + cfg.variant;
+  if (cfg.tomb_dead.empty()) return "tomb_dead needs at least one value";
+  for (double f : cfg.tomb_dead)
+    if (!(f <= 1)) return "tomb_dead must be at most 1 (negative for never)";
   if (cfg.variant != "baseline" && cfg.alloc != "arena")
     return "variant " + cfg.variant + " keeps its nodes in its own pools, so --alloc has no effect; use arena";
   for (const char* op : {"locate", "insert", "erase", "range", "range_ball", "range_critical", "nn"})
@@ -86,7 +92,7 @@ json to_json(const MachineInfo& m) {
 }
 
 json to_json(const RunConfig& cfg) {
-  return {{"n", cfg.n},
+  json j = {{"n", cfg.n},
           {"dist", cfg.dist},
           {"alloc", cfg.alloc},
           {"variant", cfg.variant},
@@ -98,6 +104,8 @@ json to_json(const RunConfig& cfg) {
           {"seed", cfg.seed},
           {"eps", cfg.eps},
           {"range_frac", cfg.range_frac}};
+  if (cfg.variant == "tombstone32") j["tomb_dead"] = cfg.tomb_dead;  // negative: never rebuild
+  return j;
 }
 
 namespace {
@@ -238,6 +246,7 @@ json run_breakdown(const RunConfig& cfg, const CacheModel& model) {
   if (cfg.variant == "compact") return breakdown<CompactSkipQuadtree>(cfg, model);
   if (cfg.variant == "compact32") return breakdown<Compact32SkipQuadtree>(cfg, model);
   if (cfg.variant == "tower32") return breakdown<Tower32SkipQuadtree>(cfg, model);
+  if (cfg.variant == "tombstone32") return breakdown<Tombstone32SkipQuadtree>(cfg, model);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
@@ -375,6 +384,7 @@ json run_layouts(const RunConfig& cfg, const std::vector<CacheModel>& models, co
   if (cfg.variant == "compact") return layouts<CompactSkipQuadtree>(cfg, models, specs);
   if (cfg.variant == "compact32") return layouts<Compact32SkipQuadtree>(cfg, models, specs);
   if (cfg.variant == "tower32") return layouts<Tower32SkipQuadtree>(cfg, models, specs);
+  if (cfg.variant == "tombstone32") return layouts<Tombstone32SkipQuadtree>(cfg, models, specs);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
@@ -457,7 +467,7 @@ json churn(const RunConfig& cfg, const std::vector<CacheModel>& models, const st
 
 }  // namespace
 
-std::vector<std::string> variant_names() { return {"baseline", "compact", "compact32", "tower32"}; }
+std::vector<std::string> variant_names() { return {"baseline", "compact", "compact32", "tower32", "tombstone32"}; }
 
 json run_churn(const RunConfig& cfg, const std::vector<CacheModel>& models, const std::vector<double>& fractions) {
   if (cfg.dist == "csv") throw std::invalid_argument("updates need a generated distribution, not csv");
@@ -468,6 +478,7 @@ json run_churn(const RunConfig& cfg, const std::vector<CacheModel>& models, cons
   if (cfg.variant == "compact") return churn<CompactSkipQuadtree>(cfg, models, fractions);
   if (cfg.variant == "compact32") return churn<Compact32SkipQuadtree>(cfg, models, fractions);
   if (cfg.variant == "tower32") return churn<Tower32SkipQuadtree>(cfg, models, fractions);
+  if (cfg.variant == "tombstone32") return churn<Tombstone32SkipQuadtree>(cfg, models, fractions);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
@@ -476,6 +487,7 @@ json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) 
   if (cfg.variant == "compact") return simulated<CompactSkipQuadtree>(cfg, models);
   if (cfg.variant == "compact32") return simulated<Compact32SkipQuadtree>(cfg, models);
   if (cfg.variant == "tower32") return simulated<Tower32SkipQuadtree>(cfg, models);
+  if (cfg.variant == "tombstone32") return simulated<Tombstone32SkipQuadtree>(cfg, models);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
@@ -549,6 +561,7 @@ json run_hardware(const RunConfig& cfg, int repeats, int pin_cpu) {
   if (cfg.variant == "compact") return hardware<CompactSkipQuadtree>(cfg, repeats, pin_cpu);
   if (cfg.variant == "compact32") return hardware<Compact32SkipQuadtree>(cfg, repeats, pin_cpu);
   if (cfg.variant == "tower32") return hardware<Tower32SkipQuadtree>(cfg, repeats, pin_cpu);
+  if (cfg.variant == "tombstone32") return hardware<Tombstone32SkipQuadtree>(cfg, repeats, pin_cpu);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
