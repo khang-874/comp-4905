@@ -1,0 +1,3876 @@
+{
+ "created": "2026-11-22T21:44:06",
+ "label": "sweep5 3d gaussian seed 1",
+ "machine": {
+  "caches": [
+   {
+    "assoc": 8,
+    "block": 64,
+    "name": "L1",
+    "size": 32768
+   },
+   {
+    "assoc": 4,
+    "block": 64,
+    "name": "L2",
+    "size": 262144
+   },
+   {
+    "assoc": 16,
+    "block": 64,
+    "name": "L3",
+    "size": 12582912
+   }
+  ],
+  "caches_detected": true,
+  "compiler": "gcc 15.2.0",
+  "cores": 12,
+  "cpu": "Intel(R) Core(TM) i5-10500 CPU @ 3.10GHz",
+  "host": "khang-tran-pc",
+  "kernel": "Linux 7.0.0-34-generic x86_64",
+  "thp": "madvise"
+ },
+ "runs": [
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "baseline",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 77.5080625,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       30.320625,
+       21.679875,
+       5.931
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 77.5080625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       29.6425625
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 77.5080625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       14.4365
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 77.5080625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       17.9395
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 77.5080625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       10.4266875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 104,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "baseline",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 91.9558125,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       41.0271875,
+       31.6630625,
+       14.9323125
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 91.9558125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       40.1796875
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 91.9558125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       24.6524375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 91.9558125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       20.7261875
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 91.9558125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       14.50125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 104,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "baseline",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 86.3300625,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       36.1133125,
+       26.991625,
+       10.54625
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 86.3300625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       35.4570625
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 86.3300625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       19.8584375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 86.3300625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       18.61075
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 86.3300625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       10.3223125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 104,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "baseline",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 100.2913125,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       45.5125,
+       36.2436875,
+       19.2616875
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 100.2913125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       44.697
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 100.2913125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       29.3075
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 100.2913125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       21.4125625
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 100.2913125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       14.142625
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 104,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "baseline",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 119.317125,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       31.6408125,
+       22.89775,
+       7.6725
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 119.317125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       30.8498125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 119.317125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       15.884875
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 119.317125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       34.1919375
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 119.317125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       10.77225
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 104,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "baseline",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 139.14175,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       42.3436875,
+       33.21175,
+       16.6763125
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 139.14175,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       41.6279375
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 139.14175,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       26.4218125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 139.14175,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       38.2185
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 139.14175,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       14.8175625
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 104,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "baseline",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 150.311875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       58.57925,
+       39.2410625,
+       8.3864375
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 150.311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       56.437
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 150.311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       25.7673125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 150.311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       50.06425
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 150.311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       27.2638125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 104,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "baseline",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 175.7533125,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       77.0934375,
+       57.016,
+       26.0889375
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 175.7533125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       74.86325
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 175.7533125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       43.527125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 175.7533125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       58.770625
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 175.7533125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       38.86875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 104,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       13.9266875,
+       9.2560625,
+       2.7823125
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       13.7978125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       5.5114375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       15.666375
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       8.176875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       19.1393125,
+       14.5034375,
+       6.8356875
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       18.967375
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       10.958625
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       18.808875
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       13.3784375
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 79.4881875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       15.259125,
+       10.566875,
+       3.7963125
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 79.4881875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       15.134875
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 79.4881875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       6.8385625
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 79.4881875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       16.9325625
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 79.4881875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       7.8640625
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 91.188625,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       20.11475,
+       15.554375,
+       7.626
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 91.188625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       19.9524375
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 91.188625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       11.9878125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 91.188625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       19.9124375
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 91.188625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       12.7671875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 110.432125,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       18.237125,
+       12.7315,
+       3.8910625
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 110.432125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       18.073125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 110.432125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       8.2374375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 110.432125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       31.947375
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 110.432125,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       11.1091875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 127.6155,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       25.02975,
+       19.4046875,
+       9.378125
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 127.6155,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       24.6885
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 127.6155,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       15.1908125
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 127.6155,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       37.6771875
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 127.6155,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       17.3623125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       36.041375,
+       22.755875,
+       3.5709375
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       35.8033125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       14.1475625
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       41.5066875
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       18.59025
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       48.4305,
+       34.5708125,
+       13.9489375
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       48.0988125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       26.68975
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       50.5565
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       32.0573125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       13.9235625,
+       9.2343125,
+       2.6765
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       13.7933125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       5.4729375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       15.6655625
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       8.155125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       19.1429375,
+       14.5066875,
+       6.8241875
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       18.972
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       10.9629375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       18.8085
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       13.376125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       14.900375,
+       10.148375,
+       3.4499375
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       14.7696875
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       6.4269375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       16.9233125
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       7.8494375
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       19.7578125,
+       15.1403125,
+       7.30325
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       19.60575
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       11.6120625
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       19.9049375
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       12.7625625
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       18.292875,
+       12.3334375,
+       3.284125
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       18.1234375
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       7.5391875
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       32.2879375
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       10.777625
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       25.25075,
+       19.305375,
+       8.839125
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       25.042125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       14.8705625
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       38.4248125
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       17.606375
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       36.2368125,
+       22.70475,
+       3.1605
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       35.9153125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       14.00075
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       41.50075
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       18.484625
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "compact32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       48.4291875,
+       34.555625,
+       13.832625
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       48.1005
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       26.6830625
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       50.555625
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       32.0515
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       13.9539375,
+       9.283875,
+       2.679375
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       13.799125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       5.48425
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       5.059
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 69.7806875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       2.8414375
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       19.152125,
+       14.5415625,
+       6.822625
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       18.971
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       10.961375
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       6.7478125
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 81.7311875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       4.315625
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       14.964,
+       10.1105625,
+       3.4290625
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       14.7495625
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       6.40525
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       7.11225
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 77.547625,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       2.81375
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "insert",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       19.748125,
+       15.1166875,
+       7.2836875
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       19.58775
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       11.5925625
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       8.1625
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 89.27075,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       3.882125
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       17.9874375,
+       12.0146875,
+       3.230375
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       17.778125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       7.2156875
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       7.6315
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 110.833875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       3.367625
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "erase",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       24.8294375,
+       19.0354375,
+       8.552
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       24.6463125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       14.476
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       13.3859375
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 128.5241875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       5.7041875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 100000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       34.6171875,
+       21.33275,
+       3.1019375
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       34.2129375
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       12.4995625
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       25.052
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 142.5845,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       7.76725
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 19,
+     "max_depth0": 10,
+     "mean_depth0": 7.51833,
+     "node_bytes": 64,
+     "nodes": 290827,
+     "points": 100000
+    },
+    "warmup_ops": 4000
+   }
+  },
+  {
+   "config": {
+    "alloc": "arena",
+    "dim": 3,
+    "dist": "gaussian",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "nn",
+    "queries": 200000,
+    "query_mode": "data",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   },
+   "sim": {
+    "models": [
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 8,
+        "block": 64,
+        "name": "L1",
+        "size": 32768
+       },
+       {
+        "assoc": 4,
+        "block": 64,
+        "name": "L2",
+        "size": 262144
+       },
+       {
+        "assoc": 16,
+        "block": 64,
+        "name": "L3",
+        "size": 12582912
+       }
+      ],
+      "miss_per_op": [
+       46.878875,
+       33.2965,
+       12.577
+      ],
+      "name": "machine"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       46.65125
+      ],
+      "name": "ideal B=64 M=32768"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 64,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       25.1976875
+      ],
+      "name": "ideal B=64 M=1048576"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 32768
+       }
+      ],
+      "miss_per_op": [
+       32.374
+      ],
+      "name": "ideal B=4096 M=32768"
+     },
+     {
+      "access_per_op": 165.5286875,
+      "levels": [
+       {
+        "assoc": 0,
+        "block": 4096,
+        "name": "ideal",
+        "size": 1048576
+       }
+      ],
+      "miss_per_op": [
+       15.7926875
+      ],
+      "name": "ideal B=4096 M=1048576"
+     }
+    ],
+    "ops": 20000,
+    "tree": {
+     "levels": 22,
+     "max_depth0": 12,
+     "mean_depth0": 8.63264,
+     "node_bytes": 64,
+     "nodes": 2903189,
+     "points": 1000000
+    },
+    "warmup_ops": 4000
+   }
+  }
+ ],
+ "schema": 1
+}

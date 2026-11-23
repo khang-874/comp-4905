@@ -74,6 +74,7 @@ static void usage() {
       "  --dist LIST       uniform,clustered,diagonal,nested,gaussian,exponential,grid,ring,zipf (default uniform)\n"
       "  --csv FILE        use points from FILE instead of a distribution\n"
       "  --alloc LIST      malloc,arena,scatter              (default malloc)\n"
+      "  --dim 2|3         point dimension; 3 only in --mode sim and breakdown, generated points (default 2)\n"
       "  --variant LIST    baseline,compact,compact32,tower32,tombstone32 (default baseline; others need --alloc "
       "arena)\n"
       "  --op LIST         locate,insert,erase,range,range_ball,range_critical,nn (default locate)\n"
@@ -197,6 +198,7 @@ int main(int argc, char** argv) {
                                          {"csv", ""},
                                          {"alloc", "malloc"},
                                          {"variant", "baseline"},
+                                         {"dim", "2"},
                                          {"op", "locate"},
                                          {"query-mode", "uniform"},
                                          {"mode", "both"},
@@ -266,6 +268,9 @@ int main(int argc, char** argv) {
       mode != "relayout" && mode != "amortize" && mode != "build" && mode != "kd" && mode != "walk" &&
       mode != "mixed" && mode != "app")
     bad_value("mode", mode);
+  const int dim = parse_num<int>("dim", opt["dim"]);
+  if (dim != 2 && dim != 3) bad_value("dim", opt["dim"]);
+  if (dim == 3 && mode != "sim" && mode != "breakdown") bad_value("dim", "3 (only --mode sim and breakdown are wired for 3D)");
   bool do_sim = mode == "sim" || mode == "both", do_hw = mode == "hw" || mode == "both";
   bool do_breakdown = mode == "breakdown", do_layout = mode == "layout", do_churn = mode == "churn",
        do_relayout = mode == "relayout", do_amortize = mode == "amortize", do_build = mode == "build",
@@ -300,6 +305,7 @@ int main(int argc, char** argv) {
         for (const auto& op : split(opt["op"]))
           for (std::size_t n : ns) {
             RunConfig cfg;
+            cfg.dim = dim;
             cfg.n = n;
             cfg.dist = dist;
             cfg.csv = opt["csv"];

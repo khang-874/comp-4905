@@ -1,4 +1,4 @@
-import { Layers, Network, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { Box, Layers, Network, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CursorTooltip } from "@/components/CursorTooltip";
 import { ErrorText } from "@/components/StatTable";
@@ -44,6 +44,8 @@ export function App() {
   const [structureOpen, setStructureOpen] = usePersistentFlag("panel-structure-open", false);
   // The tower-layout comparison replaces the Explore panels while it is open.
   const [layoutOpen, setLayoutOpen] = useState(false);
+  // The 3D tree replaces them too; at most one of the two is open.
+  const [tree3Open, setTree3Open] = useState(false);
   useEffect(() => void init(), [init]);
 
   if (!machine)
@@ -93,9 +95,18 @@ export function App() {
                 size="icon-xs"
                 aria-label={layoutOpen ? "Hide tower layout" : "Show tower layout"}
                 title={layoutOpen ? "Hide tower layout" : "Compare the memory layout of baseline and tower32"}
-                onClick={() => setLayoutOpen(!layoutOpen)}
+                onClick={() => (setLayoutOpen(!layoutOpen), setTree3Open(false))}
               >
                 <Layers />
+              </Button>
+              <Button
+                variant={tree3Open ? "secondary" : "ghost"}
+                size="icon-xs"
+                aria-label={tree3Open ? "Hide 3D tree" : "Show 3D tree"}
+                title={tree3Open ? "Hide 3D tree" : "A small 3D tree (octree) and the path of one query"}
+                onClick={() => (setTree3Open(!tree3Open), setLayoutOpen(false))}
+              >
+                <Box />
               </Button>
               {/* At least one of the two stays open, so the tab is never blank. */}
               <Button
@@ -128,6 +139,7 @@ export function App() {
             rightOpen={rightOpen}
             onRightOpenChange={setRightOpen}
             layoutOpen={layoutOpen}
+            tree3Open={tree3Open}
           />
         </TabsContent>
         <TabsContent value="results" forceMount className={content}>

@@ -72,6 +72,7 @@ json point_json(const Point<D>& p) {
 }
 
 RunConfig config_from(const json& j, RunConfig cfg = {}) {
+  cfg.dim = j.value("dim", cfg.dim);
   cfg.n = j.value("n", cfg.n);
   cfg.dist = j.value("dist", cfg.dist);
   cfg.alloc = j.value("alloc", cfg.alloc);
@@ -142,6 +143,7 @@ json with_tree(const Session& s, F&& f) {
 
 json build_session(Session& s, const json& body) {
   RunConfig cfg = config_from(body);
+  if (cfg.dim != 2) throw BadRequest("the Explore session is 2D; a 3D tree comes from POST /api/tree3");
   // The tree dump, the trace and the views are generic over these three variants; the Explore tab was not checked
   // against `compact`.
   if (cfg.variant != "baseline" && cfg.variant != "compact32" && cfg.variant != "tower32")
@@ -301,6 +303,79 @@ json simulate_session(const Session& s, const json& body, const MachineInfo& mac
           {"by_node", {{"id", nid}, {"accesses", nacc}, {"misses", nmiss}}}};
 }
 
+// A small 3D tree and the path of one query, built from the request alone (no session, no trace kept): the nodes as
+// in GET /api/tree (with a z column), the nodes the query reads in order, and how many 64-byte lines they lie in.
+template <template <int, class> class TreeT>
+json tree3_with(const RunConfig& cfg, const json& body) {
+  using Tree = TreeT<3, RecordingTracer>;
+  auto pts = make_points<3>(cfg);
+  auto alloc = make_allocator(cfg.alloc, sizeof(typename Tree::Node), 4 * pts.size() + 4096, cfg.seed);
+  RecordingTracer tracer;
+  tracer.enabled = false;
+  Tree tree(*alloc, tracer, cfg.seed);
+  for (const auto& p : pts) tree.insert(p);
+  if constexpr (requires { Tree::kRelayoutAfterBuild; })
+    if (Tree::kRelayoutAfterBuild) tree.relayout();
+  json out = tree_dump(tree);
+
+  Point<3> q;
+  if (body.contains("point")) {
+    const auto& j = body["point"];
+    if (!j.is_array() || j.size() != 3) throw BadRequest("point must be an array of 3 numbers in [0, 1)");
+    for (std::size_t d = 0; d < 3; ++d) q[d] = to_coord(j[d].get<double>());
+  } else {
+    q = make_operands<3>(cfg, pts, 1)[0];
+  }
+  tracer.enabled = true;
+  json info = {{"type", cfg.op}};
+  if (cfg.op == "locate") {
+    info["found"] = tree.contains(q);
+  } else if (cfg.op == "nn") {
+    auto r = tree.approx_nn(q, cfg.eps);
+    info["nearest"] = r ? json::array({static_cast<double>((*r)[0]) * kUnit, static_cast<double>((*r)[1]) * kUnit,
+                                       static_cast<double>((*r)[2]) * kUnit})
+                        : json(nullptr);
+  } else if (cfg.op == "range") {
+    Box<3> b = box_around<3>(q, cfg.range_frac);
+    info["reported"] = tree.approx_range(b, cfg.eps);
+    info["box"] = {static_cast<double>(b.lo[0]) * kUnit, static_cast<double>(b.lo[1]) * kUnit,
+                   static_cast<double>(b.lo[2]) * kUnit, static_cast<double>(b.hi[0]) * kUnit,
+                   static_cast<double>(b.hi[1]) * kUnit, static_cast<double>(b.hi[2]) * kUnit};
+  } else {
+    throw BadRequest("the 3D view runs locate, nn and range");
+  }
+  tracer.enabled = false;
+  info["point"] = {static_cast<double>(q[0]) * kUnit, static_cast<double>(q[1]) * kUnit,
+                   static_cast<double>(q[2]) * kUnit};
+  json touched = json::array(), reads = json::array();
+  std::set<std::uint32_t> seen;
+  std::set<std::uint64_t> lines;
+  for (const Event& e : tracer.events) {
+    if (e.access > 1) continue;  // reads and writes only; allocations and frees are not accesses
+    if (seen.insert(e.node).second) touched.push_back(e.node);
+    reads.push_back(e.node);
+    for (std::uint64_t l = e.addr / 64; l <= (e.addr + (e.size ? e.size - 1 : 0)) / 64; ++l) lines.insert(l);
+  }
+  info["touched"] = touched;  // distinct nodes, first read first
+  info["reads"] = reads;      // every access, in order
+  info["lines"] = lines.size();
+  out["query"] = info;
+  out["variant"] = cfg.variant;
+  out["config"] = to_json(cfg);
+  return out;
+}
+
+json tree3_json(const json& body) {
+  RunConfig cfg = config_from(body);
+  cfg.dim = 3;
+  if (cfg.n > 20000) throw BadRequest("the 3D view is limited to 20,000 points");
+  if (cfg.dist == "csv") throw BadRequest("csv files are 2D");
+  if (cfg.variant == "baseline") return tree3_with<SkipQuadtree>(cfg, body);
+  if (cfg.variant == "compact32") return tree3_with<Compact32SkipQuadtree>(cfg, body);
+  if (cfg.variant == "tower32") return tree3_with<Tower32SkipQuadtree>(cfg, body);
+  throw BadRequest("the 3D view shows baseline, compact32 and tower32");
+}
+
 // nanoflann's kd-tree against the tower32 tree at cfg.n points (sqt_bench --mode kd). Not pinned to a CPU: the server
 // does not choose one, so these numbers are noisier than the command line's.
 json kd_run(const RunConfig& cfg) {
@@ -355,6 +430,8 @@ json sweep(const json& body, const MachineInfo& machine, const std::string& resu
     throw BadRequest("too many runs in one sweep");
   if (!churn.empty() && std::find(ops.begin(), ops.end(), "locate") == ops.end())
     throw BadRequest("the updates measurement is of locate: include locate among the operations");
+  if (base.dim == 3 && (hardware || kd || !churn.empty()))
+    throw BadRequest("3D sweeps are simulated (and breakdown) only: no hardware, kd or churn");
   auto models = default_models(machine, blocks, sizes);
 
   json runs = json::array();
@@ -439,6 +516,7 @@ int main(int argc, char** argv) {
             need_tree();
             return tree_json(session);
           }));
+  srv.Post("/api/tree3", api([&](const json& b, const httplib::Request&) { return tree3_json(b); }));
   srv.Post("/api/op", api([&](const json& b, const httplib::Request&) {
              need_tree();
              return run_ops(session, b);

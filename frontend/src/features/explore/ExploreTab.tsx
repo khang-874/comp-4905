@@ -4,6 +4,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { AddressTime } from "./AddressTime";
 import { LayoutCompare } from "./layout/LayoutCompare";
 import { MemoryMap } from "./MemoryMap";
+import { Tree3d } from "./tree3d/Tree3d";
 import { Structure2d } from "./structure/Structure2d";
 
 const COLS = { structure: 54, right: 46 };
@@ -17,6 +18,7 @@ export function ExploreTab({
   rightOpen,
   onRightOpenChange,
   layoutOpen,
+  tree3Open,
 }: {
   structureOpen: boolean;
   onStructureOpenChange: (open: boolean) => void;
@@ -24,6 +26,8 @@ export function ExploreTab({
   onRightOpenChange: (open: boolean) => void;
   // Show the tower-layout comparison instead of the panels below (they stay mounted).
   layoutOpen: boolean;
+  // Show the 3D tree instead (also instead of the panels below).
+  tree3Open: boolean;
 }) {
   const cols = useDefaultLayout({ id: "explore-cols" });
   const rows = useDefaultLayout({ id: "explore-rows" });
@@ -49,7 +53,8 @@ export function ExploreTab({
   return (
     <>
       {layoutOpen && <LayoutCompare className="h-full" />}
-      <div className={layoutOpen ? "hidden" : "h-full"}>
+      {tree3Open && <Tree3d className="h-full" />}
+      <div className={layoutOpen || tree3Open ? "hidden" : "h-full"}>
         <ResizablePanelGroup
           orientation="horizontal"
           groupRef={colsRef}

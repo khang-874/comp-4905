@@ -25,6 +25,7 @@ export interface Machine {
 }
 
 export interface RunConfig {
+  dim?: number; // 2 (default) or 3; 3 only in simulated sweeps and POST /api/tree3
   n: number;
   dist: string;
   alloc: string;
@@ -73,6 +74,27 @@ export interface TreeDump {
   parent: number[]; // node id or -1
   down: number[]; // node id or -1
 }
+
+// POST /api/tree3: a small 3D tree and the path of one query (no session on the server). `z` is the third corner
+// coordinate; every other column is as in TreeDump.
+export interface Tree3Query {
+  type: string; // locate | nn | range
+  point: [number, number, number];
+  touched: number[]; // node ids the query reads, first read first, each once
+  reads: number[]; // every read, in order
+  lines: number; // 64-byte lines those reads lie in
+  found?: boolean;
+  nearest?: [number, number, number] | null;
+  reported?: number;
+  box?: [number, number, number, number, number, number]; // lo x, y, z, then hi x, y, z
+}
+
+export type Tree3Dump = Omit<TreeDump, "tree_version"> & {
+  z: number[];
+  variant: string;
+  config: RunConfig;
+  query: Tree3Query;
+};
 
 export interface OpInfo {
   type: string;
@@ -291,6 +313,7 @@ export const api = {
   simulate: (req: SimRequest) => call<SimResponse>("POST", "/api/simulate", req),
   sweep: (req: Record<string, unknown>) => call<ResultDoc>("POST", "/api/sweep", req),
   kd: (req: Record<string, unknown>) => call<ResultDoc>("POST", "/api/kd", req),
+  tree3: (req: Partial<RunConfig> & { point?: [number, number, number] }) => call<Tree3Dump>("POST", "/api/tree3", req),
   resultFiles: () => call<{ files: string[] }>("GET", "/api/results"),
   resultFile: (name: string) => call<ResultDoc>("GET", `/api/results/${encodeURIComponent(name)}`),
 };

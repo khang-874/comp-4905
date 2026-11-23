@@ -21,6 +21,7 @@
 namespace sqt {
 
 struct RunConfig {
+  int dim = 2;  // 2 or 3; 3 only in the simulated modes (sim, breakdown): hardware, kd, app, ... are 2D
   std::size_t n = 100000;
   std::string dist = "uniform";  // distribution name, or "csv"
   std::string csv;               // path, when dist == "csv"

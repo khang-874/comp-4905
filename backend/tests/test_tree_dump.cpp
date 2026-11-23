@@ -112,6 +112,19 @@ int main() {
         }
     CHECK(checked > 0 && leaf_checked > 0);
   }
+  {
+    // A 3D tree has a z column, in [0, 1) and as long as the others; a 2D dump has none.
+    auto alloc = make_allocator("arena", sizeof(Tower32SkipQuadtree<3, NullTracer>::Node), 20000, 1);
+    Tower32SkipQuadtree<3, NullTracer> tree(*alloc, tracer, 1);
+    for (const auto& p : generate_points<3>("uniform", 500, 1)) tree.insert(p);
+    tree.relayout();
+    json d = tree_dump(tree);
+    CHECK(d.contains("z") && d["z"].size() == d["id"].size() && d["id"].size() == tree.node_count());
+    for (const auto& v : d["z"]) CHECK(v.get<double>() >= 0 && v.get<double>() < 1);
+    CHECK(d["node_bytes"].get<int>() == 64);
+    auto [a2, t2] = make<SkipQuadtree>("arena", 100, tracer, false);
+    CHECK(!tree_dump(*t2).contains("z"));
+  }
   if (failures == 0) std::printf("tree dump tests passed\n");
   return failures == 0 ? 0 : 1;
 }

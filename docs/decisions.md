@@ -280,3 +280,19 @@ unaffected. The threshold (8) was not tuned.
 a handful of points: 20 percent slower on uniform boxes, `Reporting a whole cell`); store point counts in the nodes (a
 larger node, and the point of the compact layouts is the node size).
 
+## 2026-11-22: 3D is wired for simulation, sweeps and a stateless tree view only
+
+**What.** `sqt_bench --dim 3` runs the `sim` and `breakdown` modes in 3D (`RunConfig::dim`, absent from files when 2);
+`POST /api/sweep` takes `dim` (simulated runs only: no hardware, kd or churn); `POST /api/tree3` builds a small 3D tree
+and one query per request with no session; the Explore tab has a 3D tree view and the sweep form a dimension choice.
+The hardware counters, kd comparison, applications, relayout and churn modes, and the Explore session (trace, cache
+simulation, memory map) stay 2D, and a 3D request to them is refused.
+**Why.** The tree code is already generic in the dimension and the tests run it in 3D, so the simulated miss counts
+cost one template parameter; that answers "does the layout gain survive 3D" (it does not beyond the compaction,
+findings "Step 5"). The Explore session, the kd-tree comparison and the counters assume two coordinates in many
+places; making them generic would be most of the work for views that are not needed to answer the question. A
+stateless endpoint leaves the 2D flow untouched.
+**Evidence.** `docs/findings.md`, "Step 5"; the 2D simulated output is the same as before the change to within the
+simulator's 4 percent run-to-run noise (checked against a build of the commit before it); `make test` and `make e2e`.
+**Not taken.** A 3D Explore session; 3D in the hardware modes (the machine has no counters yet anyway).
+

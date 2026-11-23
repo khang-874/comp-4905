@@ -12,6 +12,7 @@ Run configuration, used by build, op and sweep. All optional.
 
 | Field | Default | Meaning |
 |---|---|---|
+| `dim` | 2 | point dimension, 2 or 3. 3 is accepted by `/api/sweep` (simulated runs and `breakdown` only: no `hardware`, `kd` or `churn`) and by `/api/tree3`; `/api/build` and the rest are 2D. In 3D a node is bigger (an internal node of `compact32` and `tower32` is 64 bytes, a baseline node 104) |
 | `n` | 100000 | number of points generated (duplicates are dropped by the tree), at most 10,000,000 |
 | `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested`, `gaussian`, `exponential`, `grid`, `ring`, `zipf` |
 | `alloc` | `malloc` | `malloc`, `arena`, `scatter` |
@@ -45,6 +46,14 @@ node, `leaf_bytes` for a leaf), `parent`, `down` (node ids, -1 for none; the com
 dump derives it). Also `variant`, `levels`, `node_bytes`, `leaf_bytes`, `coord_bits`, `tree_version`. In `compact32` and
 `tower32` two internal nodes share a 64-byte line, so several rows have addresses in the same line; ids of leaves have
 bit 31 set.
+
+### `POST /api/tree3`
+A small 3D tree and the path of one query, built from the request alone (no session; the Explore tree is untouched).
+Body: the run configuration with `n` at most 20,000, `variant` one of `baseline`, `compact32`, `tower32`, `op` one of
+`locate`, `nn`, `range`, and optionally `point` (`[x, y, z]` in [0, 1); otherwise a random one, as `query_mode`
+says). Returns the columns of `GET /api/tree` plus `z`, `variant` and `config`, and `query`: `type`, `point`,
+`touched` (ids of the nodes it reads, first read first, each once), `reads` (every read in order), `lines` (64-byte
+cache lines those reads lie in), and `found`, `nearest`, or `reported` and `box` (lo x, y, z, hi x, y, z) by operation.
 
 ### `POST /api/op`
 Runs operations on the session tree with tracing on, replacing the previous trace. Body: run configuration

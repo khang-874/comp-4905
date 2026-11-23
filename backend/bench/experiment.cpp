@@ -23,7 +23,7 @@ using nlohmann::json;
 
 namespace {
 
-constexpr int D = 2;
+constexpr int D = 2;  // the modes that are not templated on the dimension (everything but sim and breakdown)
 
 double median(std::vector<double> v) {
   if (v.empty()) return 0;
@@ -46,9 +46,8 @@ constexpr std::size_t leaf_bytes() {
     return sizeof(typename Tree::Node);
 }
 
-template <class Tree, class Tracer>
-std::unique_ptr<Tree> build(const RunConfig& cfg, const std::vector<Point<D>>& pts, NodeAllocator& alloc,
-                            Tracer& tracer) {
+template <class Tree, class Tracer, class Pt>
+std::unique_ptr<Tree> build(const RunConfig& cfg, const std::vector<Pt>& pts, NodeAllocator& alloc, Tracer& tracer) {
   auto tree = std::make_unique<Tree>(alloc, tracer, cfg.seed);
   if constexpr (requires { tree->set_rebuild_threshold(0.5); })
     tree->set_rebuild_threshold(cfg.tomb_dead.empty() ? 0.5 : cfg.tomb_dead[0]);
@@ -65,6 +64,8 @@ std::string validate(const RunConfig& cfg) {
   if (cfg.dist != "csv" && std::find(dists.begin(), dists.end(), cfg.dist) == dists.end())
     return "unknown distribution: " + cfg.dist;
   if (cfg.dist == "csv" && cfg.csv.empty()) return "dist csv needs a file";
+  if (cfg.dim != 2 && cfg.dim != 3) return "dim must be 2 or 3";
+  if (cfg.dim == 3 && cfg.dist == "csv") return "csv files are 2D; use a generated distribution with dim 3";
   if (!(cfg.warmup_frac >= 0 && cfg.warmup_frac < 1)) return "warmup_frac must be at least 0 and below 1";
   if (cfg.alloc != "malloc" && cfg.alloc != "arena" && cfg.alloc != "scatter") return "unknown allocator: " + cfg.alloc;
   if (cfg.variant != "baseline" && cfg.variant != "compact" && cfg.variant != "compact32" && cfg.variant != "tower32" &&
@@ -105,12 +106,13 @@ json to_json(const RunConfig& cfg) {
           {"eps", cfg.eps},
           {"range_frac", cfg.range_frac}};
   if (cfg.variant == "tombstone32") j["tomb_dead"] = cfg.tomb_dead;  // negative: never rebuild
+  if (cfg.dim != 2) j["dim"] = cfg.dim;  // absent in older files (2)
   return j;
 }
 
 namespace {
 
-template <template <int, class> class TreeT>
+template <int D, template <int, class> class TreeT>
 json simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) {
   using Tree = TreeT<D, RecordingTracer>;
   auto pts = make_points<D>(cfg);
@@ -157,7 +159,7 @@ struct Share {
   std::vector<double> missed;  // missed[i]: events that missed cache level i
 };
 
-template <template <int, class> class TreeT>
+template <int D, template <int, class> class TreeT>
 json breakdown(const RunConfig& cfg, const CacheModel& model) {
   using Tree = TreeT<D, RecordingTracer>;
   auto pts = make_points<D>(cfg);
@@ -239,14 +241,24 @@ json breakdown(const RunConfig& cfg, const CacheModel& model) {
           {"skip_levels", tree->levels()}};
 }
 
+// The 2D and 3D instantiations of a mode; only the simulated modes are wired for 3D (validate checks --dim).
+template <template <int, class> class TreeT>
+json simulated_dim(const RunConfig& cfg, const std::vector<CacheModel>& models) {
+  return cfg.dim == 3 ? simulated<3, TreeT>(cfg, models) : simulated<2, TreeT>(cfg, models);
+}
+template <template <int, class> class TreeT>
+json breakdown_dim(const RunConfig& cfg, const CacheModel& model) {
+  return cfg.dim == 3 ? breakdown<3, TreeT>(cfg, model) : breakdown<2, TreeT>(cfg, model);
+}
+
 }  // namespace
 
 json run_breakdown(const RunConfig& cfg, const CacheModel& model) {
-  if (cfg.variant == "baseline") return breakdown<SkipQuadtree>(cfg, model);
-  if (cfg.variant == "compact") return breakdown<CompactSkipQuadtree>(cfg, model);
-  if (cfg.variant == "compact32") return breakdown<Compact32SkipQuadtree>(cfg, model);
-  if (cfg.variant == "tower32") return breakdown<Tower32SkipQuadtree>(cfg, model);
-  if (cfg.variant == "tombstone32") return breakdown<Tombstone32SkipQuadtree>(cfg, model);
+  if (cfg.variant == "baseline") return breakdown_dim<SkipQuadtree>(cfg, model);
+  if (cfg.variant == "compact") return breakdown_dim<CompactSkipQuadtree>(cfg, model);
+  if (cfg.variant == "compact32") return breakdown_dim<Compact32SkipQuadtree>(cfg, model);
+  if (cfg.variant == "tower32") return breakdown_dim<Tower32SkipQuadtree>(cfg, model);
+  if (cfg.variant == "tombstone32") return breakdown_dim<Tombstone32SkipQuadtree>(cfg, model);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 
@@ -483,11 +495,11 @@ json run_churn(const RunConfig& cfg, const std::vector<CacheModel>& models, cons
 }
 
 json run_simulated(const RunConfig& cfg, const std::vector<CacheModel>& models) {
-  if (cfg.variant == "baseline") return simulated<SkipQuadtree>(cfg, models);
-  if (cfg.variant == "compact") return simulated<CompactSkipQuadtree>(cfg, models);
-  if (cfg.variant == "compact32") return simulated<Compact32SkipQuadtree>(cfg, models);
-  if (cfg.variant == "tower32") return simulated<Tower32SkipQuadtree>(cfg, models);
-  if (cfg.variant == "tombstone32") return simulated<Tombstone32SkipQuadtree>(cfg, models);
+  if (cfg.variant == "baseline") return simulated_dim<SkipQuadtree>(cfg, models);
+  if (cfg.variant == "compact") return simulated_dim<CompactSkipQuadtree>(cfg, models);
+  if (cfg.variant == "compact32") return simulated_dim<Compact32SkipQuadtree>(cfg, models);
+  if (cfg.variant == "tower32") return simulated_dim<Tower32SkipQuadtree>(cfg, models);
+  if (cfg.variant == "tombstone32") return simulated_dim<Tombstone32SkipQuadtree>(cfg, models);
   throw std::invalid_argument("unknown variant: " + cfg.variant);
 }
 

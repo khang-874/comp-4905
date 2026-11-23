@@ -19,6 +19,7 @@ const list = (s: string) =>
 export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult(doc: ResultDoc): void }) {
   const [options, setOptions] = useState(SIZES);
   const [seeds, setSeeds] = useState(1);
+  const [dim, setDim] = useState(2);
   const [sizes, setSizes] = useState(["1000", "3000", "10000", "30000", "100000"]);
   const [dists, setDists] = useState(["uniform"]);
   const [allocs, setAllocs] = useState(["malloc"]);
@@ -45,6 +46,7 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
             : "Running… large point counts with hardware counters can take a minute.",
         );
         const doc = await api.sweep({
+          dim,
           ns: sizes.map(Number).sort((a, b) => a - b),
           dists,
           allocs: ownMemory ? ["arena"] : allocs,
@@ -52,10 +54,10 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
           ops,
           // Always recorded; the update measurement is of locate, so the server refuses it without that operation.
           breakdown: true,
-          churn: ops.includes("locate") ? [0, 0.1, 0.25, 0.5, 1, 2] : [],
+          churn: dim === 2 && ops.includes("locate") ? [0, 0.1, 0.25, 0.5, 1, 2] : [],
           Bs: list(Bs),
           Ms: list(Ms),
-          hardware: true,
+          hardware: dim === 2, // 3D runs are simulated only
           queries: 100000,
           sim_queries: 20000,
           seed,
@@ -90,6 +92,12 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
             </div>
           </Row>
         </div>
+        <Row label="Dimension">
+          <div className="flex items-center gap-2">
+            <OneOf options={[2, 3]} value={dim} onChange={setDim} />
+            {dim === 3 && <span className="text-xs text-muted-foreground">simulated misses only, no counters</span>}
+          </div>
+        </Row>
         <Row label="Variants">
           <Chips names={variantNames} value={variants} onChange={setVariants} />
         </Row>
@@ -121,8 +129,9 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
         </Row>
       </div>
       <Note className="mt-2">
-        Every sweep also measures hardware counters, records where the misses come from and, when locate is among the
-        operations, the cost of updates (slow for large n).
+        A 2D sweep also measures hardware counters, records where the misses come from and, when locate is among the
+        operations, the cost of updates (slow for large n). A 3D sweep records the simulated misses and where they come
+        from.
       </Note>
       <div className="mt-2 flex flex-wrap items-center gap-2.5">
         <Button size="sm" disabled={busy || !variants.length || !ops.length || !sizes.length} onClick={go}>

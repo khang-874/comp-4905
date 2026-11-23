@@ -1191,3 +1191,159 @@ numbers have no old-rule PC counterpart, only the laptop's, and are not subtract
 `powersave`. The `step2` shortcut-off and walk-profile files were re-run but not tabulated here; the walk profile's
 per-result cost on clustered sets is where a further effect would show.
 
+## Step 5: miss sweeps on five distributions, and 3D
+
+Run 2026-11-22 on the PC with `scripts/run_step5_sweeps.sh` (simulated, machine cache model, `--query-mode data`, arena
+pools, 20,000 operations of which the first fifth warm up, seeds 1 and 2); tables made by
+`scripts/sweep5_table.py --dim 2` and `--dim 3`. Files: `sweep5 <dist> ...` (2D) and `sweep5 3d <dist> ...` (3D), the
+`sweep5 *` family. 3D is new: `sqt_bench --dim 3` in the `sim` and `breakdown` modes, sweeps in the server, and the
+3D tree view (`POST /api/tree3`); the hardware, kd and application modes stay 2D (decision 2026-11-22). Results are
+simulated misses per operation, "L1 / last level", mean of 2 seeds. Run-to-run noise of the simulator is up to 4 percent
+on single entries (the arena's base address moves the cache-set mapping; two runs of one binary differ by that much),
+so read differences below about 5 percent as nothing.
+
+**2D: the layout gain holds on five more distributions.** Against the baseline, tower32 saves, in L1 and last-level
+misses at 1,000,000 points (at 100,000 the L1 savings are the same within 3 points and the last-level ones larger, 55 to 67 percent; not investigated why): locate 53 to 54 percent and 52 percent, nn 42 to 44
+and 52 to 56, erase 35 to 40 and 44 to 46, insert 54 to 56 and 55 to 57, range 46 to 61 and 43 to 77. This is the
+uniform result of "Compact32 and tower32" (locate 55 and 59 percent at 1,000,000 points with uniform queries) reproduced
+with queries at stored points, with a slightly smaller last-level saving. The steps repeat too (gaussian, locate,
+1,000,000 points, L1: 32.2 baseline, 22.6 compact, 18.3 compact32, 14.8 tower32). No distribution reverses anything. The
+largest range gains are on the clustered sets (ring 61 and 74 percent, zipf 61 and 77) where a box returns the most
+points; the grid, with no clusters, is the least (47 and 43).
+
+**3D: almost all of the gain is the compaction; the tower order adds almost nothing.** Uniform, 1,000,000 points,
+locate, L1 / last level: baseline 40.0 / 14.8, compact 18.7 / 6.8, compact32 18.8 / 6.8, tower32 18.8 / 6.8. At 100,000
+points: 30.2 / 5.95, 13.7 / 2.79, 13.7 / 2.68, 13.6 / 2.68. The compact trees save 53 to 55 percent of the baseline's
+L1 misses (a baseline node is 104 bytes in 3D, a compact32 internal node 64 and a leaf 12), but compact32 and tower32
+are within noise of `compact` on L1 for locate, insert and erase and gain 3 to 4 percent on nn and, on range, 1 to 2 percent on uniform and gaussian points but 10 to 13 percent on the
+clustered and zipf ones; in 2D the three steps remove 30, 19 and 19 percent (22.6, 18.3, 14.8 from 32.2). A plausible reason,
+not tested: a 3D internal node is a whole 64-byte line, so a tower has no half-line neighbour to share with. It would
+need a variant with a smaller 3D node (fewer bits per reference) to test.
+
+**What it does not show.** Two seeds; simulated misses only (no 3D timings or counters; the hardware modes are 2D);
+one cache model; 3D range boxes of 0.3 percent and 2D boxes of 0.1 percent, chosen small so that the trace fits in
+memory (a 1 percent box on 1,000,000 zipf points died of `bad_alloc`), so the range rows are not the same query as in
+"Compact32 and tower32" (1 percent). **The insert rows of the distributions whose structure depends on the seed
+(2D zipf, 3D clustered and zipf) are artifacts:** the points to insert are generated with another seed, so their cluster
+centres lie elsewhere and the inserts fall in empty space (zipf insert at 1,000,000 points 23.4 / 4.1 against 34 / 14
+for the other four). The earlier clustered insert rows have the same flaw. Not fixed; use the other rows. The L1 gap
+between simulated and measured misses (about 40 against 21 at 100,000 points, `docs/measurement.md`) and real-hardware
+counters for the real-data runs were **not** done: they need `kernel.perf_event_paranoid` at 2 or below, which is 4 on
+this machine and needs your `sudo`.
+
+### Tables, 2D (gaussian, exponential, grid, ring, zipf)
+
+### n = 100,000
+
+| distribution | operation | baseline | compact | compact32 | tower32 | tower32 saves (L1, last) |
+|---|---|---|---|---|---|---|
+| exponential | locate | 23.89 / 5.05 | 16.64 / 3.34 | 13.44 / 2.16 | 10.76 / 2.14 | 55%, 58% |
+| exponential | insert | 26.56 / 7.23 | 18.40 / 4.66 | 14.16 / 2.82 | 11.63 / 2.74 | 56%, 62% |
+| exponential | erase | 25.31 / 6.54 | 21.78 / 4.49 | 18.91 / 2.45 | 15.10 / 2.43 | 40%, 63% |
+| exponential | nn | 38.07 / 6.28 | 30.45 / 4.19 | 26.18 / 2.28 | 20.69 / 2.27 | 46%, 64% |
+| exponential | range | 31.53 / 5.52 | 25.55 / 3.81 | 22.62 / 2.10 | 17.33 / 2.23 | 45%, 60% |
+| gaussian | locate | 23.88 / 5.05 | 16.61 / 3.34 | 13.45 / 2.17 | 10.84 / 2.14 | 55%, 58% |
+| gaussian | insert | 26.52 / 7.27 | 18.36 / 4.69 | 14.20 / 2.83 | 11.72 / 2.75 | 56%, 62% |
+| gaussian | erase | 25.28 / 6.58 | 21.66 / 4.51 | 18.96 / 2.47 | 15.24 / 2.45 | 40%, 63% |
+| gaussian | nn | 38.82 / 6.27 | 30.90 / 4.18 | 26.60 / 2.27 | 21.04 / 2.27 | 46%, 64% |
+| gaussian | range | 26.93 / 5.41 | 21.64 / 3.98 | 18.72 / 2.30 | 14.45 / 2.35 | 46%, 57% |
+| grid | locate | 23.30 / 4.72 | 16.00 / 3.07 | 13.01 / 1.95 | 10.41 / 1.97 | 55%, 58% |
+| grid | insert | 26.90 / 9.08 | 18.44 / 5.85 | 14.30 / 3.29 | 11.73 / 3.49 | 56%, 62% |
+| grid | erase | 24.29 / 5.96 | 20.73 / 4.03 | 17.87 / 2.21 | 14.33 / 2.24 | 41%, 62% |
+| grid | nn | 38.43 / 6.01 | 30.71 / 3.89 | 26.75 / 2.00 | 20.77 / 2.05 | 46%, 66% |
+| grid | range | 23.38 / 4.54 | 17.33 / 3.31 | 14.46 / 2.03 | 11.50 / 2.06 | 51%, 55% |
+| ring | locate | 26.55 / 5.15 | 18.81 / 3.44 | 15.02 / 2.23 | 12.58 / 2.20 | 53%, 57% |
+| ring | insert | 29.37 / 7.39 | 20.61 / 4.83 | 15.79 / 2.92 | 13.53 / 2.83 | 54%, 62% |
+| ring | erase | 27.92 / 6.70 | 24.27 / 4.64 | 21.74 / 2.52 | 18.06 / 2.52 | 35%, 62% |
+| ring | nn | 43.01 / 6.42 | 34.76 / 4.32 | 30.07 / 2.33 | 24.17 / 2.33 | 44%, 64% |
+| ring | range | 54.51 / 5.25 | 41.29 / 3.00 | 38.02 / 1.45 | 29.76 / 1.71 | 45%, 67% |
+| zipf | locate | 24.31 / 5.04 | 17.27 / 3.35 | 13.85 / 2.17 | 11.24 / 2.15 | 54%, 57% |
+| zipf | insert | 21.21 / 3.55 | 14.45 / 1.97 | 10.49 / 1.05 | 10.12 / 1.00 | 52%, 72% |
+| zipf | erase | 25.67 / 6.60 | 22.24 / 4.54 | 19.65 / 2.48 | 15.98 / 2.46 | 38%, 63% |
+| zipf | nn | 41.22 / 6.27 | 33.53 / 4.19 | 28.91 / 2.27 | 23.07 / 2.26 | 44%, 64% |
+| zipf | range | 44.68 / 4.92 | 33.97 / 3.33 | 30.88 / 1.73 | 24.09 / 1.92 | 46%, 61% |
+
+### n = 1,000,000
+
+| distribution | operation | baseline | compact | compact32 | tower32 | tower32 saves (L1, last) |
+|---|---|---|---|---|---|---|
+| exponential | locate | 32.22 / 11.84 | 22.52 / 8.17 | 18.32 / 6.58 | 14.78 / 5.70 | 54%, 52% |
+| exponential | insert | 34.46 / 13.97 | 23.95 / 9.42 | 18.83 / 7.00 | 15.25 / 6.07 | 56%, 57% |
+| exponential | erase | 33.80 / 13.57 | 29.30 / 11.15 | 25.85 / 8.78 | 20.98 / 7.35 | 38%, 46% |
+| exponential | nn | 50.62 / 18.18 | 40.55 / 13.77 | 35.24 / 10.78 | 28.40 / 8.63 | 44%, 53% |
+| exponential | range | 89.33 / 57.30 | 58.40 / 31.02 | 54.68 / 25.51 | 43.03 / 20.39 | 52%, 64% |
+| gaussian | locate | 32.20 / 11.83 | 22.59 / 8.17 | 18.31 / 6.58 | 14.81 / 5.70 | 54%, 52% |
+| gaussian | insert | 34.43 / 13.96 | 24.00 / 9.42 | 18.78 / 6.99 | 15.26 / 6.08 | 56%, 56% |
+| gaussian | erase | 33.77 / 13.59 | 29.26 / 11.16 | 25.79 / 8.78 | 21.20 / 7.38 | 37%, 46% |
+| gaussian | nn | 51.93 / 18.23 | 41.48 / 13.84 | 35.85 / 10.79 | 28.86 / 8.67 | 44%, 52% |
+| gaussian | range | 53.43 / 28.96 | 41.20 / 20.73 | 37.36 / 17.00 | 29.09 / 13.86 | 46%, 52% |
+| grid | locate | 31.11 / 10.88 | 21.63 / 7.47 | 17.73 / 5.99 | 14.16 / 5.20 | 54%, 52% |
+| grid | insert | 34.98 / 16.37 | 24.25 / 11.19 | 19.14 / 8.27 | 15.48 / 7.35 | 56%, 55% |
+| grid | erase | 31.73 / 11.68 | 27.47 / 9.66 | 23.40 / 7.66 | 19.13 / 6.50 | 40%, 44% |
+| grid | nn | 54.42 / 18.48 | 44.28 / 14.14 | 39.19 / 10.83 | 30.75 / 8.19 | 43%, 56% |
+| grid | range | 34.20 / 13.72 | 27.28 / 11.81 | 23.61 / 9.49 | 18.02 / 7.80 | 47%, 43% |
+| ring | locate | 35.04 / 11.94 | 25.00 / 8.29 | 19.97 / 6.66 | 16.61 / 5.77 | 53%, 52% |
+| ring | insert | 37.26 / 14.15 | 26.44 / 9.58 | 20.46 / 7.09 | 17.07 / 6.16 | 54%, 56% |
+| ring | erase | 36.62 / 13.74 | 32.09 / 11.32 | 28.62 / 8.93 | 23.94 / 7.50 | 35%, 45% |
+| ring | nn | 56.09 / 18.49 | 45.55 / 14.08 | 39.64 / 10.95 | 32.35 / 8.78 | 42%, 53% |
+| ring | range | 259.78 / 206.35 | 130.07 / 80.40 | 125.68 / 65.75 | 100.34 / 54.46 | 61%, 74% |
+| zipf | locate | 32.83 / 11.84 | 23.18 / 8.19 | 18.75 / 6.58 | 15.24 / 5.71 | 54%, 52% |
+| zipf | insert | 23.41 / 4.05 | 15.94 / 2.35 | 11.67 / 1.37 | 10.83 / 1.27 | 54%, 69% |
+| zipf | erase | 34.41 / 13.61 | 29.93 / 11.20 | 26.74 / 8.80 | 22.01 / 7.39 | 36%, 46% |
+| zipf | nn | 54.53 / 18.27 | 44.15 / 13.88 | 38.63 / 10.83 | 31.31 / 8.69 | 43%, 52% |
+| zipf | range | 197.55 / 132.62 | 102.39 / 49.48 | 98.45 / 39.83 | 77.55 / 30.49 | 61%, 77% |
+
+
+### Tables, 3D (uniform, clustered, gaussian, zipf)
+
+### n = 100,000
+
+| distribution | operation | baseline | compact | compact32 | tower32 | tower32 saves (L1, last) |
+|---|---|---|---|---|---|---|
+| clustered | locate | 33.00 / 6.10 | 15.09 / 2.86 | 15.09 / 2.76 | 15.13 / 2.76 | 54%, 55% |
+| clustered | insert | 32.22 / 5.94 | 12.01 / 1.59 | 11.60 / 1.34 | 11.54 / 1.34 | 64%, 77% |
+| clustered | erase | 34.35 / 7.77 | 19.84 / 3.96 | 20.28 / 3.33 | 19.99 / 3.27 | 42%, 58% |
+| clustered | nn | 63.92 / 8.62 | 39.91 / 3.65 | 39.94 / 3.24 | 38.34 / 3.18 | 40%, 63% |
+| clustered | range | 59.11 / 8.14 | 38.15 / 2.73 | 38.14 / 2.06 | 34.40 / 2.24 | 42%, 72% |
+| gaussian | locate | 30.53 / 6.00 | 13.90 / 2.81 | 13.90 / 2.71 | 13.90 / 2.71 | 54%, 55% |
+| gaussian | insert | 35.95 / 10.50 | 15.17 / 3.78 | 14.81 / 3.44 | 14.80 / 3.41 | 59%, 68% |
+| gaussian | erase | 31.68 / 7.65 | 18.21 / 3.89 | 18.31 / 3.28 | 17.96 / 3.22 | 43%, 58% |
+| gaussian | nn | 58.86 / 8.44 | 36.12 / 3.59 | 36.20 / 3.19 | 34.52 / 3.13 | 41%, 63% |
+| gaussian | range | 30.77 / 5.67 | 16.89 / 3.20 | 16.89 / 2.94 | 16.49 / 2.88 | 46%, 49% |
+| uniform | locate | 30.16 / 5.95 | 13.66 / 2.79 | 13.66 / 2.68 | 13.63 / 2.68 | 55%, 55% |
+| uniform | insert | 35.30 / 10.40 | 14.87 / 3.74 | 14.51 / 3.40 | 14.46 / 3.37 | 59%, 68% |
+| uniform | erase | 31.26 / 7.56 | 18.04 / 3.86 | 17.77 / 3.24 | 17.36 / 3.18 | 44%, 58% |
+| uniform | nn | 53.48 / 8.39 | 32.67 / 3.60 | 32.67 / 3.22 | 31.30 / 3.12 | 41%, 63% |
+| uniform | range | 29.53 / 5.74 | 14.66 / 2.97 | 14.65 / 2.83 | 14.51 / 2.80 | 51%, 51% |
+| zipf | locate | 33.01 / 6.09 | 15.25 / 2.86 | 15.25 / 2.76 | 15.23 / 2.76 | 54%, 55% |
+| zipf | insert | 32.14 / 5.95 | 12.41 / 1.59 | 12.01 / 1.34 | 12.04 / 1.34 | 63%, 77% |
+| zipf | erase | 34.33 / 7.77 | 19.95 / 3.95 | 20.35 / 3.33 | 19.93 / 3.27 | 42%, 58% |
+| zipf | nn | 63.72 / 8.61 | 39.36 / 3.63 | 39.34 / 3.22 | 37.71 / 3.16 | 41%, 63% |
+| zipf | range | 66.76 / 7.57 | 42.34 / 2.62 | 42.33 / 1.99 | 37.70 / 2.18 | 44%, 71% |
+
+### n = 1,000,000
+
+| distribution | operation | baseline | compact | compact32 | tower32 | tower32 saves (L1, last) |
+|---|---|---|---|---|---|---|
+| clustered | locate | 43.60 / 15.01 | 20.51 / 6.85 | 20.50 / 6.84 | 20.51 / 6.83 | 53%, 54% |
+| clustered | insert | 33.88 / 5.96 | 12.63 / 1.60 | 12.21 / 1.35 | 12.25 / 1.35 | 64%, 77% |
+| clustered | erase | 44.83 / 16.75 | 26.54 / 9.40 | 27.30 / 8.88 | 26.84 / 8.59 | 40%, 49% |
+| clustered | nn | 83.19 / 26.48 | 53.37 / 14.05 | 53.36 / 13.92 | 51.86 / 12.66 | 38%, 52% |
+| clustered | range | 195.35 / 138.08 | 114.18 / 68.31 | 114.19 / 64.51 | 99.53 / 53.34 | 49%, 61% |
+| gaussian | locate | 41.00 / 14.92 | 19.19 / 6.83 | 19.19 / 6.81 | 19.16 / 6.82 | 53%, 54% |
+| gaussian | insert | 45.49 / 19.27 | 20.17 / 7.63 | 19.81 / 7.31 | 19.75 / 7.29 | 57%, 62% |
+| gaussian | erase | 42.42 / 16.64 | 25.10 / 9.34 | 25.35 / 8.80 | 24.89 / 8.51 | 41%, 49% |
+| gaussian | nn | 76.88 / 26.09 | 48.43 / 13.93 | 48.43 / 13.82 | 46.89 / 12.57 | 39%, 52% |
+| gaussian | range | 46.44 / 19.15 | 27.88 / 11.46 | 27.88 / 11.25 | 26.62 / 10.34 | 43%, 46% |
+| uniform | locate | 40.01 / 14.82 | 18.74 / 6.78 | 18.75 / 6.77 | 18.79 / 6.77 | 53%, 54% |
+| uniform | insert | 44.46 / 19.19 | 19.69 / 7.60 | 19.35 / 7.28 | 19.36 / 7.25 | 56%, 62% |
+| uniform | erase | 41.48 / 16.53 | 24.51 / 9.27 | 24.54 / 8.74 | 24.20 / 8.45 | 42%, 49% |
+| uniform | nn | 70.45 / 26.07 | 44.25 / 13.89 | 44.26 / 13.79 | 42.94 / 12.54 | 39%, 52% |
+| uniform | range | 39.29 / 14.76 | 21.10 / 8.11 | 21.10 / 8.06 | 20.85 / 7.84 | 47%, 47% |
+| zipf | locate | 43.73 / 15.02 | 20.54 / 6.90 | 20.54 / 6.88 | 20.50 / 6.89 | 53%, 54% |
+| zipf | insert | 34.79 / 5.96 | 13.68 / 1.60 | 13.28 / 1.35 | 13.20 / 1.35 | 62%, 77% |
+| zipf | erase | 45.18 / 16.81 | 26.75 / 9.41 | 27.33 / 8.91 | 26.98 / 8.63 | 40%, 49% |
+| zipf | nn | 84.38 / 26.52 | 53.00 / 14.12 | 52.97 / 13.99 | 51.37 / 12.73 | 39%, 52% |
+| zipf | range | 257.33 / 174.41 | 133.86 / 72.32 | 133.84 / 68.40 | 118.34 / 54.89 | 54%, 69% |
+
+

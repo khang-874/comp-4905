@@ -18,7 +18,7 @@ nlohmann::json tree_dump(const Tree& tree) {
   constexpr double kUnit = 1.0 / 4294967296.0;  // grid coordinate -> [0, 1)
   using nlohmann::json;
   json id = json::array(), level = json::array(), k = json::array(), x = json::array(), y = json::array(),
-       addr = json::array(), size = json::array(), parent = json::array(), down = json::array();
+       z = json::array(), addr = json::array(), size = json::array(), parent = json::array(), down = json::array();
   std::unordered_map<std::uint32_t, std::int64_t> parent_of;  // for trees that do not store the parent
   tree.for_each_node([&](const auto& n) {
     id.push_back(n.raw_id());
@@ -26,6 +26,8 @@ nlohmann::json tree_dump(const Tree& tree) {
     k.push_back(n.raw_k());
     x.push_back(static_cast<double>(n.raw_corner()[0]) * kUnit);
     y.push_back(static_cast<double>(n.raw_corner()[1]) * kUnit);
+    if constexpr (std::tuple_size_v<std::decay_t<decltype(n.raw_corner())>> >= 3)
+      z.push_back(static_cast<double>(n.raw_corner()[2]) * kUnit);
     if constexpr (requires { n.raw_parent(); }) {
       // The baseline node: its address is the object's, its links are pointers.
       addr.push_back(reinterpret_cast<std::uint64_t>(&n));
@@ -49,7 +51,7 @@ nlohmann::json tree_dump(const Tree& tree) {
   });
   std::size_t leaf_bytes = sizeof(Node);
   if constexpr (requires { Tree::kLeafBytes; }) leaf_bytes = Tree::kLeafBytes;
-  return {{"levels", tree.levels()},
+  nlohmann::json out = {{"levels", tree.levels()},
           {"node_bytes", sizeof(Node)},
           {"leaf_bytes", leaf_bytes},
           {"coord_bits", kCoordBits},
@@ -62,6 +64,8 @@ nlohmann::json tree_dump(const Tree& tree) {
           {"size", size},
           {"parent", parent},
           {"down", down}};
+  if (!z.empty()) out["z"] = z;  // 3D trees only
+  return out;
 }
 
 }  // namespace sqt
