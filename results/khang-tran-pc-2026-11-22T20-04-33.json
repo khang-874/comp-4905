@@ -1,0 +1,417 @@
+{
+ "created": "2026-11-22T20:04:33",
+ "label": "occ-rule new taxi-jitter shortcut on n=999999 seed 1",
+ "machine": {
+  "caches": [
+   {
+    "assoc": 8,
+    "block": 64,
+    "name": "L1",
+    "size": 32768
+   },
+   {
+    "assoc": 4,
+    "block": 64,
+    "name": "L2",
+    "size": 262144
+   },
+   {
+    "assoc": 16,
+    "block": 64,
+    "name": "L3",
+    "size": 12582912
+   }
+  ],
+  "caches_detected": true,
+  "compiler": "gcc 15.2.0",
+  "cores": 12,
+  "cpu": "Intel(R) Core(TM) i5-10500 CPU @ 3.10GHz",
+  "host": "khang-tran-pc",
+  "kernel": "Linux 7.0.0-34-generic x86_64",
+  "thp": "madvise"
+ },
+ "runs": [
+  {
+   "app": {
+    "heat_grid": 32,
+    "kd_leaf": 20,
+    "move_radius_frac": 0.0002,
+    "n": 999999,
+    "pinned_cpu": 0,
+    "rows": [
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0",
+      "group": "nn join",
+      "mismatch": 0,
+      "ns_per_op": 1678.209,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "sqt",
+      "what": "nearest stored point of a new point"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "exact",
+      "group": "nn join",
+      "ns_per_op": 627.29325,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "kd",
+      "what": "nearest stored point of a new point"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0, listing",
+      "group": "eps-neighbourhood",
+      "mismatch": 0,
+      "ns_per_op": 1601.1035,
+      "queries": 2000,
+      "radius_frac": 1.4825023994346933e-07,
+      "results_per_op": 14.5085,
+      "structure": "sqt",
+      "what": "eps-neighbourhood, about 10 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "exact, listing",
+      "group": "eps-neighbourhood",
+      "ns_per_op": 941.843,
+      "queries": 2000,
+      "radius_frac": 1.4825023994346933e-07,
+      "results_per_op": 14.5085,
+      "structure": "kd",
+      "what": "eps-neighbourhood, about 10 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0, listing",
+      "group": "eps-neighbourhood",
+      "mismatch": 0,
+      "ns_per_op": 5097.242,
+      "queries": 2000,
+      "radius_frac": 5.453106964226971e-07,
+      "results_per_op": 141.206,
+      "structure": "sqt",
+      "what": "eps-neighbourhood, about 100 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "exact, listing",
+      "group": "eps-neighbourhood",
+      "ns_per_op": 3368.0105,
+      "queries": 2000,
+      "radius_frac": 5.453106964226971e-07,
+      "results_per_op": 141.206,
+      "structure": "kd",
+      "what": "eps-neighbourhood, about 100 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0, listing",
+      "group": "window",
+      "mismatch": 0,
+      "ns_per_op": 3855.837,
+      "queries": 2000,
+      "results_per_op": 141.078,
+      "side_frac": 1.3383105491102087e-06,
+      "structure": "sqt",
+      "what": "map window, about 100 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0.1, listing",
+      "group": "window",
+      "ns_per_op": 3039.671,
+      "queries": 2000,
+      "results_per_op": 170.821,
+      "side_frac": 1.3383105491102087e-06,
+      "structure": "sqt",
+      "what": "map window, about 100 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "exact, listing",
+      "group": "window",
+      "ns_per_op": 3697.6355,
+      "queries": 2000,
+      "results_per_op": 141.078,
+      "side_frac": 1.3383105491102087e-06,
+      "structure": "kd",
+      "what": "map window, about 100 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0, listing",
+      "group": "window",
+      "mismatch": 0,
+      "ns_per_op": 11947.574,
+      "queries": 2000,
+      "results_per_op": 1262.3475,
+      "side_frac": 6.646745613856819e-06,
+      "structure": "sqt",
+      "what": "map window, about 1000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0.1, listing",
+      "group": "window",
+      "ns_per_op": 5635.9485,
+      "queries": 2000,
+      "results_per_op": 1515.8625,
+      "side_frac": 6.646745613856819e-06,
+      "structure": "sqt",
+      "what": "map window, about 1000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "exact, listing",
+      "group": "window",
+      "ns_per_op": 20493.748,
+      "queries": 2000,
+      "results_per_op": 1262.3475,
+      "side_frac": 6.646745613856819e-06,
+      "structure": "kd",
+      "what": "map window, about 1000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0, listing",
+      "group": "window",
+      "mismatch": 0,
+      "ns_per_op": 42655.1905,
+      "queries": 2000,
+      "results_per_op": 10737.34,
+      "side_frac": 2.392148631296185e-05,
+      "structure": "sqt",
+      "what": "map window, about 10000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0.1, listing",
+      "group": "window",
+      "ns_per_op": 11121.009,
+      "queries": 2000,
+      "results_per_op": 13465.8095,
+      "side_frac": 2.392148631296185e-05,
+      "structure": "sqt",
+      "what": "map window, about 10000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "exact, listing",
+      "group": "window",
+      "ns_per_op": 156393.1835,
+      "queries": 2000,
+      "results_per_op": 10737.34,
+      "side_frac": 2.392148631296185e-05,
+      "structure": "kd",
+      "what": "map window, about 10000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "cells": 1024,
+      "detail": "eps 0, counts",
+      "group": "heat map",
+      "mismatch": 0,
+      "ns_per_op": 392857.4274509804,
+      "queries": 510,
+      "results_per_op": 1210.3843137254903,
+      "side_frac": 6.646745613856819e-06,
+      "structure": "sqt",
+      "what": "heat map 32x32, about 1000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "cells": 1024,
+      "detail": "eps 0.1, counts",
+      "group": "heat map",
+      "ns_per_op": 383546.4823529412,
+      "queries": 510,
+      "results_per_op": 1300.4313725490197,
+      "side_frac": 6.646745613856819e-06,
+      "structure": "sqt",
+      "what": "heat map 32x32, about 1000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "cells": 1024,
+      "detail": "exact, lists each cell",
+      "group": "heat map",
+      "ns_per_op": 273254.0921568627,
+      "queries": 510,
+      "results_per_op": 1210.3843137254903,
+      "side_frac": 6.646745613856819e-06,
+      "structure": "kd",
+      "what": "heat map 32x32, about 1000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "cells": 1024,
+      "detail": "eps 0, counts",
+      "group": "heat map",
+      "mismatch": 0,
+      "ns_per_op": 1291118.1818181819,
+      "queries": 176,
+      "results_per_op": 30215.5625,
+      "side_frac": 4.4142361263944844e-05,
+      "structure": "sqt",
+      "what": "heat map 32x32, about 30000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "cells": 1024,
+      "detail": "eps 0.1, counts",
+      "group": "heat map",
+      "ns_per_op": 1036481.0681818182,
+      "queries": 176,
+      "results_per_op": 37376.71022727273,
+      "side_frac": 4.4142361263944844e-05,
+      "structure": "sqt",
+      "what": "heat map 32x32, about 30000 points"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "cells": 1024,
+      "detail": "exact, lists each cell",
+      "group": "heat map",
+      "ns_per_op": 1005858.0909090909,
+      "queries": 176,
+      "results_per_op": 30215.5625,
+      "side_frac": 4.4142361263944844e-05,
+      "structure": "kd",
+      "what": "heat map 32x32, about 30000 points"
+     },
+     {
+      "detail": "ns per update, each point moves up to 0.0002 of the domain",
+      "group": "moves",
+      "ns_per_op": 828.8954715818863,
+      "queries": 499998,
+      "structure": "sqt",
+      "what": "points move (erase + insert), n / 4 of them"
+     },
+     {
+      "detail": "logarithmic forest, ns per update, each point moves up to 0.0002 of the domain",
+      "group": "moves",
+      "ns_per_op": 902.5233100932404,
+      "queries": 499998,
+      "structure": "kd",
+      "what": "points move (erase + insert), n / 4 of them"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0, listing, tree as moved",
+      "group": "after moves",
+      "mismatch": 0,
+      "ns_per_op": 16906.205,
+      "queries": 2000,
+      "results_per_op": 769.616,
+      "side_frac": 6.646745613856819e-06,
+      "structure": "sqt",
+      "what": "map window, about 1000 points, after the moves"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "exact, listing, rebuilt static tree",
+      "group": "after moves",
+      "ns_per_op": 13358.407,
+      "queries": 2000,
+      "results_per_op": 769.616,
+      "side_frac": 6.646745613856819e-06,
+      "structure": "kd",
+      "what": "map window, about 1000 points, after the moves"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "eps 0, tree as moved",
+      "group": "after moves",
+      "ns_per_op": 1757.1806,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "sqt",
+      "what": "nearest stored point of a new point"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "logarithmic forest",
+      "group": "after moves",
+      "ns_per_op": 2079.23285,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "kd",
+      "what": "nearest stored point of a new point"
+     },
+     {
+      "L1d-load-misses": null,
+      "LLC-load-misses": null,
+      "detail": "rebuilt static tree",
+      "group": "after moves",
+      "ns_per_op": 624.75455,
+      "queries": 20000,
+      "results_per_op": 1.0,
+      "structure": "kd",
+      "what": "nearest stored point of a new point"
+     },
+     {
+      "detail": "ms, rebuild() with bulk_build",
+      "group": "after moves",
+      "ns_per_op": 226266288.0,
+      "queries": 0,
+      "structure": "sqt",
+      "what": "rebuild from the live points"
+     },
+     {
+      "detail": "ms, static rebuild",
+      "group": "after moves",
+      "ns_per_op": 197953282.0,
+      "queries": 0,
+      "structure": "kd",
+      "what": "rebuild from the live points"
+     }
+    ],
+    "source": "csv",
+    "window_aspect": 1.7777777777777777
+   },
+   "config": {
+    "alloc": "arena",
+    "dist": "csv",
+    "eps": 0.1,
+    "n": 999999,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "uniform",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "tower32",
+    "warmup_frac": 0.2
+   }
+  }
+ ],
+ "schema": 1
+}

@@ -144,6 +144,7 @@ json run_app(const RunConfig& cfg, int pin_cpu) {
   auto alloc = make_allocator("arena", sizeof(Sqt::Node), 4 * all.size(), cfg.seed);
   NullTracer tracer;
   Sqt tree(*alloc, tracer, cfg.seed);
+  tree.set_overlay(cfg.overlay && cfg.shortcut);
   tree.bulk_build(pts);
   KdStatic kd(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
   std::vector<std::uint32_t> kbox;

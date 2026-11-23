@@ -261,3 +261,22 @@ do not change. Their `kd` rows are compared with tower32 on the same victims and
 **Why.** Old result files and the frontend keep their meaning; a plain `--mode kd` run costs what it did. The first
 threshold of a run is the one the kd tab shows as "tombstone variant" next to the quadtree and kd bars; the mixed chart draws a
 line per threshold.
+
+## 2026-11-22: the whole-cell shortcut counts occupied cells, not the domain
+
+**What.** `report_all` (tower32, `compact32_quadtree.hpp`) answers a cell from the Morton-sorted arrays when the occupied
+cells of its level average at least `kScanMin` (8) points (`scan_occ_`, made by `bulk_build`). Before, it answered when
+the cell "would hold at least 8 points if the points were spread evenly over the domain".
+**Why.** On the NYC taxi pickups the shortcut never fired (0 percent of a window's points were answered from the arrays,
+against 94 percent that could be), so the quadtree's large-window win disappeared (0.96 against 0.33 on GeoNames). The
+data was valid; the rule assumed an even spread. A first fix, the same rule measured over the smallest cell holding all
+the points, changed nothing. The new rule follows clusters and has no scale: stretching the taxi set over the whole grid
+now gives the same time (41,577 against 41,159 ns). For uniform points it is the old rule (uniform times unchanged).
+**Evidence.** `docs/findings.md`, "Why the taxi windows did not win"; files `occ-rule *`. `make test` passes, with a new
+`corner_set_matches_brute` (a dense core in a corner and strays, sizes 1 to 4,000, shortcut on and off). Consequence:
+timings on non-uniform sets from before this change are conservative for large boxes and windows; simulated misses are
+unaffected. The threshold (8) was not tuned.
+**Alternatives not taken.** Always use the arrays above some level (a tiny cell would then cost two binary searches for
+a handful of points: 20 percent slower on uniform boxes, `Reporting a whole cell`); store point counts in the nodes (a
+larger node, and the point of the compact layouts is the node size).
+

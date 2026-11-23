@@ -396,6 +396,51 @@ static void overlay_matches_brute(const std::string& dist, std::size_t n, std::u
   check();
 }
 
+// Points in a small corner of the domain, a dense core and a few strays far away: the rule that decides which cells the
+// sorted arrays answer counts the occupied cells of each level, so these sets reach every part of it. Exact boxes from
+// a hair's breadth to the whole domain must equal a brute-force count and list, with the shortcut on and off, and for
+// the degenerate sizes (one point, a few points, all in one cell).
+static void corner_set_matches_brute(std::size_t n, std::uint64_t seed) {
+  using Tree = Tower32SkipQuadtree<2, NullTracer>;
+  std::mt19937_64 rng(seed);
+  std::set<Point<2>> seen;
+  std::vector<Point<2>> pts;
+  while (pts.size() < n) {
+    Point<2> p;
+    if (pts.size() % 50 == 49) {  // a stray anywhere
+      p = Point<2>{static_cast<Coord>(rng() >> 32), static_cast<Coord>(rng() >> 32)};
+    } else {  // the core: a 4096 x 4096 square far from the origin and the centre
+      p = Point<2>{static_cast<Coord>(0x4b000000u + rng() % 4096), static_cast<Coord>(0xa0000000u + rng() % 4096)};
+    }
+    if (seen.insert(p).second) pts.push_back(p);
+  }
+  for (const bool shortcut : {true, false}) {
+    auto alloc = make_allocator("arena", sizeof(Tree::Node), 4 * n + 16, seed);
+    NullTracer tracer;
+    Tree t(*alloc, tracer, seed);
+    t.set_shortcut(shortcut);
+    t.bulk_build(pts);
+    const std::string tag = std::string("corner set/") + (shortcut ? "shortcut" : "no shortcut") + "/n=" + std::to_string(n);
+    for (int i = 0; i < 40; ++i) {
+      const Box<2> bx = box_around<2>(pts[rng() % pts.size()], std::pow(10.0, -static_cast<double>(i % 10)));
+      std::vector<Point<2>> want, got;
+      for (const auto& p : pts)
+        if (box_contains(bx, p)) want.push_back(p);
+      CHECK(t.approx_range(bx, 0.0, &got) == want.size(), "%s: count", tag.c_str());
+      CHECK(t.approx_range(bx, 0.0) == want.size(), "%s: count without listing", tag.c_str());
+      std::sort(want.begin(), want.end());
+      std::sort(got.begin(), got.end());
+      CHECK(got == want, "%s: list", tag.c_str());
+    }
+    Box<2> all{};
+    for (int d = 0; d < 2; ++d) {
+      all.lo[d] = 0;
+      all.hi[d] = kCoordMax;
+    }
+    CHECK(t.approx_range(all, 0.0) == pts.size(), "%s: whole domain", tag.c_str());
+  }
+}
+
 // The whole-cell shortcut can be switched off; the answers must not change. Two trees on the same points, one with the
 // shortcut and one without, and the same tree switched off after the build and on again by rebuild(), all agree with a
 // brute-force count and list, for boxes of every size up to the whole domain (so whole cells are certainly reported).
@@ -692,6 +737,7 @@ int main() {
     for (std::uint64_t seed = 1; seed <= 5; ++seed)
       run<Tower32SkipQuadtree, 2, NullTracer>("tower32", dist, "arena", 200, seed);
   }
+  for (const std::size_t n : {1, 2, 7, 8, 9, 300, 4000}) corner_set_matches_brute(n, 17 + n);
   for (const auto& dist : distribution_names()) {
     bulk_matches_relayout<2>(dist, 3000, 42);
     bulk_matches_relayout<2>(dist, 3000, 42, false);

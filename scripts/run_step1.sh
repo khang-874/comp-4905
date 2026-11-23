@@ -13,6 +13,7 @@ SEEDS="${SEEDS:-1 2 3}"
 SIZES="${SIZES:-100000 1000000}"
 DISTS="${DISTS:-uniform clustered}"
 OUT="${OUT:-results}"
+PREFIX="${PREFIX:-}"  # label prefix, e.g. "rerun " (scripts/run_rerun_clustered.sh)
 BIN=build/sqt_bench
 [ -x "$BIN" ] || { echo "run make build first" >&2; exit 1; }
 RUN=("$BIN")
@@ -24,7 +25,7 @@ for n in $SIZES; do
         echo "== n=$n dist=$dist overlay=$overlay seed=$seed"
         "${RUN[@]}" --mode kd --variant tower32 --alloc arena --n "$n" --dist "$dist" --query-mode data \
           --kd-leaf 20 --overlay "$overlay" --pin "$CPU" --seed "$seed" \
-          --label "step1 overlay $overlay seed $seed" --out "$OUT"
+          --label "${PREFIX:-}step1 overlay $overlay seed $seed" --out "$OUT"
       done
     done
   done

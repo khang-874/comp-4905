@@ -20,6 +20,7 @@ PIN=${PIN:-0}
 SEEDS=${SEEDS:-"1 2"}
 LEAF=${LEAF:-20}
 OUT=${OUT:-results}
+PREFIX=${PREFIX:-}  # label prefix, e.g. "rerun " (scripts/run_rerun_clustered.sh)
 NS=100000,1000000
 DISTS=uniform,clustered
 SIMQ=20000
@@ -36,16 +37,16 @@ for seed in $SEEDS; do
     for sc in on off; do
       # kd comparison: box sides .001 .01 .1 (aspect 1, 10, 100), balls, nn, locate, updates; kd-tree rows included
       $BENCH --mode kd --n $NS --dist $DISTS --query-mode $qmode --kd-leaf "$LEAF" --shortcut $sc --seed "$seed" \
-        --pin "$PIN" --out "$OUT" --label "step2 kd shortcut-$sc $qmode seed $seed"
+        --pin "$PIN" --out "$OUT" --label "${PREFIX:-}step2 kd shortcut-$sc $qmode seed $seed"
       # per-result time, cycles, branch misses; boxes of side .001 .01 .1 and 1 (the whole domain)
       $BENCH --mode walk --n $NS --dist $DISTS --query-mode $qmode --shortcut $sc --seed "$seed" \
-        --pin "$PIN" --out "$OUT" --label "step2 walk shortcut-$sc $qmode seed $seed"
+        --pin "$PIN" --out "$OUT" --label "${PREFIX:-}step2 walk shortcut-$sc $qmode seed $seed"
     done
   done
 done
 
 # Simulated misses of range queries on the tower32 layout (always the walk; see above), L1/L2/L3 and ideal cache.
-for rf in 0.001 0.01 0.1; do
+[ -n "${NOSIM:-}" ] || for rf in 0.001 0.01 0.1; do
   $BENCH --mode sim --variant tower32 --alloc arena --op range --range-frac "$rf" --n $NS --dist $DISTS \
     --query-mode data --sim-queries $SIMQ --out "$OUT" --label "step2 sim range-frac $rf"
   sleep 1  # result files are named by the second

@@ -1,6 +1,6 @@
 # Plan for the rest of the term
 
-Draft of 2026-11-20 to iterate on. **Status 2026-11-22:** steps 0 to 3 are run and written up (findings: "Updates: which half is slow", "Separating the whole-cell shortcut", "A real point set: GeoNames"); step 4's code is in, its drawing is not yet checked in a browser. Open items are in `docs/handoff-2026-11-22.md`. The report's "Plan for the rest of the term" and `docs/open-questions.md` hold the
+Draft of 2026-11-20 to iterate on. **Status 2026-11-22:** steps 0 to 3 are run and written up (findings: "Updates: which half is slow", "Separating the whole-cell shortcut", "A real point set: GeoNames"); step 4's code is in, its drawing is not yet checked in a browser. Extra builds since: the tombstone variant, the NYC taxi set and the shortcut-rule fix that its window result exposed (findings: "Why the taxi windows did not win"). Open items are in `docs/handoff-2026-11-22.md`. The report's "Plan for the rest of the term" and `docs/open-questions.md` hold the
 older list; this file replaces the order. Findings stay in `docs/findings.md`.
 
 ## 0. Run the long jobs on the PC server

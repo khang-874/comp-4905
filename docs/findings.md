@@ -1071,8 +1071,123 @@ brackets; 100,000 points in the second line):
   (uniform 0.35, zipf 0.45) and not for one dense city.
 - The nearest-neighbour, small-window and heat-map conclusions hold on both sets.
 
-**Does not show: why.** We did not investigate. The set spans 0.18 percent of the domain per axis (the windows' side is
+**Does not show: why.** *(Answered the same day: the shortcut never fired on this set because of how its rule counted
+points. See "Why the taxi windows did not win", next; the paragraph below is what we knew before.)* We did not investigate. The set spans 0.18 percent of the domain per axis (the windows' side is
 under 0.05 percent of the domain, so the file records 0.0), and its points are street-aligned; both are candidate
 explanations for the whole-cell shortcut not firing, and neither is tested (a run with `--shortcut off` on this set would
 show whether the shortcut is involved at all). The move radius is a fixed fraction of the domain, about 6 km here, coarse
 for one city; the moving-points row is therefore not comparable with GeoNames. Two seeds, no counters, one city, one year.
+
+## Why the taxi windows did not win
+
+Measured and fixed 2026-11-22 on the PC (`khang-tran-pc`, i5-10500, governor `powersave`, no counters), `--mode app`,
+tower32 against nanoflann (leaf 20), pinned to CPU 0, 1,000,000 points unless stated. Command: `scripts/run_occ_rule.sh`
+(`RULE=old BENCH=<binary built before the change>` for the six old-rule controls, then `RULE=new`); the replay below is
+`scripts/window_decomposition.py`; the altered copies are `scripts/taxi_controls.py`. Files: `occ-rule old ...` (6) and
+`occ-rule new ...` (17), the `occ-rule *` family. Every answer agrees with the kd-tree's (0 mismatches in all 23 files).
+
+**Question.** On the NYC taxi pickups the quadtree's win on large windows disappeared (ratio 0.96, GeoNames 0.33),
+and the 10 percent approximation, 14 times faster than exact on GeoNames, was 10 percent slower. Was the data wrong, or
+the tree?
+
+**The data is valid.** 2,000,000 distinct cells, all inside the New York area once converted back to longitude and
+latitude (the file's y grows northward, so latitude comes out mirrored; the shape is the same and a quadtree does not
+care). It is unusual in two ways. It lies in a patch 0.18 percent of the domain wide (a box of 7.7 million cells on the
+4.3 billion grid, 2^22.9), and 90 percent of it falls in about 1 percent of that box (Manhattan). And it sits on a
+lattice: only 115,904 distinct x values and 138,397 distinct y values among the 2,000,000 points, 12 cells apart in x and
+16 in y (taxi GPS is rounded to 1e-6 degree).
+
+**Three copies pull the explanations apart.** Ratio of tower32's time to the kd-tree's, window of about 10,000 points
+(side 2.3e-5 of the domain on the taxi set, 1.3e-2 on the stretched copies):
+
+| point set | shortcut on, old rule | shortcut off | shortcut on, new rule |
+|---|---|---|---|
+| taxi | 0.97 | 0.97 | **0.28** |
+| taxi stretched to fill the grid (x557) | 0.71 | 0.98 | **0.28** |
+| taxi moved off the lattice | 0.97 | not run | **0.27** |
+| stretched and off the lattice | 0.70 | not run | **0.29** |
+
+- **The lattice is not the cause** (off the lattice the ratio is the same, 0.97 old rule, 0.27 new).
+- **The shortcut is the cause.** With it off, every copy is 0.97 to 0.98, the same as the original: the original taxi
+  set was not using it at all. With it on, the stretched copy was already faster (0.71) under the old rule, without any
+  change to the set's shape, only its size.
+- **Why size mattered: the rule that decides when the shortcut applies.** `report_all` answers a cell from the sorted
+  arrays only if the cell "would hold at least 8 points if the points were spread evenly over the domain"
+  (`kScanMin`, "Reporting a whole cell as one run of the Morton order"). That counts the *domain*, not the data. A city
+  occupies a millionth of it, so a cell of the size a window needs expects almost no points and never qualifies, though
+  the cell may hold hundreds of thousands. A first fix measured against the smallest cell containing all the points
+  (level 24 here) changed nothing (139,844 ns against 140,470), because the points are not even spread inside it either.
+- **Replaying the window outside the tree** (`scripts/window_decomposition.py`, 60 windows per file): on all three point
+  sets the walk is the same, about 800 cells visited and 250 whole cells per window, and 92 to 94 percent of the reported
+  points lie in whole cells holding at least 8 points (the most any rule could answer from the arrays). What differs is
+  the share the old rule answered from them: **GeoNames 75 percent, stretched taxi 35, taxi 0.**
+
+**The change.** `bulk_build` now counts, for each level, the cells that hold a point (one pass over the sorted keys:
+two neighbours are in different cells of level k exactly when their xor has more than 2k bits), and a cell is answered
+from the arrays if the occupied cells of its level average at least 8 points. For uniform points this is the old rule;
+for clustered ones it follows the clusters; it needs no scale and no position. Replayed share of the points answered
+from the arrays: taxi 94 percent, stretched taxi 90, GeoNames 92. Decision 2026-11-22.
+
+**Effect** (ratio to the kd-tree; old rule from the `geoapp *` files, new rule from `occ-rule new` ones, two seeds):
+
+| window of about 10,000 points | 1,000,000 old | 1,000,000 new | 100,000 old | 100,000 new |
+|---|---|---|---|---|
+| NYC taxi | 0.96 | **0.28, 0.27** | 1.46 | **0.45, 0.44** |
+| GeoNames | 0.35, 0.32 | **0.25, 0.23** | 0.52 | **0.41, 0.41** |
+| zipf (generated) | 0.48, 0.43 | **0.25, 0.23** | 0.17, 0.32 | **0.15, 0.22** |
+| uniform (generated) | 0.35, 0.35 | 0.35, 0.36 | 0.56, 0.54 | 0.56, 0.54 |
+
+The 10 percent approximation now also works on the taxi set (11,075 and 11,171 ns, 13 times faster than the kd-tree's
+145,000 to 158,000, against 162,000 before). Windows of about 1,000 points: taxi 0.97 to 0.58, GeoNames 0.87 to 0.63 at
+1,000,000 points. Uniform points are unchanged (as they should be), and the other rows of the application comparison
+(nearest neighbour, eps-neighbourhood, heat map, moving points) are within noise of the earlier runs.
+
+**What this changes for earlier results.**
+- Every **timing** of tower32 on a **non-uniform** point set made before this change used the old rule: the five-new
+  -distributions comparison (large boxes), the `geoapp` runs, and the update and overlay runs on clustered sets. Their
+  large-window and large-box numbers are conservative; they are not wrong, and the files are unchanged. Uniform runs
+  (including the tombstone and churn runs) are unaffected. Re-run before quoting a clustered-set figure.
+- **Simulated miss counts are unaffected** (the traced tree has no sorted arrays), so the layout findings stand. Hardware
+  counters of range queries on clustered sets would be affected; none exist.
+- The report's claim "the quadtree wins large windows" now holds on all four sets tried (GeoNames, taxi, zipf, uniform),
+  **by a margin that depends on one rule that we had set to a guess** (threshold 8, unchanged, never tuned).
+
+**Does not show.** Why the heat map (counting 32 x 32 cells, ratio 1.2 to 1.3) did not move; we did not look. That the threshold 8 is right for the new rule: only one value was run. That a
+kd-tree could not use the same trick (it could keep counts per node, which nanoflann as shipped does not). Two seeds, one
+machine, one city, no counters, a governor on `powersave`. The occupied-cell counts are made at the build and not updated
+by inserts and erases; the arrays are dropped after n/64 updates, so they are stale only until then.
+
+## Timings re-run under the occupied-cell rule
+
+Run 2026-11-22 on the PC after the change in "Why the taxi windows did not win", with `scripts/run_rerun_clustered.sh`
+(`step1`, `step2 kd` and `step2 walk` as `scripts/run_step1.sh` and `run_step2.sh`, then the five distributions of
+"Five more point distributions against the kd-tree" on the PC). Files: `rerun step1 overlay *` (24), `rerun step2 kd *`
+(8), `rerun step2 walk *` (8), `rerun kddist *` (4). The old files are untouched; the `geoapp` runs were redone as
+`occ-rule new` (above). Not redone: the laptop runs (`kd3` to `kd1m`, `kddist`), which stay as the old-rule record, and
+the simulated runs (`step2 sim`), which the rule does not touch.
+
+**Large boxes on clustered points.** Ratio of tower32's time to the kd-tree's, 1,000,000 points, queries at stored
+points, shortcut on, mean of 2 seeds (PC, old rule to new rule):
+
+| box | clustered | uniform |
+|---|---|---|
+| side 0.01, aspect 1 | 0.71 to **0.43** | 1.19 to 1.19 |
+| side 0.1, aspect 1 | 0.05 to 0.04 | 0.34 to 0.35 |
+| side 0.1, aspect 100 | 0.48 to **0.31** | 0.92 to 0.92 |
+
+**The five distributions on the PC, new rule** (same ratio, 1,000,000 points, 2 seeds): side 0.01 aspect 1 / side 0.1
+aspect 1 / side 0.1 aspect 100. exponential 0.59 / 0.09 / 0.40; gaussian 0.80 / 0.15 / 0.55; grid 1.27 / 0.34 / 0.89;
+ring 0.24 / 0.05 / 0.20; zipf 0.38 / 0.04 / 0.28. The grid, which has no clusters, behaves like uniform (the quadtree
+still loses the thin and the medium boxes); the others win everywhere except the gaussian's medium box, and the win
+grows with how clustered the set is.
+
+**Updates are unchanged** (as they should be: the rule only picks how a whole cell is answered). Erase and insert of
+tower32 with the overlay on, mean of 3 seeds, old to new: clustered 100,000 points 518 to 515 and 388 to 363 ns,
+1,000,000 points 980 to 973 and 710 to 682; uniform 488 to 490 and 361 to 343, 943 to 941 and 686 to 656. So the
+"Updates: which half is slow" numbers stand.
+
+**Does not show.** The table compares the PC with itself (old and new rule on one machine); the five-distribution
+numbers have no old-rule PC counterpart, only the laptop's, and are not subtracted from them. Two seeds, no counters,
+`powersave`. The `step2` shortcut-off and walk-profile files were re-run but not tabulated here; the walk profile's
+per-result cost on clustered sets is where a further effect would show.
+

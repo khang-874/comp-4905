@@ -28,6 +28,7 @@
 // With Tombstone = false every dead-mark branch is a compile-time constant and the code is the tower32 code.
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cassert>
 #include <cmath>
@@ -624,6 +625,12 @@ class Compact32Impl {
         scan_pts_ = P;
         scan_keys_.resize(m);
         for (std::size_t g = 0; g < m; ++g) scan_keys_[g] = morton(P[g]);
+        // How many cells of each level hold a point: two neighbouring keys are in different cells of level k exactly
+        // when their xor has more than 2k bits, so one pass over the sorted keys counts them all.
+        std::array<std::size_t, 2 * kCoordBits + 2> longer{};  // longer[b]: neighbours whose xor has at least b bits
+        for (std::size_t g = 1; g < m; ++g) ++longer[static_cast<std::size_t>(std::bit_width(scan_keys_[g - 1] ^ scan_keys_[g]))];
+        for (int b = 2 * kCoordBits - 1; b >= 0; --b) longer[static_cast<std::size_t>(b)] += longer[static_cast<std::size_t>(b) + 1];
+        for (int k = 0; k <= kCoordBits; ++k) scan_occ_[static_cast<std::size_t>(k)] = 1 + longer[static_cast<std::size_t>(2 * k + 1)];
       }
     }
   }
@@ -1135,9 +1142,11 @@ class Compact32Impl {
   void report_all(Ref root, std::size_t& count, std::vector<Point<D>>* out) const {
     if constexpr (kScan) {
       // Two binary searches cost more than walking a small subtree, so only a cell that would hold at least
-      // kScanMin points if the points were spread evenly over the domain is answered from the arrays.
+      // kScanMin points on average, counting only the cells of its level that hold any point (scan_occ_), is answered
+      // from the arrays. Counting the whole domain instead (an even spread) gave the same rule for uniform points,
+      // but a set in a small corner of the domain, or a clustered one, never qualified: docs/findings.md, "NYC taxi".
       const auto h = mem_.known(root);
-      if (!scan_keys_.empty() && (size_ >> (2 * (kCoordBits - h.k))) >= kScanMin) {
+      if (!scan_keys_.empty() && size_ >= kScanMin * scan_occ_[static_cast<std::size_t>(std::min<int>(h.k, kCoordBits))]) {
         // The points under a cell are one run of the Morton order: the cell is [corner, corner + 2^k) on each axis.
         const std::uint64_t lo_key = morton(h.corner);
         const std::uint64_t hi_key = h.k >= 32 ? ~std::uint64_t{0} : lo_key + ((std::uint64_t{1} << (2 * h.k)) - 1);
@@ -1339,6 +1348,7 @@ class Compact32Impl {
   // cell by two binary searches and a copy (D = 2, untraced trees only). Updates since the build are kept beside them
   // (see note_insert) until there are too many, when the arrays are dropped.
   bool overlay_ = true;
+  std::array<std::size_t, kCoordBits + 1> scan_occ_{};  // per level, the cells holding a point of scan_pts_ at the build
   std::vector<std::uint64_t> scan_keys_;
   std::vector<Point<D>> scan_pts_;
   std::vector<std::uint32_t> dead_;      // indices into scan_keys_ of erased points, sorted
