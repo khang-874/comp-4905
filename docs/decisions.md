@@ -29,7 +29,7 @@ quantised to 24 bits (`x >> 8`, exact in a float) and a box or ball may include 
 point, so erase removes one index from its leaf and drops the voxel when empty (a small subclass exposes
 `findLeafAtPoint`). Headers are vendored (`backend/third_party/pcl`, 500 files, 6.6 MB: PCL, Eigen, Boost pieces) so no
 root or system package is needed, as for nanoflann; `pcl::console::print` is stubbed. Only `bench/pcl_octree.cpp`
-includes PCL. Not wired into the web page yet; the kd tab ignores `pcl` rows.
+includes PCL. The kd tab draws PCL as a second bar per row (its time over the kd-tree's).
 **Evidence:** `tests/test_pcl_octree.cpp` (brute force: nn, box, ball, erase, insert); findings, "The skip quadtree
 against PCL's octree"; files `pcl kd *`, `pcl depth *`.
 **Revisit if:** the page should show PCL; or a PCL quadtree turns up.

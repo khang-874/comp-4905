@@ -236,6 +236,26 @@ describe("tombstone rows of the kd comparison", () => {
   });
 });
 
+describe("pcl rows of the kd comparison", () => {
+  const rows = [
+    row("locate", "find a stored point", "sqt", "", 100),
+    row("locate", "find a stored point", "kd", "nearest at distance 0", 50),
+    row("locate", "find a stored point", "pcl", "nearest at distance 0", 400),
+    row("locate", "find a stored point", "pcl", "voxel occupied (isVoxelOccupiedAtPoint)", 10),
+  ];
+
+  it("shows the first pcl row of an operation beside the others, and leaves the ratio alone", () => {
+    const sources = [source([kdRun("uniform", "data", 20, rows)])];
+    const [c] = kdCompare(sources, kdEntries(sources)[0].key);
+    expect([c.sqt, c.kd, c.pcl, c.ratio]).toEqual([100, 50, 400, 2]);
+  });
+
+  it("has no pcl value where the file has none", () => {
+    const sources = [source([kdRun("uniform", "data", 20, rows.slice(0, 2))])];
+    expect(kdCompare(sources, kdEntries(sources)[0].key)[0].pcl).toBeUndefined();
+  });
+});
+
 describe("mixed workload", () => {
   const run = (rows: MixedRow[]) =>
     ({

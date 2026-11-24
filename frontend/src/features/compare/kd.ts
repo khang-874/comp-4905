@@ -160,6 +160,7 @@ export interface KdCell {
   sqt: number; // ns per operation, mean over the runs (seeds)
   tomb?: number; // the tombstone tree ("sqt tombstone" rows, first rebuild threshold of the run), where the file has them
   kd: number;
+  pcl?: number; // PCL's octree ("pcl" rows, first row of the run for the operation), where the file has them
   ratio: number; // sqt / kd: below 1 the quadtree is faster
   results?: number;
   queries?: number; // how many queries (updates for the update row) each time was measured over
@@ -170,6 +171,10 @@ export interface KdCell {
 // its own rows; the first one in the run is the one shown. Rows of the other structures are not touched by them.
 export const TOMBSTONE = "sqt tombstone";
 
+// PCL's octree (sqt_bench --mode kd --pcl on). A run has several PCL rows for some operations (locate, nearest
+// neighbour); the first one is the exact search, which is the one shown.
+export const PCL = "pcl";
+
 // The quadtree row that stands for a query: exact (eps 0) where there is an eps, and for balls the ball query.
 const wanted = (r: KdRow) =>
   r.structure === "sqt" &&
@@ -179,7 +184,16 @@ const wanted = (r: KdRow) =>
 export function kdCompare(sources: Source[], key: string | undefined): KdCell[] {
   const acc = new Map<
     string,
-    { group: string; what: string; sqt: number[]; tomb: number[]; kd: number[]; results: number[]; queries: number[] }
+    {
+      group: string;
+      what: string;
+      sqt: number[];
+      tomb: number[];
+      pcl: number[];
+      kd: number[];
+      results: number[];
+      queries: number[];
+    }
   >();
   const matching = kdRuns(sources).filter((m) => m.key === key);
   for (const { run } of matching) {
@@ -187,10 +201,27 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
     const first = new Set<string>();
     for (const r of run.kd.rows) {
       const id = `${r.group}|${r.what}`;
-      const side = wanted(r) ? "sqt" : r.structure === "kd" ? "kd" : r.structure === TOMBSTONE ? "tomb" : undefined;
+      const side = wanted(r)
+        ? "sqt"
+        : r.structure === "kd"
+          ? "kd"
+          : r.structure === TOMBSTONE
+            ? "tomb"
+            : r.structure === PCL
+              ? "pcl"
+              : undefined;
       if (!side || first.has(`${id}|${side}`)) continue; // the first matching row of this run
       first.add(`${id}|${side}`);
-      const a = acc.get(id) ?? { group: r.group, what: r.what, sqt: [], tomb: [], kd: [], results: [], queries: [] };
+      const a = acc.get(id) ?? {
+        group: r.group,
+        what: r.what,
+        sqt: [],
+        tomb: [],
+        pcl: [],
+        kd: [],
+        results: [],
+        queries: [],
+      };
       a[side].push(r.ns_per_op);
       if (side === "kd" && r.results_per_op !== undefined) a.results.push(r.results_per_op);
       if (side === "kd" && r.queries !== undefined) a.queries.push(r.queries);
@@ -209,6 +240,7 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
       sqt,
       tomb: a.tomb.length ? mean(a.tomb) : undefined,
       kd,
+      pcl: a.pcl.length ? mean(a.pcl) : undefined,
       ratio: sqt / kd,
       results: a.results.length ? mean(a.results) : undefined,
       queries: a.queries.length ? Math.round(mean(a.queries)) : undefined,

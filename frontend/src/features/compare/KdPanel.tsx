@@ -15,6 +15,8 @@ import { KdRunner } from "./KdRunner";
 
 const FASTER = SERIES[0];
 const SLOWER = SERIES[1];
+const PCL_COLOR = SERIES[3];
+const clampLog = (r: number) => Math.log2(Math.min(16, Math.max(1 / 16, r)));
 const TICKS = [-4, -3, -2, -1, 0, 1, 2, 3, 4]; // log2 of the ratio
 const tickLabel = (v: number) => (v === 0 ? "1" : v > 0 ? `${2 ** v}×` : `1/${2 ** -v}`);
 
@@ -32,7 +34,12 @@ export function KdPanel({ sources }: { sources: Source[] }) {
   const resolved = current && kdResolve(current, pick);
   const key = resolved?.entry?.key;
   const cells = useMemo(() => kdCompare(sources, key), [sources, key]);
-  const data = cells.map((c) => ({ ...c, x: Math.log2(Math.min(16, Math.max(1 / 16, c.ratio))) }));
+  const data = cells.map((c) => ({
+    ...c,
+    x: clampLog(c.ratio),
+    xp: c.pcl === undefined ? undefined : clampLog(c.pcl / c.kd),
+  }));
+  const hasPcl = data.some((c) => c.pcl !== undefined);
   const config: ChartConfig = { x: { label: "time ratio" } };
   const tick = { fontSize: 11, fill: INK_2 };
 
@@ -97,12 +104,13 @@ export function KdPanel({ sources }: { sources: Source[] }) {
             Time of the skip quadtree (tower32, built in one pass, exact answers) divided by the kd-tree’s, from the
             same queries on the same points. Box and ball sizes are fractions of the width of the whole space (width ×
             height, or across), and the area is a fraction of its area. Left of 1 the quadtree is faster. The kd-tree is
-            nanoflann as shipped, only its leaf size is tuned. Bars are cut at 16×.
+            nanoflann as shipped, only its leaf size is tuned. Bars are cut at 16×. Where the file has PCL’s octree (2D
+            points at z = 0), a second bar gives its time over the kd-tree’s.
           </div>
           <ChartContainer
             config={config}
             className="aspect-auto w-full"
-            style={{ height: 34 + data.length * 30 }}
+            style={{ height: 34 + data.length * (hasPcl ? 44 : 30) }}
             aria-label="Time ratio per query"
           >
             <BarChart
@@ -166,6 +174,12 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                           <div>
                             quadtree <b>{fmt(c.sqt)}</b> ns, kd-tree <b>{fmt(c.kd)}</b> ns
                           </div>
+                          {c.pcl !== undefined && (
+                            <div>
+                              PCL octree <b>{fmt(c.pcl)}</b> ns (ratio to the kd-tree <b>{(c.pcl / c.kd).toFixed(2)}</b>
+                              )
+                            </div>
+                          )}
                           {c.tomb !== undefined && (
                             <div>
                               tombstone variant <b>{fmt(c.tomb)}</b> ns (ratio to the kd-tree{" "}
@@ -189,6 +203,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                   <Cell key={`${c.group}|${c.what}`} fill={c.ratio < 1 ? FASTER : SLOWER} />
                 ))}
               </Bar>
+              {hasPcl && <Bar dataKey="xp" isAnimationActive={false} barSize={14} fill={PCL_COLOR} />}
             </BarChart>
           </ChartContainer>
           <Legend
@@ -196,6 +211,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
             items={[
               { color: FASTER, label: "quadtree faster" },
               { color: SLOWER, label: "kd-tree faster" },
+              ...(hasPcl ? [{ color: PCL_COLOR, label: "PCL octree (second bar, its time over the kd-tree’s)" }] : []),
             ]}
           />
         </>
