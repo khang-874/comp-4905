@@ -18,6 +18,22 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-11-24  PCL's octree joins the kd comparison, as vendored headers, on planar data
+
+**Decided:** `--mode kd` also runs PCL 1.14.1's `OctreePointCloudSearch` (`--pcl on|off`, `--pcl-depth N`, default on,
+auto depth about `--kd-leaf` points per leaf). The same queries, counts checked against nanoflann's.
+**Why:** the question was how a widely used octree library compares. PCL has an octree and no
+quadtree, so the 2D points go in with z = 0 (4 of 8 child slots used). PCL points are float32, so coordinates are
+quantised to 24 bits (`x >> 8`, exact in a float) and a box or ball may include points up to 255 units outside it
+(6e-8 of the domain); counts are compared with the kd-tree's and the differences are reported. PCL cannot remove one
+point, so erase removes one index from its leaf and drops the voxel when empty (a small subclass exposes
+`findLeafAtPoint`). Headers are vendored (`backend/third_party/pcl`, 500 files, 6.6 MB: PCL, Eigen, Boost pieces) so no
+root or system package is needed, as for nanoflann; `pcl::console::print` is stubbed. Only `bench/pcl_octree.cpp`
+includes PCL. Not wired into the web page yet; the kd tab ignores `pcl` rows.
+**Evidence:** `tests/test_pcl_octree.cpp` (brute force: nn, box, ball, erase, insert); findings, "The skip quadtree
+against PCL's octree"; files `pcl kd *`, `pcl depth *`.
+**Revisit if:** the page should show PCL; or a PCL quadtree turns up.
+
 ## 2026-11-22  A second real point set: NYC taxi pickups, sampled by time window, same conversion
 **Decided:** the second real set for `--mode app` is the 2014 NYC yellow-taxi pickup positions (NYC Open Data
 `gkne-dk5s`), converted by `scripts/prepare_nyctaxi.py` the way GeoNames is: Web Mercator onto the 2^32 grid, hash-ordered

@@ -1519,3 +1519,87 @@ other sets' (1e-6 against 0.001 of the domain), and range rows depend on how man
 `performance` governor; I did not check what else ran on the machine. The simulated columns of this
 table come from `--mode both` and use the machine model; the 4 percent run-to-run noise of the simulator
 applies (an arena base address moves the set mapping), so differences below 5 percent are nothing.
+
+## The skip quadtree against PCL's octree
+
+Measured 2026-11-24 on the PC (`khang-tran-pc`, i5-10500, governor `performance`, `perf_event_paranoid` 1), pinned to CPU 2,
+`--mode kd`, tower32 (shortcut on, `bulk_build`) against nanoflann (leaf 20) and PCL 1.14.1 `OctreePointCloudSearch`.
+Command: `scripts/run_pcl.sh 2`; tables: `python3 -I scripts/pcl_table.py [data|uniform]`. Files: `pcl kd data|uniform seed
+1|2` (7 distributions, 100,000 and 1,000,000 points each; 4 files) and `pcl depth *` (13 files). Tables below are the mean of
+the two seeds, queries taken from the data, 1,000,000 points, unless stated. Memory of each command was capped at 4 GB.
+
+**Question.** How does a widely used octree library, PCL's, compare with the skip quadtree, as nanoflann did?
+
+**What was compared.** PCL has an octree and no quadtree (the `2d` module is for images). The 2D points are put in with
+z = 0, so each branch uses 4 of its 8 child slots; that costs PCL some memory but is how its users would index planar data.
+PCL points are float32, so every coordinate and query is quantised to its top 24 bits (`x >> 8`, exact in a float): a box or
+ball may take in points up to 255 units (6e-8 of the domain) beyond its edge. In the 50 sampled box and ball queries per
+scenario, PCL's count differed from nanoflann's in 0 to 2 percent of the cases at 100,000 points (uniform 0) and up to 5 percent
+at 1,000,000 points on clustered sets (summed over scenarios: uniform 2, clustered 27, gaussian 35, exponential 58, grid 0, ring
+14, zipf 34), always from this edge; the skip quadtree has 0 mismatches against nanoflann in these runs. PCL has no call that removes one
+point, so `erase` finds the leaf, takes the index out and drops the voxel if it is empty; `insert` appends to its cloud (the
+cloud keeps dead entries). The depth is the octree's one parameter (the leaf voxel is 2^(24 - depth) wide); the automatic
+choice gives about 20 points per leaf **if the points were spread evenly**: depth 6 at 100,000 and 8 at 1,000,000.
+Decision 2026-11-24.
+
+**Times**, ns per operation, skip quadtree (sqt) / nanoflann (kd) / PCL at the automatic depth 8:
+
+| set | locate | nn | box side .01 | box side .1 | ball diam .01 | erase+insert pair |
+|---|---|---|---|---|---|---|
+| uniform | 446 / 453 / 1,903 | 848 / 453 / 1,895 | 4,112 / 3,434 / 5,109 | 48,816 / 142,420 / 236,319 | 4,597 / 2,844 / 5,808 | 799 / 572 / 258 |
+| clustered | 463 / 498 / 38,259 | 941 / 500 / 38,098 | 32,263 / 74,634 / 104,184 | 54,087 / 1,245,903 / 1,190,426 | 37,744 / 55,205 / 112,147 | 839 / 616 / 508 |
+| ring | 487 / 502 / 55,487 | 985 / 498 / 55,327 | 15,269 / 62,405 / 74,492 | 28,506 / 610,782 / 575,186 | 19,824 / 49,404 / 78,231 | 875 / 596 / 662 |
+| zipf | 481 / 501 / 60,750 | 924 / 497 / 61,081 | 39,226 / 102,267 / 150,890 | 56,722 / 1,681,574 / 1,509,760 | 45,304 / 75,774 / 163,023 | 833 / 622 / 647 |
+
+The other sets (gaussian, exponential, grid) and the 100,000-point sizes are in `pcl_table.py`'s output and follow the same
+pattern. Time of PCL divided by the skip quadtree's, at 1,000,000 points (the large locate and nearest-neighbour
+ratios on clustered sets come from the automatic depth, see below):
+
+| | locate | nn | box .01 | box .1 | ball .01 | ball .1 | update pair |
+|---|---|---|---|---|---|---|---|
+| uniform, grid | 4.3 | 2.2 | 1.2 to 1.3 | 4.8 to 5.0 | 1.3 | 3.5 to 3.6 | 0.32 to 0.33 |
+| gaussian, exponential | 15 to 43 | 7 to 21 | 1.7 to 2.4 | 7 to 11 | 1.6 to 2.3 | 5 to 9 | 0.30 to 0.43 |
+| clustered, ring, zipf | 83 to 126 | 40 to 66 | 3.2 to 4.9 | 20 to 27 | 3.0 to 4.0 | 16 to 20 | 0.6 to 0.78 |
+
+- **At 1,000,000 points PCL is slower than the skip quadtree on every query, at the automatic depth, on every set; it is
+  faster only at updates and builds.** At 100,000 points on uniform and grid it is level with the quadtree on boxes and
+  balls (0.74 to 1.06 times its time; slower on locate, 5.4, and nearest neighbour, 2.4). Against nanoflann PCL is slower on
+  locate, nearest neighbour, small boxes and balls; on large boxes it is 1.7 times slower on uniform and level on the clustered
+  sets (0.90 to 1.03 times nanoflann's time at box .1).
+- **Large boxes: PCL behaves like nanoflann, not like the quadtree.** Its `boxSearch` only tests whether a voxel overlaps the
+  box; it has no "wholly inside, report everything" step, and it copies each leaf's index vector before testing every
+  point in it. So the whole-cell shortcut (`docs/shortcut.md`) is what separates the quadtree from both libraries on
+  large boxes: 2.9 to 30 times faster than nanoflann at box .1, 4.8 to 27 times faster than PCL.
+- **The automatic depth is wrong for clustered data.** Locate and nearest neighbour take 38 to 61 microseconds on clustered, ring
+  and zipf (against 1.9 on uniform) because a fixed-depth octree puts thousands of points in each dense leaf and scans them. A
+  depth sweep (`pcl depth *`) fixes locate (2.0 to 2.1 microseconds at depth 12, still 4.4 times the quadtree's 0.46) but
+  makes boxes much worse, since a deeper tree visits more voxels per box: box .1 on clustered goes from 1.3 ms (depth 8) to 2.0
+  (10), 7.6 (12) and 16.7 ms (14), build from 72 to 246 ms and memory from 22 to 217 bytes per point. **No depth makes PCL
+  competitive with the quadtree on a clustered set**: the best of each operation over the swept depths is still 4.3 to
+  4.4 times the quadtree's time for locate, 2.8 to 4.5 times for box .01 and 20 to 25 times for box .1 (clustered, zipf, ring). The skip quadtree needs no parameter for this.
+- **Uniform data, depth swept** (6 to 10): locate 11.7 microseconds at 6 down to 1.6 at 9; box .1 157 microseconds at 6 up to 1,105 at 10; box .01 5.1
+  at 7 and 8; at its best depth for each operation PCL is 1.2 times the quadtree's time for box .01 and ball .01, 3.2 times for
+  box .1 and 3.6 times for locate. The
+  automatic depth is not the cause of PCL's lag on uniform data.
+- **Where PCL wins: updates and builds.** An erase-insert pair costs 258 ns on uniform (quadtree 799, nanoflann 572): a fixed-depth
+  octree has no balancing, no towers and no key order to maintain; at depth 10 on clustered sets it is 255 to 287 ns. Build is
+  121 ms against 253 (quadtree) and 198 (nanoflann) at 1,000,000 uniform points, and 72 to 83 ms on the clustered sets (at the
+  automatic depth). Memory (the octree plus its float cloud, from `mallinfo2`): 22 to 28 bytes per point against 56 for the quadtree;
+  nanoflann reports 14 (its index only; its caller's array of 16-byte points is not counted, so about 30 in all).
+- **Misses (hardware counters, uniform, 1,000,000 points, queries from the data), per operation: L1d load misses / last-level load
+  misses, quadtree | nanoflann | PCL.** Locate 32.7 | 58.0 | 108.4 / 2.3 | 9.0 | 17.1; box .01 280 | 374 | 507 / 53 | 85 | 116;
+  box .1 5,951 | 17,279 | 24,274 / 1,041 | 3,885 | 6,036. The quadtree has the fewest misses at every operation and PCL the
+  most, in the same order as the times. On clustered data PCL's locate misses are 2,850 L1 and 428 last-level at the automatic depth.
+
+**Does not show.**
+- PCL's other octree classes (`OctreePointCloudPointVector`, `OctreePointCloudSingleOctree`, the double-buffer
+  `Octree2BufBase`) and its kd-tree (FLANN) were not run; only `OctreePointCloudSearch` with its default leaf container.
+- It is the octree used as a quadtree (z = 0, 4 of 8 slots used). A 3D point set would use all 8; not run (3D is simulated only here).
+- Float32 and the 24-bit quantisation are part of PCL's interface, and they make its answers slightly different (the edge counts
+  above), not slower or faster by a known amount.
+- A leaf-size sweep for nanoflann was not repeated (leaf 20 as in the `step2` runs). The depth sweep is seed 1, one query mode,
+  1,000,000 points, and only the sets named; the depths were chosen by hand.
+- No simulated misses for PCL: it cannot be traced (it is not our tree), so there is no simulator figure to compare with the
+  measured one. The update comparison measures our `erase` helper over PCL's API, not a PCL call.
+- The 100,000-point sizes and the `uniform` query mode agree in direction with the table above (`pcl_table.py uniform`;
+  nearest neighbour is 1.6 to 15 times the quadtree's there because uniform queries hit empty space).

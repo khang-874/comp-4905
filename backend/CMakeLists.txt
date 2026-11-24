@@ -47,10 +47,12 @@ FetchContent_MakeAvailable(json httplib)
 find_package(Threads REQUIRED)
 
 # Shared by the bench CLI and the server.
-add_library(sqt_experiment STATIC bench/experiment.cpp bench/kd_compare.cpp bench/walk_profile.cpp
+add_library(sqt_experiment STATIC bench/experiment.cpp bench/kd_compare.cpp bench/pcl_octree.cpp bench/walk_profile.cpp
   bench/mixed_workload.cpp bench/app_workload.cpp)
 target_include_directories(sqt_experiment PUBLIC bench)
 target_include_directories(sqt_experiment PRIVATE third_party/nanoflann)
+# PCL's octree with its Eigen and Boost headers, vendored (third_party/pcl/README.md); SYSTEM keeps their warnings quiet.
+target_include_directories(sqt_experiment SYSTEM PRIVATE third_party/pcl/include)
 target_link_libraries(sqt_experiment PUBLIC sqt_hw nlohmann_json::nlohmann_json)
 
 add_executable(sqt_bench bench/main.cpp)
@@ -74,3 +76,8 @@ add_executable(sqt_tree_dump_tests tests/test_tree_dump.cpp)
 target_include_directories(sqt_tree_dump_tests PRIVATE bench)
 target_link_libraries(sqt_tree_dump_tests PRIVATE sqt_core nlohmann_json::nlohmann_json)
 add_test(NAME tree_dump COMMAND sqt_tree_dump_tests)
+add_executable(sqt_pcl_tests tests/test_pcl_octree.cpp bench/pcl_octree.cpp)
+target_include_directories(sqt_pcl_tests PRIVATE bench)
+target_include_directories(sqt_pcl_tests SYSTEM PRIVATE third_party/pcl/include)
+target_link_libraries(sqt_pcl_tests PRIVATE sqt_core)
+add_test(NAME pcl_octree COMMAND sqt_pcl_tests)

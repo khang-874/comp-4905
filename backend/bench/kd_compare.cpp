@@ -12,6 +12,7 @@
 #include <stdexcept>
 
 #include "experiment.hpp"
+#include "pcl_octree.hpp"
 #include "perf_counters.hpp"
 #include "sqt/compact32_quadtree.hpp"
 
@@ -326,12 +327,30 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     d["build_ms"] = median(kd);
     rows.push_back(s);
     rows.push_back(d);
+    if (cfg.pcl) {
+      std::vector<double> pt;
+      for (int rep = 0; rep < 3; ++rep) {
+        auto t0 = Clock::now();
+        PclOctree o(pts, cfg.pcl_depth, cfg.kd_leaf);
+        pt.push_back(since_ms(t0));
+      }
+      PclOctree o(pts, cfg.pcl_depth, cfg.kd_leaf);
+      json p = b;
+      p["structure"] = "pcl";
+      p["ns_per_op"] = median(pt) * 1e6;
+      p["bytes_per_point"] = o.bytes_per_point();
+      p["build_ms"] = median(pt);
+      p["detail"] = "ms; octree and point cloud, depth " + std::to_string(o.depth());
+      rows.push_back(p);
+    }
   }
 
   Sqt tree(*alloc, tracer, cfg.seed);
     set_switch(tree);
   tree.bulk_build(pts);
   KdStatic kd(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
+  std::unique_ptr<PclOctree> pcl;
+  if (cfg.pcl) pcl = std::make_unique<PclOctree>(pts, cfg.pcl_depth, cfg.kd_leaf);
 
   // ---- exact lookup (queries at stored points) and nearest neighbour
   {
@@ -347,6 +366,14 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
                                  return d2 == 0 ? 1u : 0u;
                                }),
                        qs.size()));
+    if (pcl) {
+      rows.push_back(row("locate", "find a stored point", "pcl", "nearest at distance 0",
+                         measure(pc, qs.size(), [&](std::size_t i) { return pcl->nearest(qs[i]) == 0 ? 1u : 0u; }),
+                         qs.size()));
+      rows.push_back(row("locate", "find a stored point", "pcl", "voxel occupied (isVoxelOccupiedAtPoint)",
+                         measure(pc, qs.size(), [&](std::size_t i) { return pcl->occupied(qs[i]) ? 1u : 0u; }),
+                         qs.size()));
+    }
   }
   {
     auto qs = generate_queries<D>(cfg.query_mode, pts, 20000, cfg.seed + 12);
@@ -357,6 +384,14 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
                          qs.size()));
       rows.push_back(row("nn", "nearest neighbour", "kd", e,
                          measure(pc, qs.size(), [&](std::size_t i) { return kd_nn(kd, qs[i], float(eps)); }),
+                         qs.size()));
+    }
+    if (pcl) {
+      rows.push_back(row("nn", "nearest neighbour", "pcl", "exact (nearestKSearch)",
+                         measure(pc, qs.size(), [&](std::size_t i) { return pcl->nearest(qs[i]) >= 0 ? 1u : 0u; }),
+                         qs.size()));
+      rows.push_back(row("nn", "nearest neighbour", "pcl", "approximate (approxNearestSearch, leaf only)",
+                         measure(pc, qs.size(), [&](std::size_t i) { return pcl->approx_nearest(qs[i]) ? 1u : 0u; }),
                          qs.size()));
     }
   }
@@ -394,6 +429,15 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
       }
       rows.push_back(row("box", name, "kd", "exact",
                          measure(pc, q, [&](std::size_t i) { return kd_box(kd, boxes[i], kout); }), q));
+      if (pcl) {
+        int pm = 0;
+        for (std::size_t i = 0; i < std::min<std::size_t>(q, 50); ++i)
+          pm += pcl->box(boxes[i]) != kd_box(kd, boxes[i], kout);
+        json r = row("box", name, "pcl", "exact (boxSearch)",
+                     measure(pc, q, [&](std::size_t i) { return pcl->box(boxes[i]); }), q);
+        r["mismatch"] = pm;
+        rows.push_back(r);
+      }
     }
 
   // ---- balls of radius s / 2
@@ -433,6 +477,15 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
                        q));
     rows.push_back(row("ball", name, "kd", "exact",
                        measure(pc, q, [&](std::size_t i) { return kd_ball(kd, centres[i], r, kout); }), q));
+    if (pcl) {
+      int pm = 0;
+      for (std::size_t i = 0; i < std::min<std::size_t>(q, 50); ++i)
+        pm += pcl->ball(centres[i], r) != kd_ball(kd, centres[i], r, kout);
+      json rr = row("ball", name, "pcl", "exact (radiusSearch)",
+                    measure(pc, q, [&](std::size_t i) { return pcl->ball(centres[i], r); }), q);
+      rr["mismatch"] = pm;
+      rows.push_back(rr);
+    }
   }
 
   // ---- updates: n erase-insert pairs, then queries on the changed structures
@@ -480,6 +533,21 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     b["ns_per_op"] = kd_ns;
     rows.push_back(a);
     rows.push_back(b);
+    std::unique_ptr<PclOctree> pcl_u;
+    if (cfg.pcl) {
+      pcl_u = std::make_unique<PclOctree>(pts, cfg.pcl_depth, cfg.kd_leaf);
+      t0 = Clock::now();
+      for (std::size_t k = 0; k < pairs; ++k) {
+        pcl_u->erase(live[order[k]]);
+        pcl_u->insert(fresh[k]);
+      }
+      json c = a;
+      c["structure"] = "pcl";
+      c["detail"] = "erase takes one index out of its leaf";
+      c["ns_per_op"] = since_ms(t0) * 1e6 / double(2 * pairs);
+      c["points_after"] = pcl_u->points();
+      rows.push_back(c);
+    }
     for (std::size_t k = 0; k < pairs; ++k) live[order[k]] = fresh[k];
 
     auto qs = generate_queries<D>(cfg.query_mode, live, 20000, cfg.seed + 15);
@@ -491,6 +559,10 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     after("sqt", t);
     rows.push_back(row("after updates", "nearest neighbour", "kd", "logarithmic forest, eps 0",
                        measure(pc, qs.size(), [&](std::size_t i) { return kd_nn(dyn, qs[i], 0.0f); }), qs.size()));
+    if (pcl_u)
+      rows.push_back(row("after updates", "nearest neighbour", "pcl", "exact, after updates",
+                         measure(pc, qs.size(), [&](std::size_t i) { return pcl_u->nearest(qs[i]) >= 0 ? 1u : 0u; }),
+                         qs.size()));
     {
       auto t1 = Clock::now();
       t.rebuild();
@@ -511,7 +583,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
   // the matching query is a nearest-neighbour search at distance 0, since removing by index needs no search.
   {
     const std::size_t pairs = n;
-    std::vector<double> sq_e, sq_i, kd_e, kd_i;
+    std::vector<double> sq_e, sq_i, kd_e, kd_i, pcl_e, pcl_i;
     double clock_ns = 0;
     {
       const int reps = 1000000;
@@ -570,6 +642,21 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
         kd_e.push_back(te / double(pairs) - clock_ns);
         kd_i.push_back(ti / double(pairs) - clock_ns);
       }
+      if (cfg.pcl) {
+        PclOctree o(pts, cfg.pcl_depth, cfg.kd_leaf);
+        double te = 0, ti = 0;
+        for (std::size_t k = 0; k < pairs; ++k) {
+          const auto t0 = Clock::now();
+          o.erase(pts[order[k]]);
+          const auto t1 = Clock::now();
+          o.insert(fresh[k]);
+          const auto t2 = Clock::now();
+          te += ns_between(t0, t1);
+          ti += ns_between(t1, t2);
+        }
+        pcl_e.push_back(te / double(pairs) - clock_ns);
+        pcl_i.push_back(ti / double(pairs) - clock_ns);
+      }
     }
     auto split_row = [&](const char* what, const char* structure, const char* detail, double ns) {
       return json{{"group", "update split"}, {"what", what},       {"structure", structure},
@@ -579,12 +666,20 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     rows.push_back(split_row("erase", "kd", "logarithmic forest, removePoint", median(kd_e)));
     rows.push_back(split_row("insert", "sqt", "ns per insert, in a mixed erase/insert run", median(sq_i)));
     rows.push_back(split_row("insert", "kd", "logarithmic forest, addPoints", median(kd_i)));
+    if (cfg.pcl) {
+      rows.push_back(split_row("erase", "pcl", "one index out of the leaf, empty voxel dropped", median(pcl_e)));
+      rows.push_back(split_row("insert", "pcl", "addPointToCloud", median(pcl_i)));
+    }
     // locate only, over the victims, in the tree before any update
     std::vector<Point<D>> victims;
     for (std::size_t k = 0; k < pairs; ++k) victims.push_back(pts[order[k]]);
     rows.push_back(row("update split", "locate victims", "sqt", "contains, tree not updated",
                        measure(pc, victims.size(), [&](std::size_t i) { return tree.contains(victims[i]) ? 1u : 0u; }),
                        victims.size()));
+    if (pcl)
+      rows.push_back(row("update split", "locate victims", "pcl", "nearest at distance 0, octree not updated",
+                         measure(pc, victims.size(), [&](std::size_t i) { return pcl->nearest(victims[i]) == 0 ? 1u : 0u; }),
+                         victims.size()));
     {
       KdData d3;
       for (const auto& p : pts) d3.pts.push_back({double(p[0]), double(p[1])});
@@ -600,6 +695,8 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
   json out = {{"rows", rows},
               {"n", n},
               {"kd_leaf", cfg.kd_leaf},
+              {"pcl", cfg.pcl},
+              {"pcl_depth", cfg.pcl ? pcl->depth() : 0},
               {"pinned_cpu", pin_cpu},
               {"overlay", cfg.overlay},
               {"shortcut", cfg.shortcut}};

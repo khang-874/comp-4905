@@ -36,6 +36,8 @@ struct RunConfig {
   double eps = 0.1;
   double range_frac = 0.01;  // side of a range query, as a fraction of the domain
   std::size_t kd_leaf = 10;  // leaf size of the nanoflann tree in --mode kd
+  bool pcl = true;           // --mode kd: also run PCL's octree (pcl_octree.cpp)
+  int pcl_depth = 0;         // levels of the PCL octree; 0 = about kd_leaf points per leaf
   bool overlay = true;       // tower32: keep the sorted arrays and the update overlay (kd and mixed modes)
   bool shortcut = true;      // --mode kd and walk: false turns off the tower32 tree's whole-cell shortcut
   // tombstone32: rebuild when this fraction of the level-0 leaves is dead; negative = never. The single-run modes use

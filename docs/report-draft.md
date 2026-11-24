@@ -75,6 +75,8 @@ ASan and UBSan). Details: findings "Compact tree, stage 1", "Compact32 and tower
 
 ### 3.2 The whole-cell shortcut
 
+*(Everything about the shortcut, with the investigation methods, is collected in `docs/shortcut.md`; this section can be a summary of it.)*
+
 A range query that finds a stored cell wholly inside the box does not need to walk it: tower32 keeps the points in
 Morton order in two sorted arrays and answers the cell with one run (`report_all`). This is why large range queries
 are fast (findings "Reporting a whole cell as one run of the Morton order") and **it is a trick, not a layout effect**:
@@ -106,6 +108,11 @@ modes, the sweeps and a small 3D view. See the app section below and `docs/archi
 - **Data.** Generated: uniform, clustered, diagonal, nested, gaussian, exponential, grid, ring, zipf. Real: GeoNames
   (2,000,000 places, Web Mercator; CC BY 4.0) and NYC 2014 yellow-taxi pickups (2,000,000 distinct cells).
   `docs/datasets.md`. **[CHECK]** the taxi licence wording was written by an agent and not verified.
+- **PCL's octree.** PCL 1.14.1 `OctreePointCloudSearch` (it has no quadtree), 2D points at z = 0, coordinates quantised
+  to 24 bits because PCL is float32, leaf voxel from a depth parameter (`--pcl-depth`); vendored headers
+  (`backend/third_party/pcl`). Results: findings "The skip quadtree against PCL's octree". Short version: slower than
+  the quadtree at every query at 1,000,000 points (4 times at locate, 5 to 27 times on large boxes, because it has no
+  whole-box step either), faster at updates (about 3 times) and builds; no depth tuned for clustered data makes it competitive.
 - **The kd-tree.** nanoflann 2.0.1, single-threaded static, leaf size 10 and 20, "as shipped", with the kd-tree
   rebuilt from the live points where the comparison needs a baseline after updates (decision 2026-11-22). **[YOU]**
   the plan asked whether this is acceptable as the comparison; the answer recorded is yes.
@@ -216,7 +223,7 @@ reported), the rebuild thresholds of the tombstone (none dominates).
 - **Known data flaws:** insert rows for seed-dependent distributions (2D zipf, 3D clustered and zipf, and the older
   clustered insert rows) are artifacts, because the inserted points come from another seed's clusters; the first
   GeoNames hardware files are labelled with a wrong n (they hold 2,000,000 points). Both are written in the findings.
-- **Threats to validity [YOU]:** nanoflann as the only kd-tree; no comparison with a space-filling-curve array or an
+- **Threats to validity [YOU]:** nanoflann and PCL's octree (as a quadtree on z = 0) as the only other indexes; no comparison with a space-filling-curve array or an
   R-tree; the quadtree is built with `bulk_build`, a kd-tree build is cheaper (14 to 18 ms against 29 ms at
   100,000 points).
 

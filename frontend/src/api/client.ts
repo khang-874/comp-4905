@@ -197,7 +197,7 @@ export interface KdRow {
   // window | heat map | moves | after moves
   group: string;
   what: string;
-  structure: string; // "sqt", "kd", "sqt rebuilt" or "sqt tombstone"
+  structure: string; // "sqt", "kd", "pcl", "sqt rebuilt" or "sqt tombstone"
   detail: string;
   ns_per_op: number;
   queries?: number; // queries (or updates) timed; 0 for a build
@@ -226,6 +226,8 @@ export interface KdCompare {
   kd_leaf?: number; // nanoflann leaf size; absent in older files (10)
   overlay?: boolean; // tower32 sorted arrays and update overlay were on; absent in older files (on)
   shortcut?: boolean; // tower32's whole-cell shortcut was on (true) or off; absent in older files (on)
+  pcl?: boolean; // PCL's octree rows are present (files from 2026-11-24 on; absent before)
+  pcl_depth?: number; // levels of the PCL octree in that run (0 when it was off)
   pinned_cpu: number;
   rows: KdRow[];
 }

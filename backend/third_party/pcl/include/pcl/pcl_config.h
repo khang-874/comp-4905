@@ -1,0 +1,14 @@
+// Hand-written replacement for the CMake-generated pcl_config.h (PCL 1.14.1 headers used without the build).
+#pragma once
+#define BUILD_Release
+#define PCL_MAJOR_VERSION 1
+#define PCL_MINOR_VERSION 14
+#define PCL_REVISION_VERSION 1
+#define PCL_DEV_VERSION 0
+#define PCL_VERSION_PRETTY "1.14.1"
+#define PCL_VERSION_CALC(MAJ, MIN, PATCH) ((MAJ)*100000+(MIN)*100+(PATCH))
+#define PCL_VERSION PCL_VERSION_CALC(PCL_MAJOR_VERSION, PCL_MINOR_VERSION, PCL_REVISION_VERSION)
+#define PCL_VERSION_COMPARE(OP, MAJ, MIN, PATCH) (PCL_VERSION*10+PCL_DEV_VERSION OP PCL_VERSION_CALC(MAJ, MIN, PATCH)*10)
+#define PCL_INDEX_SIGNED true
+#define PCL_INDEX_SIZE 32
+#define PCL_NO_PRECOMPILE

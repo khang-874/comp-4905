@@ -88,6 +88,9 @@ RunConfig config_from(const json& j, RunConfig cfg = {}) {
   cfg.shortcut = j.value("shortcut", cfg.shortcut);
   cfg.kd_leaf = j.value("kd_leaf", cfg.kd_leaf);
   cfg.overlay = j.value("overlay", cfg.overlay);
+  cfg.pcl = j.value("pcl", cfg.pcl);
+  cfg.pcl_depth = j.value("pcl_depth", cfg.pcl_depth);
+  if (cfg.pcl_depth < 0 || cfg.pcl_depth > 23) throw BadRequest("pcl_depth must be between 0 and 23");
   if (cfg.kd_leaf < 1 || cfg.kd_leaf > 1000) throw BadRequest("kd_leaf must be between 1 and 1000");
   if (cfg.n > kMaxPoints) throw BadRequest("n is too large");
   if (std::string err = validate(cfg); !err.empty()) throw BadRequest(err);

@@ -92,7 +92,7 @@ rejected.
 ### `POST /api/kd`
 The kd-tree comparison of `sqt_bench --mode kd`: the `tower32` tree (built in one pass, arena memory) against nanoflann's
 kd-tree at `n` points (at most 2,000,000), for every combination of `dists` and `query_modes` (`data` or `uniform`; at
-most 8). `kd_leaf` (1 to 1000, default 10) is the kd-tree's leaf size; `overlay` (default true) keeps the tower32 tree's sorted arrays and update overlay, false drops them (CLI `--overlay on|off`; also used by `--mode mixed`); `shortcut` (default true) is the same switch under its other name (the whole-cell shortcut; the arrays are kept only if `overlay` and `shortcut` are both true; CLI `--shortcut on|off`); `seed`, `label` and `save` as for a sweep. Returns
+most 8). `kd_leaf` (1 to 1000, default 10) is the kd-tree's leaf size; `pcl` (default true) adds the rows of PCL's octree (`structure` "pcl"; CLI `--pcl on|off`) and `pcl_depth` (0 to 23, default 0 = about `kd_leaf` points per leaf) is its depth (`--pcl-depth`); `overlay` (default true) keeps the tower32 tree's sorted arrays and update overlay, false drops them (CLI `--overlay on|off`; also used by `--mode mixed`); `shortcut` (default true) is the same switch under its other name (the whole-cell shortcut; the arrays are kept only if `overlay` and `shortcut` are both true; CLI `--shortcut on|off`); `seed`, `label` and `save` as for a sweep. Returns
 a result document with one run per combination, each `{ "config": ..., "kd": ... }` (the `kd` section is described
 under Result files). The run is not pinned to a CPU, so it is noisier than the command line's `--pin`; the server
 does nothing else while it runs (about 6 s per combination at 100,000 points, 35 s at 1,000,000).
@@ -162,8 +162,8 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
 Three more sections are written by `sqt_bench` only (not by the server's sweeps) and drawn on the Results tab:
 
 ```json
-"kd": { "n": 100000, "kd_leaf": 20, "pinned_cpu": 3, "overlay": true, "shortcut": true,
-        "rows": [ { "group": "box", "what": "box side 0.1, aspect 1", "structure": "sqt" | "kd",
+"kd": { "n": 100000, "kd_leaf": 20, "pcl": true, "pcl_depth": 6, "pinned_cpu": 3, "overlay": true, "shortcut": true,
+        "rows": [ { "group": "box", "what": "box side 0.1, aspect 1", "structure": "sqt" | "kd" | "pcl",
                     "detail": "eps 0.0", "ns_per_op": 32537, "results_per_op": 71555, "mismatch": 0 }, ... ] },
 "mixed": { "n": 100000, "pinned_cpu": 3,
            "rows": [ { "what": "box side 0.100", "updates_per_query": 10, "rebuild_every": 1000, "rounds": 2000,

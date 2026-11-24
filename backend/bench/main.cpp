@@ -98,6 +98,8 @@ static void usage() {
       "  --eps X           approximation factor              (default 0.1)\n"
       "  --range-frac X    range query side / domain side    (default 0.01)\n"
       "  --kd-leaf N       nanoflann leaf size in --mode kd  (default 10)\n"
+      "  --pcl on|off      also run PCL's octree in --mode kd  (default on)\n"
+      "  --pcl-depth N     levels of the PCL octree, 0 = about --kd-leaf points per leaf  (default 0)\n"
       "  --overlay on|off  tower32 sorted arrays + update overlay in --mode kd and mixed  (default on)\n"
       "  --shortcut on|off whole-cell shortcut of tower32 in --mode kd, walk, mixed (default on)\n"
       "  --tomb-dead LIST  tombstone32: rebuild when this fraction of the leaves is dead, or 'never' (default 0.5);\n"
@@ -216,6 +218,8 @@ int main(int argc, char** argv) {
                                          {"eps", "0.1"},
                                          {"range-frac", "0.01"},
                                          {"kd-leaf", "10"},
+                                         {"pcl", "on"},
+                                         {"pcl-depth", "0"},
                                          {"overlay", "on"},
                                          {"shortcut", "on"},
                                          {"tomb-dead", "0.5"},
@@ -250,6 +254,12 @@ int main(int argc, char** argv) {
   const auto eps = parse_num<double>("eps", opt["eps"]);
   const auto range_frac = parse_num<double>("range-frac", opt["range-frac"]);
   const auto kd_leaf = parse_num<std::size_t>("kd-leaf", opt["kd-leaf"]);
+  if (opt["pcl"] != "on" && opt["pcl"] != "off") {
+    std::fprintf(stderr, "--pcl must be on or off\n");
+    return 2;
+  }
+  const auto pcl_depth = parse_num<int>("pcl-depth", opt["pcl-depth"]);
+  if (pcl_depth < 0 || pcl_depth > 23) bad_value("pcl-depth", std::to_string(pcl_depth));
   if (opt["overlay"] != "on" && opt["overlay"] != "off") {
     std::fprintf(stderr, "--overlay must be on or off\n");
     return 2;
@@ -320,6 +330,8 @@ int main(int argc, char** argv) {
             cfg.eps = eps;
             cfg.range_frac = range_frac;
             cfg.kd_leaf = kd_leaf;
+            cfg.pcl = opt["pcl"] == "on";
+            cfg.pcl_depth = pcl_depth;
             cfg.overlay = overlay;
             cfg.shortcut = shortcut;
             cfg.tomb_dead = tomb_dead;
