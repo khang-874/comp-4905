@@ -93,6 +93,23 @@ scripts/                   small checks run by `make test` (`check_results.py`)
   known gaps. Read it before interpreting or presenting results.
 - Result files are data. Do not edit or delete files in `results/` unless asked.
 
+## Running long benchmarks (lessons from two failed runs)
+
+- **Cap the memory of every benchmark command** (`(ulimit -v 8000000; sqt_bench ...)`, as `scripts/run_step5_hw.sh`
+  does). The simulator keeps the whole trace of a run in memory. A range box that returns many points makes it
+  enormous: 20,000 queries of a box holding 100,000 points need tens of GB. Without a cap the kernel kills the
+  whole Claude Code session (2026-11-23, the taxi range rows) and the files of the run in progress are lost; with a
+  cap the command stops with `std::bad_alloc` and the rest goes on. Do not restart a command that was killed for
+  memory without asking; find out why first.
+- **Size a box to the data, not to the domain.** The side is a fraction of the 2^32 domain; a city fills 0.2 percent
+  of it, so the fraction that returns about 100 points on uniform data (0.001) returns everything on the taxi set
+  (use 1e-6 there). Test one command with `--sim-queries 200` and `/usr/bin/time -v` (max RSS) before a loop.
+- **Check what a flag really did before labelling a run with it.** `--n` was ignored for `--csv` input until
+  2026-11-23 (`make_points` loaded the whole file), so the four `hw5 geonames` files labelled n=100000 and
+  n=1000000 hold 2,000,000 points. Read the row's `n` in the output, and compare two sizes, before trusting a label.
+- Write one result file per command (the file is written at the end), and wait one second between commands so two
+  files do not get the same name.
+
 ## Adding a tree variant
 
 See `docs/architecture.md`, "Adding a variant". In short: same public operations and tracer calls, a name checked in

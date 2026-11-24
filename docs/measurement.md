@@ -72,7 +72,7 @@ the kernel for each CPU.
 **These do not equal the simulated misses.** On the same configuration as the table above, the measured L1d
 load misses were about 40 per operation against 21 simulated, while measured last-level misses (about 8) were
 closer to the simulated 4.8. The counter sees everything the thread does and counts what the hardware decides
-to count, including effects the simulator leaves out. The cause of the L1 gap has not been investigated. Use
+to count, including effects the simulator leaves out. The gap is 1.3 to 2.0 times at 100,000 points and 1.7 to 2.4 at 1,000,000 on four layouts and three point sets (`docs/findings.md`, "Step 5, hardware"); its cause is still not found. Use
 hardware counters to compare variants with each other on one machine, and the simulator to reason about
 block transfers.
 

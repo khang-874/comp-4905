@@ -1347,3 +1347,175 @@ this machine and needs your `sudo`.
 | zipf | range | 257.33 / 174.41 | 133.86 / 72.32 | 133.84 / 68.40 | 118.34 / 54.89 | 54%, 69% |
 
 
+
+## What went wrong in the first hardware run (2026-11-23)
+
+Written down so the same mistakes are not made again (the rules are in `AGENTS.md`, "Running long benchmarks";
+the decision is in `docs/decisions.md`, 2026-11-23).
+
+- **Out of memory.** `scripts/run_step5_hw.sh` (`--mode both`, 4 layouts, locate/nn/erase/range) was killed by the
+  kernel while it ran the taxi set at 100,000 points; the Claude Code session died with it and the file of the command
+  in progress was lost (a result file is written when a command ends). Eight commands had finished (uniform and
+  GeoNames). **Cause:** the simulator keeps the whole trace in memory, and the range box was a fraction of the
+  *domain*: the city fills 0.2 percent of it, so a box of side 0.001 returns almost every point. One query of that box
+  costs 932,915 simulated misses (173 for a box of side 1e-6), and 20,000 queries need tens of GB (a test with 200
+  queries already used 3.7 GB). **Fix:** a taxi box of side 1e-6, and a `ulimit -v` cap on every command so a
+  runaway trace stops with `std::bad_alloc` instead of taking the machine down. **Rule:** size a box to the data, test
+  one command with a few queries and `/usr/bin/time -v` before looping, and do not restart a command killed for
+  memory without finding out why.
+- **A flag that did nothing.** `--n` was ignored for `--csv` input: `make_points` loaded the whole file. The four
+  `hw5 geonames` files first made (labels n=100000 and n=1000000, seeds 1 and 2) therefore all hold 2,000,000 points,
+  and the taxi locate rows at the two sizes printed identical misses (36.40 / 28.39 / 21.00), which is how it showed.
+  `make_points` now keeps the first `n` points (the files are written in a fixed shuffle, so a prefix is a random
+  subset). The four files stay in `results/` and are indexed as 2,000,000-point runs. **Rule:** read the `n` of a
+  row and compare two sizes before trusting a label. Earlier csv runs in other modes: `--mode app` sets its own n and
+  was not affected; no other csv run in `sim`, `hw` or `kd` mode was made.
+- **Not a mistake, but a limit:** how large a simulated range query can be is bounded by memory, not by time (the
+  trace of every access is kept). This is the second `bad_alloc` of the project (the first was side 0.1 at 1,000,000 points, "Separating the
+  whole-cell shortcut from the layout").
+
+## Step 5, hardware: real counters against the simulator
+
+Measured 2026-11-23 on the PC (i5-10500, L1d 32 KiB, L2 256 KiB, L3 12 MiB), governor `performance`,
+`kernel.perf_event_paranoid` = 1, pinned to CPU 2, `NullTracer` Release build. Command: `scripts/run_step5_hw.sh 2`
+(`--mode both`: the simulator and the counters on the same tree and queries; baseline, compact, compact32 and tower32,
+`arena` pools; locate, nn, erase and range; queries at stored points for the real sets, uniform for `uniform`; 200,000
+operations per hardware repeat, median of 5; seeds 1 and 2, the table is their mean). Sets: uniform, GeoNames and NYC
+taxi (a prefix of the file, `--n`), at 100,000 and 1,000,000 points; plus four GeoNames files at 2,000,000 points (see
+below). Range boxes: side 0.001 (uniform, GeoNames) and 1e-6 (taxi; see "What went wrong in the first hardware run").
+Files: `hw5 *` (16). Tables: `python3 -I scripts/hw5_table.py` (all sets; the uniform ones are below, the other sets
+move the same way and are in the change table). "L1 sim" is the simulator's L1 misses per operation under the machine
+model, "L1 hw" the counter's L1d load misses per operation; "tree accesses" is what the tracer counted.
+
+**The four GeoNames files made first** (files `...2026-11-22T23-51-17`, `...23-56-39`, `...2026-11-23T00-02-02`,
+`...00-07-24`) carry the labels n=100000 and n=1000000 but hold all 2,000,000 points (`--n` was ignored for csv input
+then). They stay in `results/`, are read here as the set "geonames 2M", and share their label with the corrected
+GeoNames files, so the Results tab would pool them: select by file, not by label.
+
+### What the counters say
+
+- **The layout gain is real on the hardware, at both sizes and on real data.** tower32 against the baseline, locate:
+  45 to 49 percent fewer L1 misses (simulated 53 to 56), 21 to 27 percent less time at 100,000 points and 38 to 41
+  percent at 1,000,000 (40 at 2,000,000). nn: 46 to 58 percent fewer L1 misses, 10 to 16 percent less time at 100,000
+  and 26 to 31 at 1,000,000. Range: 44 to 77 percent fewer L1 misses and 21 to 63 percent less time (the largest on
+  the taxi set at 1,000,000 points, 63). GeoNames and taxi look like uniform; the taxi range rows differ only because
+  their box is smaller (1e-6).
+- **The simulator predicts the L1 gain well, and the time gain follows it.** Simulated and measured L1 savings of
+  tower32 are within 12 points for locate and erase and within 15 for nn at all sizes; in range the hardware saves
+  more than the simulator at 1,000,000 points (69 and 77 percent against 57 and 65 on GeoNames and taxi).
+- **The tower order helps the hardware more than the simulator predicts at 1,000,000 points.** On uniform locate the
+  steps are 25, 35 and 49 percent (hardware) against 30, 43 and 55 (simulator) for compact, compact32 and tower32:
+  compact and compact32 gain less on the hardware, tower32 recovers. At 100,000 points the order does not help L1 for
+  locate, erase and range on the hardware (compact32 saves 50 percent, tower32 45; nn saves 37 and 51), but it still
+  helps the time (289 to 255 ns on uniform locate).
+- **The last-level misses fall much more than simulated.** tower32 removes 90 to 99 percent of the baseline's
+  last-level misses at 100,000 points and 68 to 93 at 1,000,000 (65 at 2,000,000), against 41 to 79 in the simulator. A hardware
+  prefetcher is the obvious suspect (the tower order puts a node's neighbours in the next line, which the simulator,
+  with no prefetching, cannot reward); it was not tested.
+- **The L1 gap.** Measured L1d load misses are 1.3 to 2.0 times the simulated ones at 100,000 points and 1.7 to 2.4 at
+  1,000,000 (column "hw / sim"). It is not a fixed cost per operation: the difference grows with n (uniform locate,
+  baseline: 11.6 more misses at 100,000 points, 29.1 at 1,000,000), and it is smallest for the compact32 layout at
+  100,000 uniform points (1.28 to 1.49). The earlier "about 40 against 21" (`docs/measurement.md`) was the same gap. The cause is
+  still not found. Candidates, none tested: the counter also counts the loads of the query array, the stack and the
+  loop; loads that find their line already on its way to L1 may count as misses; the simulator models one 8-way L1
+  with no prefetching and no other traffic.
+- **Erase at 100,000 points does not follow the misses.** tower32 has 29 to 36 percent fewer L1 and about 90 percent
+  fewer last-level misses than the baseline on this operation, and takes 5 percent less time on uniform, 2 on GeoNames
+  and 3 percent *more* on taxi; at 1,000,000 points the time falls 22 to 25 percent. So at 100,000 points the erase is
+  not limited by misses (the unlinking, 45 percent of an erase at this size, "Updates: which half is slow", and
+  branches are what remain). This is the "hardware erase time at 100k contradicts the miss counts" item of the
+  handoff, seen again on two more sets; still unexplained.
+
+### Tables (uniform; mean of 2 seeds)
+
+### uniform, n = 100,000
+
+| op | layout | L1 sim | L1 hw | hw / sim | LLC sim | LLC hw | ns/op hw | tree accesses |
+|---|---|---|---|---|---|---|---|---|
+| locate | baseline | 22.2 | 33.8 | 1.52 | 4.0 | 1.62 | 324 | 80.4 |
+| locate | compact | 15.4 | 22.2 | 1.44 | 2.7 | 0.29 | 332 | 71.4 |
+| locate | compact32 | 12.4 | 17.1 | 1.37 | 1.8 | 0.03 | 289 | 71.4 |
+| locate | tower32 | 9.8 | 18.6 | 1.89 | 1.7 | 0.11 | 255 | 71.4 |
+| nn | baseline | 53.2 | 97.7 | 1.84 | 6.8 | 6.29 | 1079 | 166.3 |
+| nn | compact | 45.6 | 75.3 | 1.65 | 4.2 | 1.62 | 1191 | 157.5 |
+| nn | compact32 | 40.9 | 61.1 | 1.49 | 1.9 | 0.10 | 1048 | 157.5 |
+| nn | tower32 | 31.8 | 47.5 | 1.49 | 2.1 | 0.16 | 951 | 157.5 |
+| erase | baseline | 25.2 | 39.1 | 1.55 | 6.6 | 2.39 | 434 | 126.3 |
+| erase | compact | 21.6 | 29.0 | 1.34 | 4.5 | 0.58 | 467 | 115.5 |
+| erase | compact32 | 18.8 | 24.1 | 1.28 | 2.5 | 0.06 | 455 | 116.9 |
+| erase | tower32 | 15.2 | 25.0 | 1.65 | 2.5 | 0.22 | 413 | 116.9 |
+| range | baseline | 22.8 | 36.8 | 1.61 | 4.3 | 2.05 | 420 | 80.0 |
+| range | compact | 16.9 | 26.1 | 1.54 | 3.3 | 0.51 | 419 | 72.4 |
+| range | compact32 | 14.1 | 20.0 | 1.42 | 2.1 | 0.03 | 360 | 72.4 |
+| range | tower32 | 11.1 | 20.5 | 1.86 | 2.0 | 0.12 | 333 | 72.4 |
+
+
+### uniform, n = 1,000,000
+
+| op | layout | L1 sim | L1 hw | hw / sim | LLC sim | LLC hw | ns/op hw | tree accesses |
+|---|---|---|---|---|---|---|---|---|
+| locate | baseline | 30.8 | 59.9 | 1.95 | 10.4 | 9.89 | 731 | 94.1 |
+| locate | compact | 21.6 | 44.8 | 2.07 | 7.3 | 5.83 | 761 | 82.6 |
+| locate | compact32 | 17.5 | 38.8 | 2.21 | 5.8 | 4.30 | 649 | 82.6 |
+| locate | tower32 | 13.9 | 30.8 | 2.22 | 5.0 | 2.18 | 435 | 82.6 |
+| nn | baseline | 69.6 | 147.9 | 2.12 | 26.6 | 27.02 | 1886 | 193.8 |
+| nn | compact | 59.7 | 133.9 | 2.25 | 21.9 | 22.15 | 2184 | 182.4 |
+| nn | compact32 | 53.9 | 119.7 | 2.22 | 17.2 | 17.49 | 1938 | 182.4 |
+| nn | tower32 | 42.8 | 73.4 | 1.72 | 12.8 | 6.87 | 1386 | 182.4 |
+| erase | baseline | 33.8 | 67.1 | 1.98 | 13.6 | 11.53 | 941 | 145.3 |
+| erase | compact | 29.3 | 63.7 | 2.17 | 11.2 | 8.91 | 1092 | 131.7 |
+| erase | compact32 | 25.8 | 59.7 | 2.31 | 8.8 | 7.58 | 1036 | 134.3 |
+| erase | tower32 | 20.9 | 43.7 | 2.08 | 7.4 | 3.70 | 701 | 134.3 |
+| range | baseline | 34.1 | 72.1 | 2.11 | 13.5 | 13.37 | 1121 | 98.8 |
+| range | compact | 27.2 | 61.2 | 2.25 | 11.6 | 10.72 | 1191 | 90.0 |
+| range | compact32 | 23.5 | 55.4 | 2.36 | 9.4 | 8.36 | 1015 | 90.0 |
+| range | tower32 | 18.2 | 38.5 | 2.12 | 7.9 | 4.06 | 691 | 90.0 |
+
+
+### Change against the baseline
+
+Percent fewer L1 misses, simulated / measured, for each layout, then percent fewer last-level misses (tower32) and
+percent less time (tower32, measured). Negative: more.
+
+| set | n | op | compact | compact32 | tower32 | tower32 LLC sim / hw | tower32 time |
+|---|---|---|---|---|---|---|---|
+| uniform | 100,000 | locate | 31 / 34 | 44 / 50 | 56 / 45 | 56 / 93 | 21 |
+| uniform | 100,000 | nn | 14 / 23 | 23 / 37 | 40 / 51 | 68 / 97 | 12 |
+| uniform | 100,000 | erase | 14 / 26 | 25 / 38 | 40 / 36 | 63 / 91 | 5 |
+| uniform | 100,000 | range | 26 / 29 | 38 / 46 | 51 / 44 | 53 / 94 | 21 |
+| uniform | 1,000,000 | locate | 30 / 25 | 43 / 35 | 55 / 49 | 52 / 78 | 41 |
+| uniform | 1,000,000 | nn | 14 / 9 | 23 / 19 | 39 / 50 | 52 / 75 | 26 |
+| uniform | 1,000,000 | erase | 13 / 5 | 24 / 11 | 38 / 35 | 46 / 68 | 25 |
+| uniform | 1,000,000 | range | 20 / 15 | 31 / 23 | 47 / 47 | 41 / 70 | 38 |
+| geonames | 100,000 | locate | 30 / 36 | 43 / 57 | 54 / 48 | 57 / 96 | 27 |
+| geonames | 100,000 | nn | 19 / 27 | 30 / 43 | 44 / 58 | 64 / 96 | 16 |
+| geonames | 100,000 | erase | 14 / 25 | 24 / 37 | 38 / 35 | 63 / 91 | 2 |
+| geonames | 100,000 | range | 23 / 31 | 31 / 53 | 46 / 54 | 60 / 97 | 29 |
+| geonames | 1,000,000 | locate | 29 / 22 | 43 / 33 | 53 / 46 | 52 / 75 | 38 |
+| geonames | 1,000,000 | nn | 19 / 15 | 29 / 25 | 42 / 48 | 52 / 77 | 30 |
+| geonames | 1,000,000 | erase | 13 / 4 | 22 / 10 | 36 / 34 | 45 / 68 | 24 |
+| geonames | 1,000,000 | range | 43 / 33 | 46 / 38 | 57 / 69 | 71 / 89 | 54 |
+| taxi | 100,000 | locate | 30 / 36 | 43 / 53 | 53 / 48 | 57 / 95 | 24 |
+| taxi | 100,000 | nn | 19 / 28 | 30 / 37 | 44 / 46 | 64 / 96 | 10 |
+| taxi | 100,000 | erase | 14 / 22 | 23 / 37 | 37 / 29 | 62 / 90 | -3 |
+| taxi | 100,000 | range | 32 / 31 | 37 / 43 | 51 / 57 | 63 / 99 | 31 |
+| taxi | 1,000,000 | locate | 29 / 23 | 43 / 33 | 53 / 47 | 52 / 75 | 38 |
+| taxi | 1,000,000 | nn | 19 / 14 | 29 / 24 | 42 / 49 | 52 / 77 | 28 |
+| taxi | 1,000,000 | erase | 13 / 4 | 22 / 9 | 35 / 34 | 45 / 68 | 22 |
+| taxi | 1,000,000 | range | 53 / 42 | 55 / 47 | 65 / 77 | 79 / 93 | 63 |
+| geonames 2M | 2,000,000 | locate | 29 / 19 | 43 / 29 | 53 / 45 | 52 / 74 | 40 |
+| geonames 2M | 2,000,000 | nn | 19 / 9 | 29 / 19 | 42 / 46 | 50 / 74 | 31 |
+| geonames 2M | 2,000,000 | erase | 13 / -2 | 23 / 4 | 36 / 33 | 43 / 65 | 25 |
+| geonames 2M | 2,000,000 | range | 49 / 35 | 51 / 39 | 62 / 74 | 71 / 90 | 58 |
+
+**Does not show.** *Counter coverage:* the CPU has fewer counters than the six events asked for, so the kernel
+multiplexes them: every event was counting for about 83 percent of the time (cycles, 65 percent) and the values are
+scaled up (`min_running` in the files). The five repeats of a configuration agree within about 2 percent, but the
+scaling is an assumption. *Loads:* the L1d load counter reads 3 to 4 times as many loads per operation for the three
+compact layouts as for the baseline (for example GeoNames locate 121 against 411) while the tracer counts fewer
+accesses and the time falls; I do not understand this and do not use the counter. *Scope:* one machine, 2 seeds, 2D,
+four operations (insert not run), the real sets are subsets of one file each, taxi boxes are not the same query as the
+other sets' (1e-6 against 0.001 of the domain), and range rows depend on how many points the box returns. *Timing:*
+`performance` governor; I did not check what else ran on the machine. The simulated columns of this
+table come from `--mode both` and use the machine model; the 4 percent run-to-run noise of the simulator
+applies (an arena base address moves the set mapping), so differences below 5 percent are nothing.

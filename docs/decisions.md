@@ -280,6 +280,22 @@ unaffected. The threshold (8) was not tuned.
 a handful of points: 20 percent slower on uniform boxes, `Reporting a whole cell`); store point counts in the nodes (a
 larger node, and the point of the compact layouts is the node size).
 
+## 2026-11-23: csv input takes the first n points; sim runs are memory-capped
+
+**What.** `make_points` (bench/experiment.hpp) now keeps the first `n` points of a csv file (it ignored `--n` and
+loaded the whole file). `scripts/run_step5_hw.sh` runs each command under `ulimit -v` and gives the taxi set a box of
+side 1e-6 instead of 0.001.
+**Why.** The first hardware run (`hw5`) died when the kernel ran out of memory on the taxi range rows: the box of
+side 0.001 holds nearly the whole city, so the simulated trace of 20,000 queries needed tens of GB. Looking into it
+also showed that `--n` had no effect for csv input, so the four `hw5 geonames` files labelled n=100000 and n=1000000
+all hold 2,000,000 points.
+**Evidence.** `sqt_bench --mode sim --csv data/nyctaxi/nyctaxi-2m.csv --op range --sim-queries 20`: box 0.001 gives
+932,915 misses per query and 3.7 GB; box 1e-6 gives 173 and 0.6 GB. Taxi locate at `--n 100000` and `--n 1000000`
+printed the same misses before the fix. The prefix is a random subset because `prepare_geonames.py` and
+`prepare_nyctaxi.py` write a fixed shuffle (`docs/datasets.md`). The four mislabelled files stay in `results/` (result
+files are not edited); `docs/results-index.md` says what they hold. Other csv runs (`--mode app`) set their own n
+and are not affected.
+
 ## 2026-11-22: 3D is wired for simulation, sweeps and a stateless tree view only
 
 **What.** `sqt_bench --dim 3` runs the `sim` and `breakdown` modes in 3D (`RunConfig::dim`, absent from files when 2);

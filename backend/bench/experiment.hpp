@@ -61,7 +61,11 @@ std::string validate(const RunConfig& cfg);
 
 template <int D>
 std::vector<Point<D>> make_points(const RunConfig& cfg) {
-  return cfg.dist == "csv" ? load_points_csv<D>(cfg.csv) : generate_points<D>(cfg.dist, cfg.n, cfg.seed);
+  if (cfg.dist != "csv") return generate_points<D>(cfg.dist, cfg.n, cfg.seed);
+  // The files are written in a fixed shuffle (scripts/prepare_*.py), so a prefix is a random subset of the file.
+  auto pts = load_points_csv<D>(cfg.csv);
+  if (cfg.n > 0 && cfg.n < pts.size()) pts.resize(cfg.n);
+  return pts;
 }
 
 // The operands of the batch: query points, points to insert, or points to erase.
