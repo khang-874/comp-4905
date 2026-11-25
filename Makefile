@@ -26,6 +26,7 @@ test: build check-docs
 
 check-docs:
 	python3 scripts/check_results.py
+	python3 scripts/test_md2tex.py
 
 web-build:
 	cd frontend && npm install --silent && npm run build

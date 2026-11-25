@@ -48,7 +48,7 @@ frontend/src/lib/          colours, formatting, hooks
 docs/                      architecture, API, measurement method, paper notes, findings, decisions, plan, results index,
                            shortcut (the whole-cell shortcut: design, findings and the investigation tricks in one page)
 results/                   benchmark result files, one per run, from any machine
-scripts/                   small checks run by `make test` (`check_results.py`)
+scripts/                   small checks run by `make test` (`check_results.py`, `test_md2tex.py`); `md2tex.py` turns the report's Markdown into LaTeX
 ```
 
 - `core` includes nothing outside `core`. `sim` depends on `core` only for the trace format. `hw` knows nothing
