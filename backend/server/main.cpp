@@ -4,6 +4,7 @@
 //   sqt_server [--host 127.0.0.1] [--port 8080] [--static frontend/dist] [--results results]
 
 #include <httplib.h>
+#include <sys/resource.h>
 
 #include <algorithm>
 #include <chrono>
@@ -13,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <sstream>
@@ -90,7 +92,10 @@ RunConfig config_from(const json& j, RunConfig cfg = {}) {
   cfg.overlay = j.value("overlay", cfg.overlay);
   cfg.pcl = j.value("pcl", cfg.pcl);
   cfg.pcl_depth = j.value("pcl_depth", cfg.pcl_depth);
-  if (cfg.pcl_depth < 0 || cfg.pcl_depth > 23) throw BadRequest("pcl_depth must be between 0 and 23");
+  // A depth-23 octree of 1,000,000 points takes 3.2 GB (16 levels: 1.9 GB), so the page is held to 16; the command line
+  // allows 23.
+  if (cfg.pcl_depth < 0 || cfg.pcl_depth > 16)
+    throw BadRequest("pcl_depth must be between 0 and 16 here (a deeper octree needs several GB; sqt_bench allows 23)");
   if (cfg.kd_leaf < 1 || cfg.kd_leaf > 1000) throw BadRequest("kd_leaf must be between 1 and 1000");
   if (cfg.n > kMaxPoints) throw BadRequest("n is too large");
   if (std::string err = validate(cfg); !err.empty()) throw BadRequest(err);
@@ -467,14 +472,23 @@ json sweep(const json& body, const MachineInfo& machine, const std::string& resu
 
 int main(int argc, char** argv) {
   std::map<std::string, std::string> opt{
-      {"host", "127.0.0.1"}, {"port", "8080"}, {"static", "frontend/dist"}, {"results", "results"}};
+      {"host", "127.0.0.1"}, {"port", "8080"}, {"static", "frontend/dist"}, {"results", "results"}, {"max-mem-gb", "6"}};
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a.rfind("--", 0) != 0 || !opt.count(a.substr(2))) {
-      std::fprintf(stderr, "usage: sqt_server [--host H] [--port P] [--static DIR] [--results DIR]\n");
+      std::fprintf(stderr, "usage: sqt_server [--host H] [--port P] [--static DIR] [--results DIR] [--max-mem-gb N]\n");
       return 2;
     }
     opt[a.substr(2)] = argv[i + 1];
+  }
+
+  // Cap the address space, so that a request that needs too much memory fails with std::bad_alloc (answered below as
+  // an error) instead of the kernel killing the whole server. 0 means no cap. A traced sweep over big boxes, a large
+  // Explore tree or a deep PCL octree can each need many GB.
+  if (const double gb = std::stod(opt["max-mem-gb"]); gb > 0) {
+    const rlim_t bytes = static_cast<rlim_t>(gb * 1024.0 * 1024.0 * 1024.0);
+    const rlimit lim{bytes, bytes};
+    if (setrlimit(RLIMIT_AS, &lim) != 0) std::fprintf(stderr, "warning: could not cap memory at %g GB\n", gb);
   }
 
   const MachineInfo machine = detect_machine();
@@ -495,6 +509,12 @@ int main(int argc, char** argv) {
       } catch (const json::exception& e) {
         res.status = 400;
         res.set_content(json{{"error", std::string("bad JSON: ") + e.what()}}.dump(), "application/json");
+      } catch (const std::bad_alloc&) {
+        res.status = 507;
+        res.set_content(json{{"error", "out of memory: this request needs more than the server's memory cap (start the "
+                                       "server with --max-mem-gb N to change it). Try fewer points or a smaller query."}}
+                            .dump(),
+                        "application/json");
       } catch (const std::exception& e) {
         res.status = 500;
         res.set_content(json{{"error", e.what()}}.dump(), "application/json");

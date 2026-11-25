@@ -1,6 +1,6 @@
 # HTTP API and result files
 
-All bodies are JSON. Errors are `{"error": "..."}` with status 400 (bad request) or 500. The server holds one
+All bodies are JSON. Errors are `{"error": "..."}` with status 400 (bad request), 507 (the request needed more memory than the server's cap, see `--max-mem-gb`) or 500. The server holds one
 tree at a time (the session) and handles one request at a time. Coordinates in requests and responses are in
 [0, 1); internally they are scaled to the 2^32 grid.
 
@@ -92,7 +92,7 @@ rejected.
 ### `POST /api/kd`
 The kd-tree comparison of `sqt_bench --mode kd`: the `tower32` tree (built in one pass, arena memory) against nanoflann's
 kd-tree at `n` points (at most 2,000,000), for every combination of `dists` and `query_modes` (`data` or `uniform`; at
-most 8). `kd_leaf` (1 to 1000, default 10) is the kd-tree's leaf size; `pcl` (default true) adds the rows of PCL's octree (`structure` "pcl"; CLI `--pcl on|off`) and `pcl_depth` (0 to 23, default 0 = about `kd_leaf` points per leaf) is its depth (`--pcl-depth`); `overlay` (default true) keeps the tower32 tree's sorted arrays and update overlay, false drops them (CLI `--overlay on|off`; also used by `--mode mixed`); `shortcut` (default true) is the same switch under its other name (the whole-cell shortcut; the arrays are kept only if `overlay` and `shortcut` are both true; CLI `--shortcut on|off`); `seed`, `label` and `save` as for a sweep. Returns
+most 8). `kd_leaf` (1 to 1000, default 10) is the kd-tree's leaf size; `pcl` (default true) adds the rows of PCL's octree (`structure` "pcl"; CLI `--pcl on|off`) and `pcl_depth` (0 to 16 on the server, 0 to 23 on the command line; default 0 = about `kd_leaf` points per leaf) is its depth (`--pcl-depth`; 1,000,000 points at depth 16 take 1.9 GB, at depth 23 3.2 GB); `overlay` (default true) keeps the tower32 tree's sorted arrays and update overlay, false drops them (CLI `--overlay on|off`; also used by `--mode mixed`); `shortcut` (default true) is the same switch under its other name (the whole-cell shortcut; the arrays are kept only if `overlay` and `shortcut` are both true; CLI `--shortcut on|off`); `seed`, `label` and `save` as for a sweep. Returns
 a result document with one run per combination, each `{ "config": ..., "kd": ... }` (the `kd` section is described
 under Result files). The run is not pinned to a CPU, so it is noisier than the command line's `--pin`; the server
 does nothing else while it runs (about 6 s per combination at 100,000 points, 35 s at 1,000,000).

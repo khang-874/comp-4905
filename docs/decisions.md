@@ -18,6 +18,23 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-11-24  The server caps its memory; the page may run PCL, to depth 16
+
+**What.** `sqt_server` sets `RLIMIT_AS` at start (`--max-mem-gb N`, default 6, 0 = no cap) and answers `std::bad_alloc` with
+status 507 and a message; `/api/kd` accepts `pcl_depth` 0 to 16 (the command line still allows 23). The kd runner on
+the page gets a "PCL octree" switch and a depth choice, and the kd chart can draw the quadtree, PCL or both against the
+kd-tree.
+**Why.** The server had no cap, so a request that needed too much memory ended in the kernel's OOM killer, which kills
+the whole server (the same failure as the taxi range rows of 2026-11-23). Measured peak resident memory of
+`sqt_bench --mode kd` (tower32, nanoflann and PCL in one process): 2,000,000 points, automatic depth: 1.31 GB uniform and
+1.30 GB clustered; 1,000,000 points at PCL depth 16: 1.90 GB, at depth 23: 3.21 GB (so 2,000,000 at depth 23 would pass
+6 GB). Time at 2,000,000 points: 104 s uniform, 655 s clustered, during which the server answers nothing else (one mutex).
+**Evidence.** A server started with `--max-mem-gb 1` answered a 2,000,000-point `/api/kd` with the 507 message and then
+a 10,000-point one normally.
+**Does not cover.** Simulated sweeps keep a whole trace in memory (AGENTS.md); the cap turns their overrun into an error
+too, but their size was not re-measured here. Virtual address space is capped, not resident memory, so the cap is a bit
+tighter than its number.
+
 ## 2026-11-24  PCL's octree joins the kd comparison, as vendored headers, on planar data
 
 **Decided:** `--mode kd` also runs PCL 1.14.1's `OctreePointCloudSearch` (`--pcl on|off`, `--pcl-depth N`, default on,

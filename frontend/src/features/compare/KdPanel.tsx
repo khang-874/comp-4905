@@ -30,6 +30,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
   const sets = useMemo(() => kdSets(kdEntries(sources)), [sources]);
   const [wantSet, setWantSet] = useState<string | undefined>();
   const [pick, setPick] = useState<KdPick>({});
+  const [drawn, setDrawn] = useState<"both" | "sqt" | "pcl">("both"); // which structures are drawn against the kd-tree
   const current = sets.find((x) => x.set === wantSet) ?? sets[0]; // the newest unless one was picked
   const resolved = current && kdResolve(current, pick);
   const key = resolved?.entry?.key;
@@ -40,6 +41,8 @@ export function KdPanel({ sources }: { sources: Source[] }) {
     xp: c.pcl === undefined ? undefined : clampLog(c.pcl / c.kd),
   }));
   const hasPcl = data.some((c) => c.pcl !== undefined);
+  const showSqt = drawn !== "pcl" || !hasPcl;
+  const showPcl = hasPcl && drawn !== "sqt";
   const config: ChartConfig = { x: { label: "time ratio" } };
   const tick = { fontSize: 11, fill: INK_2 };
 
@@ -92,6 +95,21 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                 />
               </span>
             ))}
+            {hasPcl && (
+              <span className="inline-flex items-center gap-1.5">
+                drawn against the kd-tree
+                <Choice
+                  value={drawn}
+                  onChange={(v) => setDrawn(v as "both" | "sqt" | "pcl")}
+                  options={[
+                    ["both", "skip quadtree and PCL octree"],
+                    ["sqt", "skip quadtree"],
+                    ["pcl", "PCL octree"],
+                  ]}
+                  className="w-auto"
+                />
+              </span>
+            )}
             {resolved.entry && (
               <span>
                 {resolved.entry.seeds.length === 1
@@ -110,7 +128,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
           <ChartContainer
             config={config}
             className="aspect-auto w-full"
-            style={{ height: 34 + data.length * (hasPcl ? 44 : 30) }}
+            style={{ height: 34 + data.length * (showSqt && showPcl ? 44 : 30) }}
             aria-label="Time ratio per query"
           >
             <BarChart
@@ -198,12 +216,14 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                   />
                 }
               />
-              <Bar dataKey="x" isAnimationActive={false} barSize={14}>
-                {data.map((c) => (
-                  <Cell key={`${c.group}|${c.what}`} fill={c.ratio < 1 ? FASTER : SLOWER} />
-                ))}
-              </Bar>
-              {hasPcl && <Bar dataKey="xp" isAnimationActive={false} barSize={14} fill={PCL_COLOR} />}
+              {showSqt && (
+                <Bar dataKey="x" isAnimationActive={false} barSize={14}>
+                  {data.map((c) => (
+                    <Cell key={`${c.group}|${c.what}`} fill={c.ratio < 1 ? FASTER : SLOWER} />
+                  ))}
+                </Bar>
+              )}
+              {showPcl && <Bar dataKey="xp" isAnimationActive={false} barSize={14} fill={PCL_COLOR} />}
             </BarChart>
           </ChartContainer>
           <Legend
@@ -211,7 +231,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
             items={[
               { color: FASTER, label: "quadtree faster" },
               { color: SLOWER, label: "kd-tree faster" },
-              ...(hasPcl ? [{ color: PCL_COLOR, label: "PCL octree (second bar, its time over the kd-tree’s)" }] : []),
+              ...(showPcl ? [{ color: PCL_COLOR, label: "PCL octree (second bar, its time over the kd-tree’s)" }] : []),
             ]}
           />
         </>
