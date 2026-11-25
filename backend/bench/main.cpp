@@ -79,7 +79,7 @@ static void usage() {
       "arena)\n"
       "  --op LIST         locate,insert,erase,range,range_ball,range_critical,nn (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
-      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize | build | kd | walk | "
+      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize | build | kd | walk | profile | "
       "mixed | app "
       "(default "
       "both)\n"
@@ -275,7 +275,7 @@ int main(int argc, char** argv) {
   auto models = default_models(machine, blocks, sizes);
   const std::string& mode = opt["mode"];
   if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown" && mode != "layout" && mode != "churn" &&
-      mode != "relayout" && mode != "amortize" && mode != "build" && mode != "kd" && mode != "walk" &&
+      mode != "relayout" && mode != "amortize" && mode != "build" && mode != "kd" && mode != "walk" && mode != "profile" &&
       mode != "mixed" && mode != "app")
     bad_value("mode", mode);
   const int dim = parse_num<int>("dim", opt["dim"]);
@@ -284,7 +284,7 @@ int main(int argc, char** argv) {
   bool do_sim = mode == "sim" || mode == "both", do_hw = mode == "hw" || mode == "both";
   bool do_breakdown = mode == "breakdown", do_layout = mode == "layout", do_churn = mode == "churn",
        do_relayout = mode == "relayout", do_amortize = mode == "amortize", do_build = mode == "build",
-       do_kd = mode == "kd", do_walk = mode == "walk", do_mixed = mode == "mixed", do_app = mode == "app";
+       do_kd = mode == "kd", do_walk = mode == "walk", do_profile = mode == "profile", do_mixed = mode == "mixed", do_app = mode == "app";
   std::vector<std::pair<double, bool>> periods;  // (period, rebuild with bulk_build instead of relayout)
   if (do_amortize)
     for (auto x : split(opt["period"])) {
@@ -406,6 +406,26 @@ int main(int argc, char** argv) {
                     r["what"].get<std::string>().c_str(), r["mode"].get<std::string>().c_str(),
                     r["results_per_op"].get<double>(), r["ns_per_result"].get<double>(), num(r["cycles_per_result"]),
                     num(r["instructions_per_result"]), num(r["branch_misses_per_result"]));
+            }
+            if (do_profile) {
+              try {
+                run["profile"] = run_profile(cfg, pin);
+              } catch (const std::invalid_argument& e) {
+                std::fprintf(stderr, "\n%s\n", e.what());
+                return 2;
+              }
+              const auto num = [](const nlohmann::json& v) { return v.is_null() ? -1.0 : v.get<double>(); };
+              std::printf("\n  %zu skip levels; level-0 depth: mean %.2f, max %zu", run["profile"]["skip_levels"].get<std::size_t>(),
+                          run["profile"]["level0_mean_depth"].get<double>(),
+                          run["profile"]["level0_max_depth"].get<std::size_t>());
+              for (const auto& r : run["profile"]["rows"])
+                std::printf(
+                    "\n  %-7s %-4s %7.0f ns  %7.0f cycles  %7.0f instr  ipc %4.2f  %5.1f branch miss  %5.1f L1d  %5.1f dTLB  "
+                    "%5.1f LLC",
+                    r["what"].get<std::string>().c_str(), r["structure"].get<std::string>().c_str(),
+                    r["ns_per_op"].get<double>(), num(r["cycles"]), num(r["instructions"]), num(r["ipc"]),
+                    num(r["branch-misses"]), num(r["L1d-load-misses"]), num(r["dTLB-load-misses"]),
+                    num(r["LLC-load-misses"]));
             }
             if (do_mixed) {
               try {

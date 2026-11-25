@@ -444,7 +444,7 @@ locate at n/4 and n (931 / 940, 905 / 911 ns) and never rebuilding (2020 update,
 Measured 2026-11-09 with `sqt_bench --mode kd --variant tower32 --alloc arena --n 100000 --dist D --query-mode Q --pin 3
 --seed S` for the four distributions, Q = `data` (queries at stored points) and `uniform`, S = 1 and 2 (files labelled
 "kd3 Q seed S"; a third seed was stopped after two runs and is not used). The skip quadtree is tower32 built with
-`bulk_build`; the kd-tree is nanoflann 2.0.1 (`backend/third_party/nanoflann`, BSD), single-threaded static
+`bulk_build`; the kd-tree is nanoflann (version macro 2.0.1, an upstream snapshot after the tag; see its README) (`backend/third_party/nanoflann`, BSD), single-threaded static
 `KDTreeSingleIndexAdaptor`, L2, leaf size 10, with coordinates stored as doubles. Both are untraced, Release build, CPU
 pinned, wall time and hardware counters around each batch (median of 3 passes after a warm-up; medians over the 2 seeds
 below). The laptop was busy with other programs, so treat a ratio within about 20% of 1 as a tie. Exact queries
@@ -578,7 +578,7 @@ diameter .1, "before" being the first comparison:
   data with queries at stored points (hundreds to tens of thousands of results) ours takes 0.06 to 0.6 times the
   kd-tree's time (nested: 34 us against 548 us for 71,555 results). Queries that return a few hundred points or fewer
   are still 0.7 to 1.4 times or more, because the boundary of the query dominates.
-- **Scope of the comparison.** The kd-tree is nanoflann 2.0.1 as shipped (leaf size 10, its own `findWithinBox`); we
+- **Scope of the comparison.** The kd-tree is nanoflann (version macro 2.0.1, a post-tag upstream snapshot) as shipped (leaf size 10, its own `findWithinBox`); we
   did not write a kd-tree of our own or give it a "wholly inside" shortcut. A kd-tree whose points sit in tree order
   could count and copy a wholly-inside subtree the same way, so the result reads as "faster than nanoflann's box
   search", not "faster than any kd-tree". Making the baseline equally optimised is out of scope: the aim is to find
@@ -1603,3 +1603,91 @@ ratios on clustered sets come from the automatic depth, see below):
   measured one. The update comparison measures our `erase` helper over PCL's API, not a PCL call.
 - The 100,000-point sizes and the `uniform` query mode agree in direction with the table above (`pcl_table.py uniform`;
   nearest neighbour is 1.6 to 15 times the quadtree's there because uniform queries hit empty space).
+
+## The advantage of 2026-11-11 on the PC: the machine, not the code
+
+**Question.** The 1,000,000-point comparison of 2026-11-11 ("The comparison at 1,000,000 points", laptop) looked better for
+the quadtree than the PC's later runs: locate 0.73 against about 1.0, small boxes 0.99 against 1.2, and large boxes
+0.27 against 0.34 on uniform points. Did the code change, or the machine?
+
+**Control.** Built the tree at commit `c071736` (the last code commit before the 2026-11-11 files) in a separate worktree
+and ran it on the PC next to the current binary: `sqt_bench --mode kd --variant tower32 --alloc arena --n 1000000
+--dist D --query-mode data --kd-leaf 20 --pin 2 --seed 1` (the current one with `--pcl off`), D = uniform and clustered.
+Files: labels `cmp old D` and `cmp new D`, 4 files. Time of the quadtree over nanoflann's:
+
+| query | laptop, 2026-11-11 (mean of 2 seeds) | PC, binary of 2026-11-11 | PC, current binary |
+|---|---|---|---|
+| uniform, locate | 0.73 | 1.00 | 1.02 |
+| uniform, nearest neighbour | 1.63 | 1.93 | 1.85 |
+| uniform, box 0.01 | 0.99 | 1.19 | 1.18 |
+| uniform, box 0.1 | 0.27 | 0.34 | 0.34 |
+| uniform, ball 0.1 | 0.45 | 0.54 | 0.54 |
+| clustered, locate | 0.87 | 1.01 | 0.94 |
+| clustered, nearest neighbour | 1.72 | 1.92 | 1.96 |
+| clustered, box 0.01 | 0.53 | 0.72 | 0.43 |
+| clustered, box 0.1 | 0.06 | 0.06 | 0.05 |
+| clustered, ball 0.1 | 0.08 | 0.08 | 0.07 |
+
+- **The old code on the PC gives the new numbers.** The two PC columns agree within noise on every row but one: the
+  clustered box 0.01 went from 0.72 to 0.43, which is the occupied-cell rule of 2026-11-22. So later code changes did not
+  take the advantage away; the machine did.
+- **What shrank on the PC:** locate (0.73 to 1.0), small boxes (0.99 to 1.2) and large uniform boxes and balls (0.27 to
+  0.34 and 0.45 to 0.54). The large clustered boxes kept their win (0.05 to 0.06), because that is the whole-cell
+  shortcut ("Separating the whole-cell shortcut from the layout").
+- **Likely cause, not tested:** the laptop (i3-1005G1) has a 4 MiB last-level cache and the PC (i5-10500) 12 MiB. The
+  kd-tree's search misses the cache more as the data outgrows it, so a larger cache helps the kd-tree more than the
+  quadtree, which fits the pattern (the cache-dependent rows shrank, the shortcut row did not).
+
+**Does not show.** One seed and two distributions on the PC. The machines differ in more than cache size (core,
+clock, memory), so the cache explanation is not separated from the rest. The laptop column is the mean of the ratios of
+two seeds from the older files. The control binary and the current one are not the same compiler run.
+
+## Why fewer misses did not make the quadtree faster
+
+**Question.** At 1,000,000 points tower32 takes far fewer cache misses than nanoflann (findings "Step 5, hardware"), yet
+it is no faster on locate and slower on nearest neighbour. Where does the time go?
+
+**Command.** `sqt_bench --mode profile --n 1000000 --dist uniform --kd-leaf 20 --pin 2 --seed 1` under `ulimit -v 4000000`
+(and `--dist clustered`). Queries are 20,000 stored points; each figure is the median of 5 passes, per query. Files:
+labels `profile uniform` (3 runs of the same command; the first, `results/khang-tran-pc-2026-11-25T00-27-11.json`, is
+quoted) and `profile clustered`. The level-0 tree has 22 skip levels above it, with mean leaf depth 10.68 (max 14)
+on uniform and 13.17 (max 17) on clustered.
+
+| uniform, per query | ns | instructions | cycles | IPC | branch misses | L1d misses | dTLB misses | last-level misses |
+|---|---|---|---|---|---|---|---|---|
+| locate, tower32 | 456 | 2,588 | 2,292 | 1.13 | 10.8 | 29.0 | 3.4 | 2.0 |
+| locate, nanoflann | 448 | 1,799 | 2,094 | 0.86 | 14.2 | 62.3 | 13.5 | 9.4 |
+| nearest neighbour, tower32 | 857 | 4,502 | 3,786 | 1.19 | 27.5 | 49.4 | 5.5 | 3.9 |
+| nearest neighbour, nanoflann | 451 | 1,813 | 2,045 | 0.89 | 13.6 | 63.4 | 15.3 | 9.6 |
+
+- **Misses are fewer, instructions are more.** About 2 times fewer L1 misses and 4.5 times fewer last-level misses on
+  locate, but 1.44 times the instructions on locate and 2.48 times on nearest neighbour. The kd-tree runs at 0.86 to
+  0.89 instructions per cycle (stalled on memory), the quadtree at 1.13 to 1.19.
+- **The arithmetic.** cycle ratio = instruction ratio x (kd IPC / quadtree IPC): locate 1.44 x 0.76 = 1.09 (measured
+  2,292 / 2,094 = 1.09; wall clock 456 / 448 = 1.02); nearest neighbour 2.48 x 0.75 = 1.86 (measured 1.85; wall clock
+  1.90). The cache advantage is worth about 1.3 times in IPC; the quadtree needs fewer than about 1.3 times the
+  kd-tree's instructions to win, and it is at 1.44 and 2.48.
+- **Clustered:** locate 500 ns against 488, nearest neighbour 941 against 482, same pattern (file `...T00-27-25`).
+- **Run to run:** the quadtree's locate was 456, 474 and 464 ns, nearest neighbour 857, 877 and 852 ns; nanoflann's
+  448, 449, 448 and 451, 447, 447.
+
+**Scratch experiments (not in the repository).** On copies of the header, in a separate scratch run of the same
+measurement (as-built locate 394 ns there against 456 in the mode, so compare within a list): a locate that descends
+level 0 only from its root returned the same answers as `contains` on 40,000 queries and took 158 ns and 639 instructions
+(uniform; 187 ns on clustered), against 394 ns and 2,228 instructions for the real one and 458 ns for nanoflann. A
+nearest neighbour without the skip-level walk took 1,307 ns (the walk's first candidate prunes the search); a
+depth-first search with a fixed array as stack took 688 ns against 829 as built, still 1.5 times nanoflann's 451, and
+returned the same distances as nanoflann on 20,000 queries. Level 0 alone is a compressed quadtree, not the skip
+quadtree, so these show what the skip levels cost on this data, not a result for the structure.
+
+**Read from the code, not measured:** locate passes one point as both ends of the query, so each step computes the
+quadrant and the cell test twice; node references go through a chunked pool (two dependent loads); a child is loaded
+before its cell can be tested ("Head reads of nodes the search does not enter"); the nearest-neighbour search allocates
+a heap per query and starts from the first non-empty child.
+
+**Does not show.** One machine; the counters are multiplexed and the cycle counts imply clock rates above the CPU's
+4.5 GHz maximum, so cycles and IPC are overcounted by an unknown amount (ns is reliable). Coordinates are integers on a
+2^32 grid, so a compressed quadtree is at most 32 deep; whether the skip levels pay on adversarial data (points at
+geometrically shrinking spacing) is not tested. The kd-tree's "locate" is a nearest search that must return distance
+0, because nanoflann has no exact lookup, which favours the quadtree a little. The scratch variants above cannot be
+reproduced from the repository.

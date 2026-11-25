@@ -209,6 +209,11 @@ nlohmann::json run_app(const RunConfig& cfg, int pin_cpu);
 // over 5 passes). A counter that could not be read is null. Untraced, Release build. Queries come from cfg.query_mode.
 nlohmann::json run_walk(const RunConfig& cfg, int pin_cpu);
 
+// Where the time of a point query goes: wall time, cycles, instructions, branch misses, L1d, dTLB and last-level misses
+// per query, for locate and nearest neighbour (eps 0) on tower32 and on nanoflann (leaf size cfg.kd_leaf), queries at
+// stored points (medians over 5 passes). A counter that could not be read is null. Untraced, Release build.
+nlohmann::json run_profile(const RunConfig& cfg, int pin_cpu);
+
 // Rounds of u erase-insert pairs followed by one listing box query (side .01 and .1, queries at live points), on the
 // tower32 tree, with the tree rebuilt every R pairs or never. Wall time per round, split into updates, the query and
 // the rebuilds. Untraced, Release build. See docs/findings.md, "Updates and the sorted points".

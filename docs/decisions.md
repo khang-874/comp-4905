@@ -18,6 +18,34 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-11-25  The per-query counter profile is a bench mode; the tree stays as it is
+
+**What.** `sqt_bench --mode profile` (`bench/query_profile.cpp`) reports time, cycles, instructions, branch misses and
+L1d, dTLB and last-level misses per query for locate and nearest neighbour, tower32 against nanoflann. The tree code is
+not changed, and the level-0-only locate and the depth-first nearest neighbour that were tried in scratch copies are not
+added to it.
+**Why.** The report claims that the quadtree has fewer misses but more instructions, so it is no faster; a claim needs a
+command and a file (AGENTS.md). Putting a level-0 locate into the tree would make it a plain compressed quadtree, which
+is not the structure the project studies, and a tree change this late would mean re-running every figure. The scratch
+experiments are reported as diagnostics (findings, "Why fewer misses did not make the quadtree faster") and the
+adversarial case that could favour the skip levels is listed as future work.
+**Evidence.** Findings, "Why fewer misses did not make the quadtree faster"; files `profile uniform` and
+`profile clustered`.
+**Not taken.** Using the level-0 locate or the depth-first search in `compact32_quadtree.hpp`; lowering the promotion
+probability; a compressed-quadtree comparison tree (all listed as future work).
+
+## 2026-11-24  The nanoflann copy is an upstream snapshot after 2.0.1, not the tagged release
+
+**What.** `backend/third_party/nanoflann/nanoflann.hpp` is described as "2.0.1" everywhere; it is not byte-identical to the
+`2.0.1` tag. It differs by a reordering of the fields of the internal node struct (hot fields first, a comment about
+cache lines), which is also on upstream `master`. We did not edit it. The README and the findings now say so.
+**Why it matters.** The comparison is about cache behaviour, and this snapshot already carries upstream's own cache-line
+tuning, so it is a slightly stronger baseline than the tag. It was found when the user asked whether third-party code was
+modified to run faster.
+**Evidence.** Diff of the vendored file against `include/nanoflann.hpp` at tag `2.0.1` (25 lines, the field reorder) and
+against `master` (the reorder is there). Seven PCL octree headers were compared with tag `pcl-1.14.1` and are identical.
+**Open.** The exact upstream commit is not recorded; results were not re-run on the tagged release.
+
 ## 2026-11-24  The server caps its memory; the page may run PCL, to depth 16
 
 **What.** `sqt_server` sets `RLIMIT_AS` at start (`--max-mem-gb N`, default 6, 0 = no cap) and answers `std::bad_alloc` with
@@ -179,7 +207,7 @@ faster. Tuning a parameter is allowed; changing the structure is not (next entry
 **Evidence:** commit 8983fa8; labels `kdleaf *`, `kd1m *`; findings "Tuning the kd-tree's leaf size".
 
 ## 2026-11-11  The kd baseline is nanoflann as shipped
-**Decided:** do not build a fairer or more optimised kd-tree. Use nanoflann 2.0.1 unchanged and tune its parameters
+**Decided:** do not build a fairer or more optimised kd-tree. Use nanoflann (version macro 2.0.1, unedited by us, but a post-tag upstream snapshot; decision 2026-11-24 on provenance) and tune its parameters
 only. State this wherever a kd-tree result is quoted.
 **Why:** an optimised kd-tree (points stored in tree order, a wholly-inside shortcut) is a separate project, and the
 comparison is meant to show what a widely used library does. The large-range-query win is therefore a statement about

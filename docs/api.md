@@ -200,7 +200,11 @@ result-count target (a fraction of the domain); `cells` is the number of cells o
 the live points" report milliseconds as `ns_per_op` x 1e-6, like the build rows of `kd`. The section is not served by
 a web endpoint. `walk`
 (`--mode walk`) holds per-result time, cycles, instructions and branch misses of range queries. Times are wall
-time per operation on an untraced Release build.
+time per operation on an untraced Release build. `profile` (`--mode profile`, not served by a web endpoint) holds
+`n`, `pinned_cpu`, `kd_leaf`, `skip_levels`, `level0_max_depth`, `level0_mean_depth` and `rows`; a row has `what`
+("locate" or "nn"), `structure` ("sqt" or "kd"), `queries`, `found`, `ns_per_op` and per query `cycles`,
+`instructions`, `ipc`, `branch-misses`, `L1d-load-misses`, `dTLB-load-misses`, `LLC-load-misses`, each null when
+the counter could not be read.
 
 `sim` or `hw` is absent when that mode was not run; `breakdown` is present only for `sqt_bench --mode breakdown`
 `churn` only for `--mode churn` (and sweeps with `churn`), and `layout` only for `--mode layout` (misses of the recorded trace when the nodes are re-placed in each listed

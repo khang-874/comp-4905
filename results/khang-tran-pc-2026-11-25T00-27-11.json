@@ -1,0 +1,118 @@
+{
+ "created": "2026-11-25T00:27:11",
+ "label": "profile uniform",
+ "machine": {
+  "caches": [
+   {
+    "assoc": 8,
+    "block": 64,
+    "name": "L1",
+    "size": 32768
+   },
+   {
+    "assoc": 4,
+    "block": 64,
+    "name": "L2",
+    "size": 262144
+   },
+   {
+    "assoc": 16,
+    "block": 64,
+    "name": "L3",
+    "size": 12582912
+   }
+  ],
+  "caches_detected": true,
+  "compiler": "gcc 15.2.0",
+  "cores": 12,
+  "cpu": "Intel(R) Core(TM) i5-10500 CPU @ 3.10GHz",
+  "host": "khang-tran-pc",
+  "kernel": "Linux 7.0.0-34-generic x86_64",
+  "thp": "madvise"
+ },
+ "runs": [
+  {
+   "config": {
+    "alloc": "malloc",
+    "dist": "uniform",
+    "eps": 0.1,
+    "n": 1000000,
+    "op": "locate",
+    "queries": 200000,
+    "query_mode": "uniform",
+    "range_frac": 0.01,
+    "seed": 1,
+    "sim_queries": 20000,
+    "variant": "baseline",
+    "warmup_frac": 0.2
+   },
+   "profile": {
+    "kd_leaf": 20,
+    "level0_max_depth": 14,
+    "level0_mean_depth": 10.675698,
+    "n": 1000000,
+    "pinned_cpu": 2,
+    "rows": [
+     {
+      "L1d-load-misses": 28.97898260925341,
+      "LLC-load-misses": 1.9786021635193047,
+      "branch-misses": 10.825679988021477,
+      "cycles": 2292.4556906321304,
+      "dTLB-load-misses": 3.3532624975984016,
+      "found": 20000,
+      "instructions": 2588.3790275220904,
+      "ipc": 1.129085738973808,
+      "ns_per_op": 456.03315,
+      "queries": 20000,
+      "structure": "sqt",
+      "what": "locate"
+     },
+     {
+      "L1d-load-misses": 62.275810960099285,
+      "LLC-load-misses": 9.40142557887583,
+      "branch-misses": 14.172522147307134,
+      "cycles": 2094.099859922127,
+      "dTLB-load-misses": 13.533082293289379,
+      "found": 20000,
+      "instructions": 1798.7711887097514,
+      "ipc": 0.8589710658672419,
+      "ns_per_op": 447.6897,
+      "queries": 20000,
+      "structure": "kd",
+      "what": "locate"
+     },
+     {
+      "L1d-load-misses": 49.43911830857513,
+      "LLC-load-misses": 3.8502009766578893,
+      "branch-misses": 27.481619614952763,
+      "cycles": 3785.9014715762264,
+      "dTLB-load-misses": 5.487086805891157,
+      "found": 20000,
+      "instructions": 4501.986083946008,
+      "ipc": 1.1891450735699274,
+      "ns_per_op": 857.107,
+      "queries": 20000,
+      "structure": "sqt",
+      "what": "nn"
+     },
+     {
+      "L1d-load-misses": 63.37160622516318,
+      "LLC-load-misses": 9.617501398365905,
+      "branch-misses": 13.563710876203968,
+      "cycles": 2045.0686601278126,
+      "dTLB-load-misses": 15.29472025177108,
+      "found": 20000,
+      "instructions": 1812.7699742113539,
+      "ipc": 0.8864103242861584,
+      "ns_per_op": 450.60365,
+      "queries": 20000,
+      "structure": "kd",
+      "what": "nn"
+     }
+    ],
+    "skip_levels": 22
+   }
+  }
+ ],
+ "schema": 1
+}
