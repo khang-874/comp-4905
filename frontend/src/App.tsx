@@ -60,22 +60,9 @@ export function App() {
   // All tabs stay mounted, so the camera and loaded results survive a switch.
   const content = "min-h-0 flex-1 px-3 pb-3 data-[state=inactive]:hidden";
   return (
-    <div className={`grid h-full ${leftOpen ? "grid-cols-[330px_1fr]" : "grid-cols-[1fr]"}`}>
-      {/* Hidden rather than unmounted, so the sidebar keeps its state while collapsed. */}
-      <div className={leftOpen ? "contents" : "hidden"}>
-        <Sidebar />
-      </div>
+    <div className="h-full">
       <Tabs value={tab} onValueChange={setTab} className="h-screen min-w-0 gap-0">
         <div className="flex items-center gap-2 px-3 pt-2">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={leftOpen ? "Collapse left panel" : "Expand left panel"}
-            title={leftOpen ? "Collapse left panel" : "Expand left panel"}
-            onClick={() => setLeftOpen(!leftOpen)}
-          >
-            {leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
-          </Button>
           <TabsList variant="line" className="h-8 p-0">
             {TABS.map(([value, text]) => (
               <TabsTrigger
@@ -90,6 +77,15 @@ export function App() {
           <span className="ml-auto text-xs text-muted-foreground">{status}</span>
           {tab === "explore" && (
             <>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={leftOpen ? "Collapse controls" : "Expand controls"}
+                title={leftOpen ? "Collapse controls" : "Expand controls"}
+                onClick={() => setLeftOpen(!leftOpen)}
+              >
+                {leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+              </Button>
               <Button
                 variant={layoutOpen ? "secondary" : "ghost"}
                 size="icon-xs"
@@ -132,15 +128,22 @@ export function App() {
             </>
           )}
         </div>
-        <TabsContent value="explore" forceMount className={content}>
-          <ExploreTab
-            structureOpen={structureOpen}
-            onStructureOpenChange={setStructureOpen}
-            rightOpen={rightOpen}
-            onRightOpenChange={setRightOpen}
-            layoutOpen={layoutOpen}
-            tree3Open={tree3Open}
-          />
+        {/* The controls (build, operations, cache model, inspect) belong to this tab only, as the other tabs keep
+            theirs inside the tab. Hidden rather than unmounted, so they keep their state while collapsed. */}
+        <TabsContent value="explore" forceMount className="flex min-h-0 flex-1 data-[state=inactive]:hidden">
+          <div className={leftOpen ? "h-full w-[330px] shrink-0" : "hidden"}>
+            <Sidebar />
+          </div>
+          <div className="min-h-0 min-w-0 flex-1 px-3 pb-3">
+            <ExploreTab
+              structureOpen={structureOpen}
+              onStructureOpenChange={setStructureOpen}
+              rightOpen={rightOpen}
+              onRightOpenChange={setRightOpen}
+              layoutOpen={layoutOpen}
+              tree3Open={tree3Open}
+            />
+          </div>
         </TabsContent>
         <TabsContent value="results" forceMount className={content}>
           <ResultsTab active={tab === "results"} />

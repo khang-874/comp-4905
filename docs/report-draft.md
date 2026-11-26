@@ -253,7 +253,7 @@ that matter. The repository's `docs/plan.md` and `docs/open-questions.md` hold t
 
 ### 8.2 The three tabs
 
-The page has a left panel (build and operations) and three tabs; the tab is kept in the URL (`#explore`, `#results`,
+The page has three tabs, and the Explore tab has its own controls column (build and operations); the tab is kept in the URL (`#explore`, `#results`,
 `#kd`).
 
 **Explore a trace** (look at one run).
