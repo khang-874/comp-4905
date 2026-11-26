@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The tower-layout comparison on the Explore tab: baseline above tower32, both drawn on canvases.
+// The tower-layout comparison in its own tab: baseline above tower32, both drawn on canvases.
 
 async function openAndLoad(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Show tower layout" }).click();
+  await page.getByRole("tab", { name: "Tower layout" }).click();
   await page.getByRole("button", { name: "Load", exact: true }).click();
   await expect(page.getByRole("button", { name: "Load", exact: true })).toBeEnabled({ timeout: 45_000 });
 }

@@ -1,25 +1,46 @@
-import { Box, Layers, Network, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CursorTooltip } from "@/components/CursorTooltip";
 import { ErrorText } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ExploreTab } from "@/features/explore/ExploreTab";
+import { LayoutCompare } from "@/features/explore/layout/LayoutCompare";
+import { MemoryTab } from "@/features/explore/MemoryTab";
 import { Sidebar, SidebarFrame } from "@/features/explore/sidebar/Sidebar";
+import { Structure2d } from "@/features/explore/structure/Structure2d";
+import { Tree3d } from "@/features/explore/tree3d/Tree3d";
 import { KdTab } from "@/features/kd/KdTab";
 import { ResultsTab } from "@/features/results/ResultsTab";
 import { usePersistentFlag } from "@/lib/usePersistentFlag";
 import { useStore } from "@/state/store";
 
 const TABS = [
-  ["explore", "Explore a trace"],
+  ["quadtree", "Quadtree"],
+  ["memory", "Memory"],
+  ["tree3", "3D tree"],
+  ["layout", "Tower layout"],
   ["results", "Results"],
   ["kd", "Against a kd-tree"],
 ] as const;
+type Tab = (typeof TABS)[number][0];
 
-// "#curves" and "#compare" are the two tabs that became Results, so older links still open it.
-const tabFromHash = () =>
-  location.hash === "#kd" ? "kd" : ["#results", "#curves", "#compare"].includes(location.hash) ? "results" : "explore";
+// Quadtree and Memory draw the session built with the controls on the left; the other tabs keep their own controls.
+const SESSION_TABS: Tab[] = ["quadtree", "memory"];
+
+// "#explore" was the one tab that held the quadtree, the memory plots, the 3D tree and the tower layout;
+// "#curves" and "#compare" became Results. Older links still open the nearest tab.
+const HASHES: Record<string, Tab> = {
+  "#quadtree": "quadtree",
+  "#explore": "quadtree",
+  "#memory": "memory",
+  "#tree3": "tree3",
+  "#layout": "layout",
+  "#results": "results",
+  "#curves": "results",
+  "#compare": "results",
+  "#kd": "kd",
+};
+const tabFromHash = (): Tab => HASHES[location.hash] ?? "quadtree";
 
 // The tab is kept in the URL hash, so a reload or a shared link opens the same one.
 function useHashTab() {
@@ -39,13 +60,6 @@ export function App() {
   const init = useStore((s) => s.init);
   const [tab, setTab] = useHashTab();
   const [leftOpen, setLeftOpen] = usePersistentFlag("panel-left-open", true);
-  const [rightOpen, setRightOpen] = usePersistentFlag("panel-right-open", true);
-  // The tree drawing is hidden by default; the memory map and address plots use the full width.
-  const [structureOpen, setStructureOpen] = usePersistentFlag("panel-structure-open", false);
-  // The tower-layout comparison replaces the Explore panels while it is open.
-  const [layoutOpen, setLayoutOpen] = useState(false);
-  // The 3D tree replaces them too; at most one of the two is open.
-  const [tree3Open, setTree3Open] = useState(false);
   useEffect(() => void init(), [init]);
 
   if (!machine)
@@ -75,82 +89,45 @@ export function App() {
             ))}
           </TabsList>
           <span className="ml-auto text-xs text-muted-foreground">{status}</span>
-          {tab === "explore" && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={leftOpen ? "Collapse controls" : "Expand controls"}
-                title={leftOpen ? "Collapse controls" : "Expand controls"}
-                onClick={() => setLeftOpen(!leftOpen)}
-              >
-                {leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
-              </Button>
-              <Button
-                variant={layoutOpen ? "secondary" : "ghost"}
-                size="icon-xs"
-                aria-label={layoutOpen ? "Hide tower layout" : "Show tower layout"}
-                title={layoutOpen ? "Hide tower layout" : "Compare the memory layout of baseline and tower32"}
-                onClick={() => (setLayoutOpen(!layoutOpen), setTree3Open(false))}
-              >
-                <Layers />
-              </Button>
-              <Button
-                variant={tree3Open ? "secondary" : "ghost"}
-                size="icon-xs"
-                aria-label={tree3Open ? "Hide 3D tree" : "Show 3D tree"}
-                title={tree3Open ? "Hide 3D tree" : "A small 3D tree (octree) and the path of one query"}
-                onClick={() => (setTree3Open(!tree3Open), setLayoutOpen(false))}
-              >
-                <Box />
-              </Button>
-              {/* At least one of the two stays open, so the tab is never blank. */}
-              <Button
-                variant={structureOpen ? "secondary" : "ghost"}
-                size="icon-xs"
-                aria-label={structureOpen ? "Hide tree drawing" : "Show tree drawing"}
-                title={structureOpen ? "Hide tree drawing" : "Show tree drawing"}
-                disabled={structureOpen && !rightOpen}
-                onClick={() => setStructureOpen(!structureOpen)}
-              >
-                <Network />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={rightOpen ? "Collapse right panel" : "Expand right panel"}
-                title={rightOpen ? "Collapse right panel" : "Expand right panel"}
-                disabled={rightOpen && !structureOpen}
-                onClick={() => setRightOpen(!rightOpen)}
-              >
-                {rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
-              </Button>
-            </>
+          {SESSION_TABS.includes(tab) && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={leftOpen ? "Collapse controls" : "Expand controls"}
+              title={leftOpen ? "Collapse controls" : "Expand controls"}
+              onClick={() => setLeftOpen(!leftOpen)}
+            >
+              {leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+            </Button>
           )}
         </div>
-        {/* The controls (build, operations, cache model, inspect) belong to this tab only, as the other tabs keep
-            theirs inside the tab. Hidden rather than unmounted, so they keep their state while collapsed. */}
-        <TabsContent value="explore" forceMount className="flex min-h-0 flex-1 data-[state=inactive]:hidden">
-          <div className={leftOpen ? "h-full w-[330px] shrink-0" : "hidden"}>
+        {/* One controls column serves the two tabs that draw the session. It is hidden, not unmounted, on the other
+            tabs and when collapsed, so it keeps its state. */}
+        <div className="flex min-h-0 flex-1">
+          <div className={leftOpen && SESSION_TABS.includes(tab) ? "h-full w-[330px] shrink-0" : "hidden"}>
             <Sidebar />
           </div>
-          <div className="min-h-0 min-w-0 flex-1 px-3 pb-3">
-            <ExploreTab
-              structureOpen={structureOpen}
-              onStructureOpenChange={setStructureOpen}
-              rightOpen={rightOpen}
-              onRightOpenChange={setRightOpen}
-              layoutOpen={layoutOpen}
-              tree3Open={tree3Open}
-            />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <TabsContent value="quadtree" forceMount className={content}>
+              <Structure2d className="h-full" />
+            </TabsContent>
+            <TabsContent value="memory" forceMount className={content}>
+              <MemoryTab />
+            </TabsContent>
+            <TabsContent value="tree3" forceMount className={content}>
+              {tab === "tree3" && <Tree3d className="h-full" />}
+            </TabsContent>
+            <TabsContent value="layout" forceMount className={content}>
+              {tab === "layout" && <LayoutCompare className="h-full" />}
+            </TabsContent>
+            <TabsContent value="results" forceMount className={content}>
+              <ResultsTab active={tab === "results"} />
+            </TabsContent>
+            <TabsContent value="kd" forceMount className={content}>
+              <KdTab active={tab === "kd"} />
+            </TabsContent>
           </div>
-        </TabsContent>
-        <TabsContent value="results" forceMount className={content}>
-          <ResultsTab active={tab === "results"} />
-        </TabsContent>
-        <TabsContent value="kd" forceMount className={content}>
-          <KdTab active={tab === "kd"} />
-        </TabsContent>
+        </div>
       </Tabs>
       <CursorTooltip />
     </div>
