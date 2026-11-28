@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { OpResponse, SimResponse, TreeDump } from "@/api/client";
-import { PAD, makeScale, rankBlocks } from "./addressTime";
 import {
   MAX_SCALE,
   MIN_CELL,
@@ -57,24 +56,6 @@ const trace = {
   },
 } as unknown as OpResponse;
 const sim = { served: [1, 1, 0, 0, 255], memory: 1, levels: [{ name: "L1", block: 64 }] } as unknown as SimResponse;
-
-describe("addressTime", () => {
-  it("ranks blocks in address order, without gaps", () => {
-    const r = rankBlocks([4096, 0, 96, 100, 4096], 64);
-    expect(Array.from(r.rank)).toEqual([2, 0, 1, 1, 2]);
-    expect(r.ranks).toBe(3);
-    expect(rankBlocks([], 64).ranks).toBe(1);
-  });
-  it("scale maps events to pixels and back", () => {
-    const r = rankBlocks([0, 64, 128, 192], 64);
-    const s = makeScale(PAD.l + PAD.r + 400, PAD.t + PAD.b + 400, 4, r);
-    expect(s.xOf(0)).toBe(PAD.l + 50);
-    expect(s.yOf(0)).toBeGreaterThan(s.yOf(3)); // higher addresses are drawn higher up
-    expect(s.eventAt(s.xOf(2))).toBe(2);
-    expect(s.nearest(s.xOf(2) + 3, s.yOf(2) - 3)).toBe(2);
-    expect(s.nearest(s.xOf(2), s.yOf(2) + 60)).toBe(-1);
-  });
-});
 
 describe("memoryMap", () => {
   const layout = blockLayout(tree, 64);

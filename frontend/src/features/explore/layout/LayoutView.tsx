@@ -1,20 +1,21 @@
 // Memory as a grid of cache lines, in address order, for one tree. Each line is a cell; the nodes inside it are drawn
-// as stripes at their place in the line, coloured by skip level (or by tower, so the copies of one cell read as a
-// run of one colour). The lines a query reads are outlined in the order it reads them, orange where the first
+// as stripes at their place in the line, one neutral colour by default, or coloured by skip level or by tower (so the
+// copies of one cell read as a run of one colour). The lines a query reads are outlined in the order it reads them, orange where the first
 // cache level missed. Nothing here becomes a React element per node or per line: it is all one canvas.
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { hideTip, showTip } from "@/components/CursorTooltip";
 import { Legend } from "@/components/Legend";
 import { Panel } from "@/components/Panel";
-import { IDLE, INK, PATH, SURFACE, levelColor, towerColor } from "@/lib/colors";
+import { IDLE, INK, INK_2, PATH, SURFACE, levelColor, towerColor } from "@/lib/colors";
 import { bytes, servedLabel } from "@/lib/format";
 import { useElementSize } from "@/lib/useElementSize";
 import type { LayoutSide } from "@/state/layoutCompare";
 import { MAX_SCALE, clampPan, fitScale, rowWidth } from "../memoryMap";
 import { cellAt, lineGrid, queryLines, span, towerStats } from "./layoutView";
 
-export type ColorBy = "level" | "tower";
+// "none" paints every node one neutral colour, so the picture stays calm; the others are for comparing.
+export type ColorBy = "none" | "level" | "tower";
 
 interface View {
   grid: object; // a new tree starts from the fitted view again
@@ -111,7 +112,11 @@ export function LayoutView({
     const y0 = Math.max(0, Math.floor(panY / scale));
     const y1 = Math.min(R, Math.ceil((panY + h) / scale));
     const colour = (row: number) =>
-      colorBy === "level" ? levelColor(tree.level[row], tree.levels) : towerColor(grid.tower[row]);
+      colorBy === "none"
+        ? INK_2
+        : colorBy === "level"
+          ? levelColor(tree.level[row], tree.levels)
+          : towerColor(grid.tower[row]);
     // Whole-pixel cell edges, so small cells leave no seams.
     const edge = (c: number, pan: number) => Math.round(c * scale - pan);
 
@@ -256,15 +261,17 @@ export function LayoutView({
         tree && (
           <Legend
             items={[
-              ...(colorBy === "level"
-                ? [
+              ...(colorBy === "none"
+                ? [{ color: INK_2, label: "node" }]
+                : colorBy === "level"
+                  ? [
                     { color: levelColor(0, tree.levels), label: "skip level 0 (every point)" },
                     { color: levelColor(tree.levels - 1, tree.levels), label: `level ${tree.levels - 1} (top)` },
                   ]
-                : [
-                    { color: towerColor(0), label: "one colour per tower;" },
-                    { color: towerColor(1), label: "neighbours differ" },
-                  ]),
+                  : [
+                      { color: towerColor(0), label: "one colour per tower;" },
+                      { color: towerColor(1), label: "neighbours differ" },
+                    ]),
               { color: IDLE, label: "unused bytes" },
               { color: PATH, label: "line read by the query, missed" },
               { color: INK, label: "line read, hit" },

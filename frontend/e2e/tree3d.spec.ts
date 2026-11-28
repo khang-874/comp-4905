@@ -7,7 +7,7 @@ test("the 3D tree loads, reports the query's path and draws something", async ({
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto("/");
-  await page.getByRole("tab", { name: "3D tree" }).click();
+  await page.getByRole("tab", { name: "Octree" }).click();
   const summary = page.getByTestId("tree3-summary");
   await expect(summary).toContainText(/tower32: \d+ nodes of 64 bytes/, { timeout: 45_000 });
   await expect(summary).toContainText(/The query read \d+ nodes \(\d+ reads\) in \d+ cache lines/);
@@ -22,7 +22,7 @@ test("the 3D tree loads, reports the query's path and draws something", async ({
 
 test("the baseline reads more cache lines than tower32 for the same query", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("tab", { name: "3D tree" }).click();
+  await page.getByRole("tab", { name: "Octree" }).click();
   const summary = page.getByTestId("tree3-summary");
   await expect(summary).toContainText("tower32:", { timeout: 45_000 });
   const lines = async () => Number((await summary.innerText()).match(/in (\d+) cache lines/)![1]);

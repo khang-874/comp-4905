@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Choice, Field, NumberInput } from "@/components/Field";
 import { ErrorText } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
-import { useLayout } from "@/state/layoutCompare";
+import { MAX_POINTS, useLayout } from "@/state/layoutCompare";
 import { useStore } from "@/state/store";
 import { LayoutView, type ColorBy } from "./LayoutView";
 
@@ -16,7 +16,7 @@ export function LayoutCompare({ className }: { className?: string }) {
   const loading = useLayout((s) => s.loading);
   const error = useLayout((s) => s.error);
   const load = useLayout((s) => s.load);
-  const [colorBy, setColorBy] = useState<ColorBy>("level");
+  const [colorBy, setColorBy] = useState<ColorBy>("none");
 
   // The first time the view opens, show something.
   useEffect(() => {
@@ -28,8 +28,8 @@ export function LayoutCompare({ className }: { className?: string }) {
     <div className={`flex min-h-0 flex-col gap-2 ${className ?? ""}`}>
       <div className="rounded-md border bg-card px-2.5 py-1.5 text-sm">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-4">
-          <Field label="Points">
-            <NumberInput value={form.n} min={10} max={20000} onChange={(n) => setForm({ n })} />
+          <Field label="Points (up to 1,000)">
+            <NumberInput value={form.n} min={10} max={MAX_POINTS} onChange={(n) => setForm({ n })} />
           </Field>
           <Field label="Distribution">
             <Choice value={form.dist} onChange={(dist) => setForm({ dist })} options={machine?.distributions ?? []} />
@@ -80,6 +80,7 @@ export function LayoutCompare({ className }: { className?: string }) {
               value={colorBy}
               onChange={(c) => setColorBy(c as ColorBy)}
               options={[
+                ["none", "none (plain)"],
                 ["level", "skip level"],
                 ["tower", "tower (cell)"],
               ]}

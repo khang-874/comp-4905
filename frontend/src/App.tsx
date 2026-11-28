@@ -5,7 +5,6 @@ import { ErrorText } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LayoutCompare } from "@/features/explore/layout/LayoutCompare";
-import { MemoryTab } from "@/features/explore/MemoryTab";
 import { Sidebar, SidebarFrame } from "@/features/explore/sidebar/Sidebar";
 import { Structure2d } from "@/features/explore/structure/Structure2d";
 import { Tree3d } from "@/features/explore/tree3d/Tree3d";
@@ -16,25 +15,24 @@ import { useStore } from "@/state/store";
 
 const TABS = [
   ["quadtree", "Quadtree"],
+  ["tree3", "Octree"],
   ["memory", "Memory"],
-  ["tree3", "3D tree"],
-  ["layout", "Tower layout"],
   ["results", "Results"],
   ["kd", "Against a kd-tree"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-// Quadtree and Memory draw the session built with the controls on the left; the other tabs keep their own controls.
-const SESSION_TABS: Tab[] = ["quadtree", "memory"];
+// Only the Quadtree tab draws the session built with the controls on the left; the other tabs keep their own controls.
+const SESSION_TABS: Tab[] = ["quadtree"];
 
-// "#explore" was the one tab that held the quadtree, the memory plots, the 3D tree and the tower layout;
+// "#explore" was the one tab that held the quadtree, the memory plots, the 3D tree and the tower layout (now Memory);
 // "#curves" and "#compare" became Results. Older links still open the nearest tab.
 const HASHES: Record<string, Tab> = {
   "#quadtree": "quadtree",
   "#explore": "quadtree",
   "#memory": "memory",
   "#tree3": "tree3",
-  "#layout": "layout",
+  "#layout": "memory",
   "#results": "results",
   "#curves": "results",
   "#compare": "results",
@@ -101,8 +99,8 @@ export function App() {
             </Button>
           )}
         </div>
-        {/* One controls column serves the two tabs that draw the session. It is hidden, not unmounted, on the other
-            tabs and when collapsed, so it keeps its state. */}
+        {/* The controls column serves the Quadtree tab. It is hidden, not unmounted, on the other tabs and when
+            collapsed, so it keeps its state. */}
         <div className="flex min-h-0 flex-1">
           <div className={leftOpen && SESSION_TABS.includes(tab) ? "h-full w-[330px] shrink-0" : "hidden"}>
             <Sidebar />
@@ -111,14 +109,11 @@ export function App() {
             <TabsContent value="quadtree" forceMount className={content}>
               <Structure2d className="h-full" />
             </TabsContent>
-            <TabsContent value="memory" forceMount className={content}>
-              <MemoryTab />
-            </TabsContent>
             <TabsContent value="tree3" forceMount className={content}>
               {tab === "tree3" && <Tree3d className="h-full" />}
             </TabsContent>
-            <TabsContent value="layout" forceMount className={content}>
-              {tab === "layout" && <LayoutCompare className="h-full" />}
+            <TabsContent value="memory" forceMount className={content}>
+              {tab === "memory" && <LayoutCompare className="h-full" />}
             </TabsContent>
             <TabsContent value="results" forceMount className={content}>
               <ResultsTab active={tab === "results"} />

@@ -8,6 +8,20 @@ lines; link to commits (`git log --oneline`), result labels (`docs/results-index
 Entry template:
 
 ```
+
+## 2026-11-26  The standalone memory map is dropped; the layout view is plain by default and capped at 1,000 points
+
+**What.** The memory map (every block of the session tree, coloured by misses) and Address over time are removed, and
+the tower-layout view takes the name and place of the Memory tab (`#layout` links open it). The tower-layout view paints every node one neutral colour; skip level and tower colours
+are options for comparing. Its form takes at most 1,000 points (default 200).
+
+**Why.** The map and the layout view both show where the nodes sit in memory, so there were two pictures of one thing,
+and neither compared runs. Colouring by skip level made the layout busy. One cell is one cache line, so past about a
+thousand points the cells are too small to tell apart.
+
+**Evidence.** Judgement from using the tabs, not a measurement. Address over time was hard to read. Next planned
+step: an access-pattern view that can keep one run and show it beside the current one.
+
 ## YYYY-MM-DD  Short title
 **Decided:** what we will do, or not do.
 **Why:** the reason, including what was considered and rejected.

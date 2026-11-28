@@ -7,6 +7,9 @@ import { create } from "zustand";
 import { api, type BuildInfo, type OpResponse, type SimResponse, type TreeDump } from "@/api/client";
 import { useStore } from "./store";
 
+// The picture is one cell per cache line: past about a thousand points there are too many to tell apart.
+export const MAX_POINTS = 1000;
+
 export interface LayoutSide {
   variant: string;
   alloc: string;
@@ -40,7 +43,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const useLayout = create<LayoutState>()((set, get) => ({
   form: {
-    n: 3000,
+    n: 200,
     dist: "uniform",
     seed: 1,
     op: "locate",
@@ -55,7 +58,7 @@ export const useLayout = create<LayoutState>()((set, get) => ({
   setForm: (patch) => set((s) => ({ form: { ...s.form, ...patch } })),
 
   async load() {
-    const { form } = get();
+    const form = { ...get().form, n: Math.min(Math.max(10, get().form.n), MAX_POINTS) };
     const main = useStore.getState();
     set({ loading: true, error: "" });
     try {

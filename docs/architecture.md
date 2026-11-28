@@ -30,7 +30,7 @@
 Two instantiations of the tree matter:
 
 - `SkipQuadtree<2, RecordingTracer>` records an event for every node field touched. The simulator replays the
-  events. Used for everything shown in the Quadtree and Memory tabs and for simulated miss counts.
+  events. Used for everything shown in the Quadtree tab and for simulated miss counts.
 - `SkipQuadtree<2, NullTracer>` has no tracing code at all after inlining. Used for hardware counters and
   timing.
 
@@ -68,10 +68,9 @@ Explore-tab request. Components subscribe with selectors and re-render only when
 | `features/explore/sidebar/` | build, operations, cache model and inspection controls with their statistics |
 | `features/explore/structure/` | Quadtree tab: one skip level at a time as a flat quadtree on a canvas, a build replay (sparsest level first), a strip of level pictures, the quadtree of the shown level as a node diagram or list (dropdown); misses as colour, the selected operation as a path |
 | `features/explore/structure3d/` | The earlier 3D view (one plane per skip level). Not mounted; kept for future 3D point-cloud work |
-| `features/explore/AddressTime.tsx` | every access: time against memory position, coloured by the cache level that served it |
 | `features/explore/tree3d/` | The 3D tree (its own tab): a small octree from `POST /api/tree3`, its stored points, the cells of one skip level as boxes, and the cells and points one query reads in orange. `geometry.ts` makes the cells, edges and touched sets; it is tested. State in `state/tree3d.ts` |
-| `features/explore/layout/` | The tower-layout comparison (its own tab): the same tree and query as baseline and a compact variant, one above the other, one canvas cell per cache line with the nodes of the line as stripes, coloured by skip level or by tower, and the lines the query reads outlined in order (orange: missed the first cache level). `layoutView.ts` groups nodes into lines, finds towers and runs, and lists a query's lines; it is tested. State in `state/layoutCompare.ts` |
-| `features/explore/MemoryMap.tsx` | heat map of every cache block holding part of the tree, in address order, coloured by misses; scroll to zoom, drag to pan, double-click to fit. Memory tab, above Address over time (`MemoryTab.tsx`) |
+| `features/explore/layout/` | The layout comparison (the Memory tab): the same tree and query as baseline and a compact variant, one above the other, one canvas cell per cache line with the nodes of the line as stripes, coloured by skip level or by tower, and the lines the query reads outlined in order (orange: missed the first cache level). `layoutView.ts` groups nodes into lines, finds towers and runs, and lists a query's lines; it is tested. State in `state/layoutCompare.ts` |
+| `features/explore/memoryMap.ts` | the grid geometry (row width, zoom, pan) that the layout view uses; the older memory map and Address over time were removed (see `docs/decisions.md`, 2026-11-26) |
 | `features/results/` | the Results tab: one page with the sweep form and the result-set and setting filters (from `features/curves/`) above one card whose dropdown picks the view (a metric against n, where the misses are by skip level, locate cost as the tree is updated, or the update-and-query workload). The same choices drive all of it |
 | `features/kd/` | the "Against a kd-tree" tab: a "Run comparison" row (points, distribution, query mode, kd leaf size, seed; calls `POST /api/kd`) above the bar chart of the quadtree's time divided by nanoflann's. It reads every result file and ignores the Results filters. For the chosen size, distribution, query mode and leaf size its one "result set" dropdown lists everything the result files hold (a set at one size, distribution, query mode and leaf size; files whose labels differ only in the seed are one set and their seeds are averaged), newest first, and draws the one picked. Sets are never mixed, because older ones may come from older code |
 | `features/curves/` | the sweep form, the result-set and setting filters, and the line chart of a metric against n |
@@ -83,11 +82,10 @@ Two rules keep large traces fast:
 - Events and nodes are never rendered as React elements. The two scatter views draw on a `<canvas>` in an
   effect; the 3D view fills one `LineSegments` and one `Points` buffer per skip level and recolours them in
   place when the simulation changes. The 3D canvas renders on demand, not every frame.
-- Work over events or nodes is a pure function in a `.ts` file beside its component (`addressTime.ts`,
-  `memoryMap.ts`, `structure/layout.ts`, `curves/metrics.ts`), memoised on its real inputs and covered by
+- Work over events or nodes is a pure function in a `.ts` file beside its component (`memoryMap.ts`, `structure/layout.ts`, `curves/metrics.ts`), memoised on its real inputs and covered by
   a Vitest test.
 
-**Memory map.** The blocks that hold the tree are numbered in address order (gaps in the address space are
+**Grid of cache lines** (the standalone memory map was removed on 2026-11-26; the layout view draws the same grid). The blocks that hold the tree are numbered in address order (gaps in the address space are
 skipped) and placed on a grid of fixed width W blocks: block j is at column `j mod W`, row `j div W`. W is a power
 of two chosen from the number of blocks and the panel's shape (`rowWidth`), and it does not change while zooming,
 so zooming only scales the picture and nothing moves relative to anything else. An earlier version re-wrapped the
