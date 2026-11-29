@@ -97,6 +97,25 @@ a result document with one run per combination, each `{ "config": ..., "kd": ...
 under Result files). The run is not pinned to a CPU, so it is noisier than the command line's `--pin`; the server
 does nothing else while it runs (about 6 s per combination at 100,000 points, 35 s at 1,000,000).
 
+`dataset` (a file name from `GET /api/datasets`) replaces `dists`: the comparison runs on that file instead of a generated
+distribution, once per entry of `query_modes`. The first `n` distinct rows are the stored points and the next `n` are held
+out for the update rows, so `n` is at most the file's `max_n` (half its distinct points), else 400. Giving both `dists`
+and `dataset` is a 400. The run's `config` then has `"dist": "csv"`, `"dataset"` (the name) and `"dataset_sha256"`.
+
+### `GET /api/datasets`, `POST /api/datasets?name=<name>`
+The point files the server holds: uploads in `data/uploads/` and any `*.csv` already in the data folder (`--data DIR`, default
+`data`; those are presets). `GET` returns `{ "datasets": [ ... ] }`; each entry has `name`, `source` ("upload" or "preset"),
+`rows`, `distinct`, `duplicates`, `max_n`, `extent` (the longer side of the data's box as a fraction of the domain), `sha256`
+and `bytes` of the stored file, and `lo`, `hi` (its bounding box in grid units).
+
+`POST` uploads a file: the body is the file itself (not JSON; send it as `text/csv`, since the form type is read as form
+fields and refused), `name` is the name to keep it under (1 to 64 letters, digits, `.`, `_`, `-`, not starting with a dot;
+`.csv` is added). Accepted: CSV text with comma, space or tab separators, an optional header line, two numeric columns
+(x, y), at least 2,000 distinct points, at most 200 MB. The server removes repeated points, shuffles the rows with a fixed
+seed, maps the coordinates onto the 2^32 grid with one scale for both axes, and writes the stored form (`# sqt-grid
+4294967296`, then `x,y` per line). Answers with the same object as `GET`, or 400 `{ "error": ... }` naming the first bad
+line, or the name taken (a name is never overwritten). A 3-column file is refused: 3D is not supported yet.
+
 ### `GET /api/results`, `GET /api/results/<name>.json`
 List and read saved result documents.
 

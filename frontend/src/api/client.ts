@@ -27,7 +27,9 @@ export interface Machine {
 export interface RunConfig {
   dim?: number; // 2 (default) or 3; 3 only in simulated sweeps and POST /api/tree3
   n: number;
-  dist: string;
+  dist: string; // "csv" when the run was on a data set of the user's
+  dataset?: string; // that data set's file name (kd runs on a data set)
+  dataset_sha256?: string;
   alloc: string;
   variant?: string;
   op: string;
@@ -275,6 +277,21 @@ export interface Run {
   };
 }
 
+// A point file the server holds: one the user uploaded, or a preset in its data folder.
+export interface DatasetInfo {
+  name: string;
+  source: "upload" | "preset";
+  rows: number;
+  distinct: number;
+  duplicates: number;
+  max_n: number; // the most points a run can store: half the distinct points (the other half is held out)
+  extent: number; // the longer side of the data's box as a fraction of the domain
+  sha256: string;
+  bytes: number;
+  lo: [number, number];
+  hi: [number, number];
+}
+
 export interface ResultDoc {
   schema: number;
   label: string;
@@ -285,13 +302,22 @@ export interface ResultDoc {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return send<T>(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+// A file as the raw body. The type must not be a form type, which the server would read as form fields.
+async function upload<T>(path: string, file: File): Promise<T> {
+  return send<T>(path, { method: "POST", headers: { "Content-Type": "text/csv" }, body: file });
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, {
-      method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    res = await fetch(path, init);
   } catch {
     throw new Error("Cannot reach the backend. Start it with `make serve`.");
   }
@@ -315,6 +341,10 @@ export const api = {
   simulate: (req: SimRequest) => call<SimResponse>("POST", "/api/simulate", req),
   sweep: (req: Record<string, unknown>) => call<ResultDoc>("POST", "/api/sweep", req),
   kd: (req: Record<string, unknown>) => call<ResultDoc>("POST", "/api/kd", req),
+  datasets: () => call<{ datasets: DatasetInfo[] }>("GET", "/api/datasets").then((r) => r.datasets),
+  // The file is the body, sent as it is; the server checks it and answers with its summary or the first problem.
+  uploadDataset: (name: string, file: File) =>
+    upload<DatasetInfo>(`/api/datasets?name=${encodeURIComponent(name)}`, file),
   tree3: (req: Partial<RunConfig> & { point?: [number, number, number] }) => call<Tree3Dump>("POST", "/api/tree3", req),
   resultFiles: () => call<{ files: string[] }>("GET", "/api/results"),
   resultFile: (name: string) => call<ResultDoc>("GET", `/api/results/${encodeURIComponent(name)}`),

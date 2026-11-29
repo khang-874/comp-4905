@@ -107,6 +107,10 @@ json to_json(const RunConfig& cfg) {
           {"range_frac", cfg.range_frac}};
   if (cfg.variant == "tombstone32") j["tomb_dead"] = cfg.tomb_dead;  // negative: never rebuild
   if (cfg.dim != 2) j["dim"] = cfg.dim;  // absent in older files (2)
+  if (cfg.dist == "csv" && !cfg.dataset.empty()) {  // a data set of the user: which file, so a result names its data
+    j["dataset"] = cfg.dataset;
+    j["dataset_sha256"] = cfg.dataset_sha256;
+  }
   return j;
 }
 

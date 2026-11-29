@@ -198,6 +198,19 @@ const mrow = (every: number, u: number, ns: number, query: number): MixedRow => 
   rebuild_ns_per_round: 0,
 });
 
+describe("kd comparison on a data set", () => {
+  it("names the entry by the data set, and keeps two data sets apart", () => {
+    const run = (dataset: string): Run =>
+      ({
+        config: { n: 1000, dist: "csv", dataset, alloc: "arena", query_mode: "data" },
+        kd: { n: 1000, kd_leaf: 20, pinned_cpu: -1, rows: [] },
+      }) as unknown as Run;
+    const entries = kdEntries([source([run("taxi.csv"), run("mine.csv")], false, "kd run 10:00:00 seed 1")]);
+    expect(entries.map((e) => e.dist).sort()).toEqual(["mine.csv", "taxi.csv"]);
+    expect(new Set(entries.map((e) => e.key)).size).toBe(2);
+  });
+});
+
 describe("tombstone rows of the kd comparison", () => {
   const rows = [
     row("update", "erase + insert pairs (n pairs)", "sqt", "ns per update", 900),

@@ -25,6 +25,8 @@ struct RunConfig {
   std::size_t n = 100000;
   std::string dist = "uniform";  // distribution name, or "csv"
   std::string csv;               // path, when dist == "csv"
+  std::string dataset;           // name of that file as the server lists it (uploads); recorded in the result
+  std::string dataset_sha256;    // hash of the stored file
   std::string alloc = "malloc";
   std::string variant = "baseline";    // "baseline" so far
   std::string op = "locate";           // locate | insert | erase | range | range_ball | range_critical | nn
@@ -191,7 +193,9 @@ nlohmann::json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu);
 // The tower32 tree (bulk_build) against nanoflann's kd-tree at n = cfg.n points: build time and memory, exact lookup,
 // nearest neighbour, box and ball queries of several sizes and aspect ratios, and erase-insert pairs. Wall time and
 // hardware counters per operation, the number of results, and for exact queries how many of 50 sampled queries
-// disagree between the two (`mismatch`). Untraced, Release build. Queries come from cfg.query_mode.
+// disagree between the two (`mismatch`). Untraced, Release build. Queries come from cfg.query_mode. Points are
+// generated, or (dist "csv") the first n distinct rows of the file are stored and the next n are held out for the update
+// rows, so the file needs 2 * n distinct points (std::invalid_argument otherwise).
 nlohmann::json run_kd(const RunConfig& cfg, int pin_cpu);
 
 // Two applications on one point set, tower32 (bulk_build) against nanoflann's kd-tree (bench/app_workload.cpp,

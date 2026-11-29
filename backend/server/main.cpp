@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <sstream>
@@ -23,6 +24,7 @@
 #include <variant>
 #include <vector>
 
+#include "dataset.hpp"
 #include "experiment.hpp"
 #include "sqt/compact32_quadtree.hpp"
 #include "tree_dump.hpp"
@@ -395,14 +397,42 @@ json kd_run(const RunConfig& cfg) {
   }
 }
 
+json dataset_json(const DatasetInfo& d) {
+  const auto& r = d.report;
+  return {{"name", d.name},           {"source", d.source}, {"rows", r.lines},  {"distinct", r.distinct},
+          {"duplicates", r.duplicates}, {"max_n", r.max_n},   {"extent", r.extent}, {"sha256", r.sha256},
+          {"bytes", r.bytes},         {"lo", r.lo},         {"hi", r.hi}};
+}
+
 // The kd-tree comparison for every distribution and query mode asked for, as a result document.
-json kd_comparison(const json& body, const MachineInfo& machine, const std::string& results_dir) {
+json kd_comparison(const json& body, const MachineInfo& machine, const std::string& results_dir,
+                   const std::string& data_dir) {
   RunConfig base = config_from(body);
   base.variant = "tower32";
   base.alloc = "arena";
   base.op = "locate";
   auto dists = body.value("dists", std::vector<std::string>{base.dist});
   auto modes = body.value("query_modes", std::vector<std::string>{base.query_mode});
+  // A data set of the user's (an upload or a preset) instead of generated distributions.
+  const std::string dataset = body.value("dataset", "");
+  std::optional<DatasetInfo> file;
+  if (!dataset.empty()) {
+    if (body.contains("dists")) throw BadRequest("give either dists or dataset, not both");
+    try {
+      file = find_dataset(data_dir, dataset);
+    } catch (const DatasetError& e) {
+      throw BadRequest(e.what());
+    }
+    if (base.n > file->report.max_n)
+      throw BadRequest("this data set allows at most " + std::to_string(file->report.max_n) +
+                       " points per run (it has " + std::to_string(file->report.distinct) +
+                       " distinct points, and a run needs n stored plus n held out)");
+    // Set on the base config, which config_from validates: the path comes from the server's own list, never the request.
+    base.csv = file->path;
+    base.dataset = file->name;
+    base.dataset_sha256 = file->report.sha256;
+    dists = {"csv"};
+  }
   if (dists.empty() || modes.empty() || dists.size() * modes.size() > 8)
     throw BadRequest("ask for 1 to 8 combinations of distribution and query mode");
   json runs = json::array();
@@ -472,11 +502,11 @@ json sweep(const json& body, const MachineInfo& machine, const std::string& resu
 
 int main(int argc, char** argv) {
   std::map<std::string, std::string> opt{
-      {"host", "127.0.0.1"}, {"port", "8080"}, {"static", "frontend/dist"}, {"results", "results"}, {"max-mem-gb", "6"}};
+      {"host", "127.0.0.1"}, {"port", "8080"}, {"static", "frontend/dist"}, {"results", "results"}, {"data", "data"}, {"max-mem-gb", "6"}};
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a.rfind("--", 0) != 0 || !opt.count(a.substr(2))) {
-      std::fprintf(stderr, "usage: sqt_server [--host H] [--port P] [--static DIR] [--results DIR] [--max-mem-gb N]\n");
+      std::fprintf(stderr, "usage: sqt_server [--host H] [--port P] [--static DIR] [--results DIR] [--data DIR] [--max-mem-gb N]\n");
       return 2;
     }
     opt[a.substr(2)] = argv[i + 1];
@@ -551,8 +581,33 @@ int main(int argc, char** argv) {
   srv.Post("/api/sweep",
            api([&](const json& b, const httplib::Request&) { return sweep(b, machine, opt["results"]); }));
   srv.Post("/api/kd", api([&](const json& b, const httplib::Request&) {
-             return kd_comparison(b, machine, opt["results"]);
+             return kd_comparison(b, machine, opt["results"], opt["data"]);
            }));
+
+  // The user's point files (uploads) and the presets in the data directory. The upload is the raw file, not JSON.
+  srv.set_payload_max_length(kMaxUploadBytes);
+  srv.Get("/api/datasets", api([&](const json&, const httplib::Request&) {
+            json list = json::array();
+            for (const auto& d : list_datasets(opt["data"])) list.push_back(dataset_json(d));
+            return json{{"datasets", list}};
+          }));
+  srv.Post("/api/datasets", [&](const httplib::Request& req, httplib::Response& res) {
+    std::lock_guard<std::mutex> lock(mu);
+    auto fail = [&](int status, const std::string& msg) {
+      res.status = status;
+      res.set_content(json{{"error", msg}}.dump(), "application/json");
+    };
+    try {
+      std::istringstream in(req.body);
+      res.set_content(dataset_json(store_upload(opt["data"], req.get_param_value("name"), in)).dump(), "application/json");
+    } catch (const std::invalid_argument& e) {  // DatasetError
+      fail(400, e.what());
+    } catch (const std::bad_alloc&) {
+      fail(507, "out of memory while reading the file (the server's memory cap; --max-mem-gb changes it)");
+    } catch (const std::exception& e) {
+      fail(500, e.what());
+    }
+  });
 
   // Saved result files, from this or any other machine.
   srv.Get("/api/results", api([&](const json&, const httplib::Request&) {

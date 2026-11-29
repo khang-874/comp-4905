@@ -62,6 +62,9 @@ Expect the kd-tree to win; this keeps the comparison honest.
 hundreds to thousands of points, plus points moving (erase + insert). Expect the quadtree to win.
 LiDAR scan matching (nearest neighbour in 3D) is the classic kd-tree use but needs 3D in bench; leave for step 5.
 
+**Update 2026-11-29.** The Compare with libraries tab can now run the kd comparison on an uploaded 2D CSV file
+(`docs/datasets.md`, "Your own file"; decisions, 2026-11-29). 3D files are the second pass.
+
 **Needed.** Load a real set through the existing CSV option (`--csv`); a workload file for each application; the
 same `--mode kd` style comparison with counts of queries stated. The kd-tree stays nanoflann as shipped.
 

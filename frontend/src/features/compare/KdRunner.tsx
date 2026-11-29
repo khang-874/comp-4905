@@ -1,29 +1,43 @@
 // Runs the kd-tree comparison on the server for every combination of the chosen settings and adds the results to the
-// page, one run at a time so the first bars appear early. One press makes one result set. Not pinned to a CPU, so
-// noisier than `sqt_bench --mode kd`.
+// page, one run at a time so the first bars appear early. Three steps: the data, the trees, the run. One press makes one
+// result set. Not pinned to a CPU, so noisier than `sqt_bench --mode kd`.
 
-import { useState } from "react";
-import { api, type ResultDoc } from "@/api/client";
+import { useEffect, useState, type ReactNode } from "react";
+import { api, type DatasetInfo, type ResultDoc } from "@/api/client";
 import { AddSize, Chips, Row } from "@/components/Chips";
 import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { fmtN } from "@/lib/format";
 import { useStore } from "@/state/store";
 import { kdKeyOfDoc } from "./kd";
+import { KdDataStep } from "./KdDataStep";
+import { clampSizes, defaultRunName, estimateSeconds, planRuns } from "./kdPlan";
 
 const NONE: string[] = []; // a stable value for the store selector
 const byNumber = (a: string, b: string) => Number(a) - Number(b);
 const MODES = ["data", "uniform"];
 const modeText = (m: string) => (m === "data" ? "at stored points" : "at random points");
-// Rough seconds of one distribution and query mode at each size, for the message while it runs.
-const SECONDS: Record<number, number> = { 10000: 1, 100000: 6, 1000000: 50 };
-const seconds = (n: number) => SECONDS[n] ?? (n <= 10000 ? 1 : n <= 100000 ? 6 : 50 * (n / 1000000));
-// Measured on the PC at 2,000,000 points: 104 s on uniform points, 655 s on clustered ones (PCL's large boxes). Other
-// skewed sets were not timed at that size; they are taken to be as slow.
-const SKEWED = ["clustered", "ring", "zipf"];
+
+function Step(props: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section className="grid grid-cols-[20px_1fr] gap-x-2">
+      <span className="mt-0.5 flex size-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+        {props.n}
+      </span>
+      <div>
+        <h3 className="text-xs font-bold">{props.title}</h3>
+        <div className="mt-0.5">{props.children}</div>
+      </div>
+    </section>
+  );
+}
 
 export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: string | undefined): void }) {
   const allDists = useStore((s) => s.machine?.distributions ?? NONE);
+  const [source, setSource] = useState<"generated" | "dataset">("generated");
+  const [datasets, setDatasets] = useState<DatasetInfo[]>([]);
+  const [datasetName, setDatasetName] = useState<string>();
   const [sizeOptions, setSizeOptions] = useState(["10000", "100000", "1000000"]);
   const [sizes, setSizes] = useState(["100000"]);
   const [dists, setDists] = useState<string[]>(["uniform"]);
@@ -34,46 +48,59 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
   const [pcl, setPcl] = useState(["PCL octree"]); // pressed = PCL's octree runs beside the two trees
   const [depthOptions, setDepthOptions] = useState(["0", "8", "10", "12"]);
   const [depths, setDepths] = useState(["0"]); // PCL octree depth, 0 = automatic (about the kd leaf size per voxel)
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
+  const refresh = () =>
+    api
+      .datasets()
+      .then((list) => {
+        setDatasets(list);
+        setDatasetName((cur) => (cur && list.some((d) => d.name === cur) ? cur : list[0]?.name));
+      })
+      .catch(() => undefined); // an old server without the endpoint: only generated points are offered
+  useEffect(() => void refresh(), []);
+
+  const dataset = datasets.find((d) => d.name === datasetName);
   // The distributions arrive with the machine description; until the first is chosen, nothing is.
   const chosenDists = dists.filter((d) => allDists.includes(d));
-  const combos = sizes.flatMap((n) =>
-    chosenDists.flatMap((d) =>
-      modes.flatMap((m) =>
-        seedChoice.flatMap((seed) =>
-          leaves.flatMap((leaf) =>
-            (pcl.length ? depths : ["0"]).map((depth) => ({
-              n: Number(n),
-              d,
-              m,
-              seed: Number(seed),
-              leaf: Number(leaf),
-              depth: Number(depth),
-            })),
-          ),
-        ),
-      ),
-    ),
-  );
-  const total = combos.reduce((t, c) => t + seconds(c.n) * (pcl.length && SKEWED.includes(c.d) && c.n >= 1000000 ? 6 : 1), 0);
+  const usePcl = pcl.length > 0;
+  const combos = planRuns({
+    source,
+    sizes: sizes.map(Number),
+    dists: chosenDists,
+    dataset: dataset && { name: dataset.name, max_n: dataset.max_n },
+    modes,
+    seeds: seedChoice.map(Number),
+    leaves: leaves.map(Number),
+    pcl: usePcl,
+    depths: depths.map(Number),
+  });
+  const dropped = source === "dataset" && dataset ? clampSizes(sizes.map(Number), dataset.max_n).dropped : [];
+  const total = estimateSeconds(combos, usePcl);
+
+  const switchSource = (s: "generated" | "dataset") => {
+    setSource(s);
+    // A data set's points are the queries' natural place, and its extent is often far from the whole space.
+    setModes(s === "dataset" ? ["data"] : MODES);
+  };
 
   const go = async () => {
     setBusy(true);
-    const label = `kd run ${new Date().toTimeString().slice(0, 8)} (from the page)`; // one set per press
+    const label = name.trim() || defaultRunName(new Date()); // one set per press
     let done = 0;
     try {
       for (const c of combos) {
         setMsg(
-          `Running ${fmtN(c.n)} points, ${c.d}, queries ${modeText(c.m)}, leaf ${c.leaf}${pcl.length ? `, PCL depth ${c.depth || "auto"}` : ""}, seed ${c.seed} (${done + 1} of ${combos.length})…`,
+          `Running ${fmtN(c.n)} points, ${c.dataset ?? c.dist}, queries ${modeText(c.mode)}, leaf ${c.leaf}${usePcl ? `, PCL depth ${c.depth || "auto"}` : ""}, seed ${c.seed} (${done + 1} of ${combos.length})…`,
         );
         const doc = await api.kd({
           n: c.n,
-          dists: [c.d],
-          query_modes: [c.m],
+          ...(c.dataset ? { dataset: c.dataset } : { dists: [c.dist] }),
+          query_modes: [c.mode],
           kd_leaf: c.leaf,
-          pcl: pcl.length > 0,
+          pcl: usePcl,
           pcl_depth: c.depth,
           seed: c.seed,
           label: `${label} seed ${c.seed}`,
@@ -100,53 +127,99 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
       pick((c) => (c.includes(id) ? c : [...c, id].sort(byNumber)));
     };
 
+  const why = !combos.length
+    ? source === "dataset" && !dataset
+      ? "Choose or upload a data set."
+      : dropped.length && dataset
+        ? `This data set allows at most ${fmtN(dataset.max_n)} points per run. Pick a smaller point count.`
+        : "Choose at least one of each."
+    : "";
+
   return (
-    <div className="mb-2 border-b pb-2 text-xs">
-      <div className="flex flex-wrap gap-x-6">
-        <Row label="Point counts">
-          <div className="flex flex-wrap items-center gap-1">
-            <Chips names={sizeOptions} value={sizes} onChange={setSizes} text={(n) => fmtN(Number(n))} />
-            <AddSize onAdd={addTo(setSizeOptions, setSizes)} />
-          </div>
-        </Row>
-        <Row label="Distributions">
-          <Chips names={allDists} value={dists} onChange={setDists} />
-        </Row>
-        <Row label="Queries">
-          <Chips names={MODES} value={modes} onChange={setModes} text={modeText} />
-        </Row>
-        <Row label="kd leaf size">
-          <div className="flex flex-wrap items-center gap-1">
-            <Chips names={leafOptions} value={leaves} onChange={setLeaves} />
-            <AddSize onAdd={addTo(setLeafOptions, setLeaves)} what="a leaf size" example="e.g. 30" />
-          </div>
-        </Row>
-        <Row label="PCL octree">
-          <Chips names={["PCL octree"]} value={pcl} onChange={setPcl} text={() => "run it too"} />
-        </Row>
-        {pcl.length > 0 && (
-          <Row label="PCL depth">
+    <div className="mb-2 flex flex-col gap-2.5 border-b pb-2.5 text-xs">
+      <Step n={1} title="Data">
+        <KdDataStep
+          source={source}
+          onSource={switchSource}
+          datasets={datasets}
+          dataset={datasetName}
+          onDataset={setDatasetName}
+          onUploaded={(d) => {
+            setDatasets((list) => [d, ...list.filter((x) => x.name !== d.name)]);
+            setDatasetName(d.name);
+          }}
+          disabled={busy}
+        />
+        <div className="mt-1 flex flex-wrap gap-x-6">
+          <Row label="Point counts">
             <div className="flex flex-wrap items-center gap-1">
-              <Chips names={depthOptions} value={depths} onChange={setDepths} text={(d) => (d === "0" ? "auto" : d)} />
-              <AddSize onAdd={addTo(setDepthOptions, setDepths)} what="a depth" example="1 to 16 (deeper ones need GBs)" />
+              <Chips names={sizeOptions} value={sizes} onChange={setSizes} text={(n) => fmtN(Number(n))} />
+              <AddSize onAdd={addTo(setSizeOptions, setSizes)} />
             </div>
           </Row>
-        )}
-        <Row label="Seeds">
-          <Chips names={["1", "2", "3", "4", "5"]} value={seedChoice} onChange={setSeeds} />
-        </Row>
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-        <Button size="sm" disabled={busy || !combos.length} onClick={go}>
-          {busy ? "Running…" : "Run comparison"}
-        </Button>
-        <Note className="mt-0">
-          {msg ||
-            (combos.length
-              ? `${combos.length} run${combos.length > 1 ? "s" : ""}, about ${Math.round(total)} s on the server, which does nothing else meanwhile. The runs make one result set.`
-              : "Choose at least one of each.")}
-        </Note>
-      </div>
+          {source === "generated" && (
+            <Row label="Distributions">
+              <Chips names={allDists} value={dists} onChange={setDists} />
+            </Row>
+          )}
+          <Row label="Queries">
+            <Chips names={MODES} value={modes} onChange={setModes} text={modeText} />
+          </Row>
+          <Row label="Seeds">
+            <Chips names={["1", "2", "3", "4", "5"]} value={seedChoice} onChange={setSeeds} />
+          </Row>
+        </div>
+      </Step>
+      <Step n={2} title="Trees">
+        <div className="flex flex-wrap gap-x-6">
+          <Row label="kd leaf size">
+            <div className="flex flex-wrap items-center gap-1">
+              <Chips names={leafOptions} value={leaves} onChange={setLeaves} />
+              <AddSize onAdd={addTo(setLeafOptions, setLeaves)} what="a leaf size" example="e.g. 30" />
+            </div>
+          </Row>
+          <Row label="PCL octree">
+            <Chips names={["PCL octree"]} value={pcl} onChange={setPcl} text={() => "run it too"} />
+          </Row>
+          {usePcl && (
+            <Row label="PCL depth">
+              <div className="flex flex-wrap items-center gap-1">
+                <Chips
+                  names={depthOptions}
+                  value={depths}
+                  onChange={setDepths}
+                  text={(d) => (d === "0" ? "auto" : d)}
+                />
+                <AddSize
+                  onAdd={addTo(setDepthOptions, setDepths)}
+                  what="a depth"
+                  example="1 to 16 (deeper ones need GBs)"
+                />
+              </div>
+            </Row>
+          )}
+        </div>
+      </Step>
+      <Step n={3} title="Run">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={defaultRunName(new Date())}
+            aria-label="Name of the run"
+            className="h-7 w-48 text-xs"
+            disabled={busy}
+          />
+          <Button size="sm" disabled={busy || !combos.length} onClick={go}>
+            {busy ? "Running…" : "Run comparison"}
+          </Button>
+          <Note className="mt-0">
+            {msg ||
+              why ||
+              `${combos.length} run${combos.length > 1 ? "s" : ""}, about ${Math.round(total)} s on the server, which does nothing else meanwhile. The runs make one result set${dropped.length ? `; ${dropped.map(fmtN).join(", ")} points are left out (more than the data set allows)` : ""}.`}
+          </Note>
+        </div>
+      </Step>
     </div>
   );
 }

@@ -264,7 +264,6 @@ void tombstone_rows(const RunConfig& cfg, const std::vector<Point<D>>& pts, cons
 }  // namespace
 
 json run_kd(const RunConfig& cfg, int pin_cpu) {
-  if (cfg.dist == "csv") throw std::invalid_argument("kd comparison needs a generated distribution, not csv");
   if (pin_cpu >= 0) {
     cpu_set_t set;
     CPU_ZERO(&set);
@@ -281,7 +280,12 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     std::set<Point<D>> seen;
     for (const auto& p : make_points<D>(pool_cfg))
       if (seen.insert(p).second) all.push_back(p);
-    if (all.size() < 2 * n) throw std::invalid_argument("too many repeated points for this distribution and size");
+    if (all.size() < 2 * n)
+      throw std::invalid_argument(cfg.dist == "csv"
+                                      ? "the data set has too few distinct points for this size: a run needs " +
+                                            std::to_string(2 * n) + " (n stored and n held out), the file gives " +
+                                            std::to_string(all.size())
+                                      : "too many repeated points for this distribution and size");
   }
   const std::vector<Point<D>> pts(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(n));
   const std::vector<Point<D>> fresh(all.begin() + static_cast<std::ptrdiff_t>(n),

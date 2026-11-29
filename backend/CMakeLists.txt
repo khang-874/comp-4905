@@ -48,7 +48,7 @@ find_package(Threads REQUIRED)
 
 # Shared by the bench CLI and the server.
 add_library(sqt_experiment STATIC bench/experiment.cpp bench/kd_compare.cpp bench/pcl_octree.cpp bench/walk_profile.cpp bench/query_profile.cpp
-  bench/mixed_workload.cpp bench/app_workload.cpp)
+  bench/mixed_workload.cpp bench/app_workload.cpp bench/dataset.cpp)
 target_include_directories(sqt_experiment PUBLIC bench)
 target_include_directories(sqt_experiment PRIVATE third_party/nanoflann)
 # PCL's octree with its Eigen and Boost headers, vendored (third_party/pcl/README.md); SYSTEM keeps their warnings quiet.
@@ -81,3 +81,9 @@ target_include_directories(sqt_pcl_tests PRIVATE bench)
 target_include_directories(sqt_pcl_tests SYSTEM PRIVATE third_party/pcl/include)
 target_link_libraries(sqt_pcl_tests PRIVATE sqt_core)
 add_test(NAME pcl_octree COMMAND sqt_pcl_tests)
+add_executable(sqt_dataset_tests tests/test_dataset.cpp)
+target_link_libraries(sqt_dataset_tests PRIVATE sqt_experiment)
+add_test(NAME dataset COMMAND sqt_dataset_tests)
+add_executable(sqt_kd_dataset_tests tests/test_kd_dataset.cpp)
+target_link_libraries(sqt_kd_dataset_tests PRIVATE sqt_experiment)
+add_test(NAME kd_dataset COMMAND sqt_kd_dataset_tests)

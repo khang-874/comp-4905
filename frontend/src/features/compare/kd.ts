@@ -22,8 +22,11 @@ const setOf = (doc: { label: string }) =>
     .replace(/\s+/g, " ")
     .trim() || "(no label)";
 
+// What the entry is called: the user's data set when the run was on one, else the distribution.
+const distOf = (run: Run) => run.config.dataset ?? run.config.dist;
+
 const keyOf = (set: string, run: Run, leaf: number) =>
-  [set, run.config.n, run.config.dist, run.config.query_mode ?? "uniform", leaf].join("|");
+  [set, run.config.n, distOf(run), run.config.query_mode ?? "uniform", leaf].join("|");
 
 // Every run with a kd comparison. The "kdfast" files come from a boundary-walk experiment that was not kept
 // (docs/findings.md, "Small queries"), so they are left out.
@@ -61,7 +64,7 @@ export function kdEntries(sources: Source[]): KdEntry[] {
       set,
       created,
       n: run.config.n,
-      dist: run.config.dist,
+      dist: distOf(run),
       queryMode: run.config.query_mode ?? "uniform",
       leaf,
       seeds: [],

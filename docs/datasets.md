@@ -76,6 +76,18 @@ workload's radius is 0.02% of the domain per axis, as for GeoNames: about 6 km o
 at the equator), which is about 11% of this set's 55 km extent. A "move" here is a hop of a few neighbourhoods, not of a
 few blocks; the constant is kept so both sets use the same rule and the same code.
 
+## Your own file (the Compare with libraries tab)
+
+The tab's runner accepts a CSV file of your own: two numeric columns, x and y, comma, space or tab separated, an optional
+header line. The server (`bench/dataset.cpp`) refuses a file with another column count (3 columns: 3D is not supported
+yet), a value that is not a finite number, fewer than 2,000 distinct points or more than 200 MB, and names the line.
+It then writes the stored form to `data/uploads/<name>.csv`: repeated points dropped (counted in the summary), the rows
+in a fixed shuffle (so `n` points means a random subset, as for the files above), the coordinates mapped onto the 2^32
+grid with one scale factor for both axes (the shape of the data is kept; the file's units are lost) and the same first
+line `# sqt-grid 4294967296` as the files above. A `# sqt-grid` line in an upload is ignored; presets in `data/` keep
+their own coordinates. A run needs `n` stored and `n` held-out points, so a file allows at most half its distinct
+points per run. Nothing is downloaded by the page or the server; fetch public data yourself and upload it.
+
 ## The two application workloads (`sqt_bench --mode app`, `backend/bench/app_workload.cpp`)
 
 Both trees are the ones of `--mode kd`: tower32 built by `bulk_build` and nanoflann (leaf size `--kd-leaf`, 20 in

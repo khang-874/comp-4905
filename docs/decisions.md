@@ -9,6 +9,37 @@ Entry template:
 
 ```
 
+## YYYY-MM-DD  Short title
+**Decided:** what we will do, or not do.
+**Why:** the reason, including what was considered and rejected.
+**Evidence:** commits, result labels, findings sections.
+**Revisit if:** what would change the decision (optional).
+```
+
+Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
+the repository travels to the PC server and to the supervisor.
+
+## 2026-11-29  The kd comparison can run on the user's own 2D point file; uploads are kept on the server
+
+**What.** The Compare with libraries tab takes a CSV file (uploaded through the page, or a preset already in `data/`) as
+an alternative to generated distributions. The server validates it, converts it once to the stored form (duplicates
+removed, fixed shuffle, one scale for both axes, `# sqt-grid` first line) and keeps it in `data/uploads/`. A run records
+the file's name and sha256 in its config. Only 2D files are accepted; a file with 3 columns is refused. Nothing is
+downloaded or crawled by the page or the server: public data is the user's to fetch and upload.
+
+**Why.** The report's strongest results come from real data (GeoNames, taxi), and a reader should be able to repeat the
+comparison on their own file. Keeping the file, rather than sending it with every run, lets a result name its data and
+saves re-sending a large file for each size and leaf choice. Projecting 3D points onto a plane was rejected: it makes the
+data denser than it is, so the comparison would not be fair. Uploads are always rescaled (a `# sqt-grid` line in an
+upload is a comment): a file that fills a tiny part of the domain makes the fraction-of-domain boxes return every point,
+and PCL took 655 s on such a set at 2,000,000 points (`docs/datasets.md`). Presets keep their own coordinates.
+
+**Evidence.** Design and plan: `docs/superpowers/specs/2026-11-29-kd-tab-datasets-design.md` and
+`docs/superpowers/plans/2026-11-29-kd-tab-datasets.md`; tests `sqt_dataset_tests` and `sqt_kd_dataset_tests`.
+
+**Not taken.** Native 3D files (second pass: `run_kd`, the nanoflann and PCL wrappers and the result rows generalised to
+`D`; the shortcut's Morton keys need 96 bits for three axes).
+
 ## 2026-11-26  The standalone memory map is dropped; the layout view is plain by default and capped at 1,000 points
 
 **What.** The memory map (every block of the session tree, coloured by misses) and Address over time are removed, and
@@ -21,16 +52,6 @@ thousand points the cells are too small to tell apart.
 
 **Evidence.** Judgement from using the tabs, not a measurement. Address over time was hard to read. Next planned
 step: an access-pattern view that can keep one run and show it beside the current one.
-
-## YYYY-MM-DD  Short title
-**Decided:** what we will do, or not do.
-**Why:** the reason, including what was considered and rejected.
-**Evidence:** commits, result labels, findings sections.
-**Revisit if:** what would change the decision (optional).
-```
-
-Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
-the repository travels to the PC server and to the supervisor.
 
 ## 2026-11-25  The per-query counter profile is a bench mode; the tree stays as it is
 
