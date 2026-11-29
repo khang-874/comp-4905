@@ -159,7 +159,7 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
 }
 ```
 
-Three more sections are written by `sqt_bench` only (not by the server's sweeps) and drawn on the Results tab:
+Three more sections are written by `sqt_bench` only (not by the server's sweeps) and drawn on the Compare variants tab:
 
 ```json
 "kd": { "n": 100000, "kd_leaf": 20, "pcl": true, "pcl_depth": 6, "pinned_cpu": 3, "overlay": true, "shortcut": true,

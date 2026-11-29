@@ -1,5 +1,5 @@
 // The parameter controls of the run forms: a row of buttons that are pressed when chosen, a "+" for one more number,
-// and a labelled row. Shared by the sweep form (Results tab) and the kd runner.
+// and a labelled row. Shared by the sweep form (Compare variants tab) and the kd runner.
 
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";

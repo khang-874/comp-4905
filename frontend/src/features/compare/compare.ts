@@ -1,4 +1,4 @@
-// Turns result sets into the tables the Results tab draws. Plain functions, no React.
+// Turns result sets into the tables the Compare variants tab draws. Plain functions, no React.
 
 import type { Breakdown, ChurnPoint, Run } from "@/api/client";
 import type { Source } from "@/features/curves/metrics";

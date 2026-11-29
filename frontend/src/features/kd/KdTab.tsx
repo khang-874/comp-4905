@@ -1,4 +1,4 @@
-// The skip quadtree against nanoflann's kd-tree. Separate from the Results tab because it has its own data (the `kd`
+// The skip quadtree against nanoflann's kd-tree. Separate from the Compare variants tab because it has its own data (the `kd`
 // section of a result file, from `sqt_bench --mode kd` or the Run comparison button), its own choices and no use for
 // that tab's filters.
 

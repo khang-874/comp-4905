@@ -17,8 +17,8 @@ const TABS = [
   ["quadtree", "Quadtree"],
   ["tree3", "Octree"],
   ["memory", "Memory"],
-  ["results", "Results"],
-  ["kd", "Against a kd-tree"],
+  ["results", "Compare variants"],
+  ["kd", "Compare with libraries"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -26,7 +26,7 @@ type Tab = (typeof TABS)[number][0];
 const SESSION_TABS: Tab[] = ["quadtree"];
 
 // "#explore" was the one tab that held the quadtree, the memory plots, the 3D tree and the tower layout (now Memory);
-// "#curves" and "#compare" became Results. Older links still open the nearest tab.
+// "#curves" and "#compare" became the Compare variants tab (id "results"); "Compare with libraries" is id "kd". Older links still open the nearest tab.
 const HASHES: Record<string, Tab> = {
   "#quadtree": "quadtree",
   "#explore": "quadtree",

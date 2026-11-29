@@ -1,4 +1,4 @@
-// The result sets the Results tab draws: saved files and the sweeps run in this session.
+// The result sets the Compare variants tab draws: saved files and the sweeps run in this session.
 
 import { create } from "zustand";
 import { api, type ResultDoc } from "@/api/client";

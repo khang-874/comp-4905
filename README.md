@@ -33,7 +33,7 @@ Nothing is specific to one computer: cache sizes and CPU model are detected at s
 1. Clone the repository on the other machine and run `make bench` there. Each run writes one file to
    `results/`, stamped with that machine's host name, CPU and caches.
 2. Bring the file back (commit it, or `scp other:comp-4905/results/*.json results/`).
-3. Open the Results tab. Files in `results/` are listed under Result sets; tick the ones to overlay. Series
+3. Open the Compare variants tab. Files in `results/` are listed under Result sets; tick the ones to overlay. Series
    from different hosts are labelled with the host name.
 
 To explore traces on the other machine from this one, run the server there and tunnel to it:

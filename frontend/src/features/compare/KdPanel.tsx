@@ -48,7 +48,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
 
   return (
     <div className="rounded-md border bg-card px-3 py-2.5">
-      <h2 className="text-sm font-bold">Against a kd-tree (nanoflann)</h2>
+      <h2 className="text-sm font-bold">Against nanoflann's kd-tree and PCL's octree</h2>
       <div className="mt-1" />
       <KdRunner
         onResult={add}

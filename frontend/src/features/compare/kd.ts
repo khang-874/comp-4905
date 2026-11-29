@@ -6,7 +6,7 @@ import type { Source } from "@/features/curves/metrics";
 
 export const KD_GROUPS = ["locate", "nn", "box", "ball", "update", "update split", "after updates", "build"];
 
-// These runs ignore the ticks of the Results tab: a kd comparison is one file per distribution, query mode,
+// These runs ignore the ticks of the Compare variants tab: a kd comparison is one file per distribution, query mode,
 // leaf size and seed, and ticking hundreds of files by hand would not be usable.
 const allRuns = (sources: Source[]): Run[] => sources.flatMap((s) => s.doc.runs);
 
