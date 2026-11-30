@@ -69,8 +69,9 @@ scripts/                   small checks run by `make test` (`check_results.py`, 
   the public `Node::raw_*` getters for `for_each_node`, `check_invariants` and dumps. Keep both off operation paths
   unless the read is really covered by an earlier traced one.
 - The code is generic in the dimension `D`. `D = 3` is wired for the simulated modes of `sqt_bench` (`--dim 3`, modes
-  `sim` and `breakdown`), for sweeps in the server and for the 3D tree view (`POST /api/tree3`); everything else
-  (hardware counters, kd comparison, applications, the Explore session) is `D = 2`. Keep new code free of 2D
+  `sim` and `breakdown`), for sweeps in the server and for the 3D tree view (`POST /api/tree3`); the kd comparison is
+  `D = 2` or `3` (`sqt_bench --mode kd --dim 3`, `POST /api/kd`); everything else (hardware counters, applications, the
+  Explore session) is `D = 2`. Keep new code free of 2D
   assumptions (the tests also run `D = 3`).
 - Coordinates are integers on a 2^32 grid; a point is a cell of side 1. See `docs/paper-notes.md`.
 
@@ -140,6 +141,6 @@ gain before writing the tree, use `--mode layout` (`docs/architecture.md`).
 - `perf mem` import (per-load sampled addresses from real hardware). Needs `perf` installed; see
   `docs/measurement.md`.
 - Vendor-specific events (for example L2 misses) through libpfm.
-- 3D in the hardware, kd and application modes, and in the Explore session (only simulated sweeps and the small 3D
+- 3D in the hardware and application modes, and in the Explore session (only simulated sweeps and the small 3D
   tree view are wired).
 - The nearest-neighbour query is simplified relative to the paper's (arXiv v1 has none); see `docs/paper-notes.md`.

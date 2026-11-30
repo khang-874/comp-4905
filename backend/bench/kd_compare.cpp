@@ -11,6 +11,7 @@
 #include <set>
 #include <stdexcept>
 
+#include "dataset.hpp"
 #include "experiment.hpp"
 #include "pcl_octree.hpp"
 #include "perf_counters.hpp"
@@ -19,12 +20,12 @@
 namespace sqt {
 namespace {
 
-constexpr int D = 2;
 using Clock = std::chrono::steady_clock;
 using json = nlohmann::json;
 
+template <int D>
 struct KdData {
-  std::vector<std::array<double, 2>> pts;
+  std::vector<std::array<double, D>> pts;
   std::size_t kdtree_get_point_count() const { return pts.size(); }
   double kdtree_get_pt(std::size_t i, std::size_t d) const { return pts[i][d]; }
   template <class B>
@@ -32,13 +33,25 @@ struct KdData {
     return false;
   }
 };
-using Metric = nanoflann::L2_Simple_Adaptor<double, KdData>;
-using KdStatic = nanoflann::KDTreeSingleIndexAdaptor<Metric, KdData, 2>;
+template <int D>
+using Metric = nanoflann::L2_Simple_Adaptor<double, KdData<D>>;
+template <int D>
+using KdStatic = nanoflann::KDTreeSingleIndexAdaptor<Metric<D>, KdData<D>, D>;
 // The logarithmic forest of static kd-trees. The newer incremental adaptor was far slower to update here (161 us per
 // update at 80,000 points against 0.5 us), for a reason I did not track down, so it is not used.
-using KdDynamic = nanoflann::KDTreeSingleIndexDynamicAdaptor<Metric, KdData, 2>;
+template <int D>
+using KdDynamic = nanoflann::KDTreeSingleIndexDynamicAdaptor<Metric<D>, KdData<D>, D>;
+template <int D>
 using Sqt = Tower32SkipQuadtree<D, NullTracer>;
+template <int D>
 using Tomb = Tombstone32SkipQuadtree<D, NullTracer>;
+
+template <int D>
+std::array<double, D> kd_point(const Point<D>& p) {
+  std::array<double, D> a;
+  for (int d = 0; d < D; ++d) a[d] = double(p[d]);
+  return a;
+}
 
 double median(std::vector<double> v) {
   std::sort(v.begin(), v.end());
@@ -86,8 +99,12 @@ json row(const char* group, const std::string& what, const char* structure, cons
   return r;
 }
 
+// A box of width w and height h (fractions of the domain); in 3D the depth is the geometric mean of the two, so the
+// volume is w * h * sqrt(w * h) and a cube when w == h.
+template <int D>
 Box<D> make_box(const Point<D>& c, double w, double h) {
-  const double half[2] = {0.5 * w * double(kCoordMax), 0.5 * h * double(kCoordMax)};
+  double half[D];
+  for (int d = 0; d < D; ++d) half[d] = 0.5 * (d == 0 ? w : d == 1 ? h : std::sqrt(w * h)) * double(kCoordMax);
   Box<D> b;
   for (int d = 0; d < D; ++d) {
     b.lo[d] = std::max<std::int64_t>(0, static_cast<std::int64_t>(double(c[d]) - half[d]));
@@ -97,7 +114,7 @@ Box<D> make_box(const Point<D>& c, double w, double h) {
 }
 
 // The kd-tree's views of the same queries.
-template <class Kd>
+template <int D, class Kd>
 std::size_t kd_box(const Kd& kd, const Box<D>& b, std::vector<std::uint32_t>& out) {
   typename Kd::BoundingBox bb;
   for (int d = 0; d < D; ++d) {
@@ -107,22 +124,22 @@ std::size_t kd_box(const Kd& kd, const Box<D>& b, std::vector<std::uint32_t>& ou
   nanoflann::BoxResultSet<std::uint32_t> rs(out);
   return kd.findWithinBox(rs, bb);
 }
-template <class Kd>
+template <int D, class Kd>
 std::size_t kd_ball(const Kd& kd, const Point<D>& c, double r,
                     std::vector<nanoflann::ResultItem<std::uint32_t, double>>& out) {
-  const double q[2] = {double(c[0]), double(c[1])};
+  const auto q = kd_point<D>(c);
   nanoflann::RadiusResultSet<double, std::uint32_t> rs(r * r, out);
-  kd.findNeighbors(rs, q, nanoflann::SearchParameters(0, false));
+  kd.findNeighbors(rs, q.data(), nanoflann::SearchParameters(0, false));
   return rs.size();
 }
-template <class Kd>
+template <int D, class Kd>
 std::size_t kd_nn(const Kd& kd, const Point<D>& c, float eps, double* dist = nullptr) {
-  const double q[2] = {double(c[0]), double(c[1])};
+  const auto q = kd_point<D>(c);
   std::uint32_t idx = 0;
   double d2 = 0;
   nanoflann::KNNResultSet<double, std::uint32_t> rs(1);
   rs.init(&idx, &d2);
-  kd.findNeighbors(rs, q, nanoflann::SearchParameters(eps));
+  kd.findNeighbors(rs, q.data(), nanoflann::SearchParameters(eps));
   if (dist) *dist = d2;
   return rs.size();
 }
@@ -134,6 +151,7 @@ std::size_t query_count(double mean) { return static_cast<std::size_t>(std::clam
 // threshold of cfg.tomb_dead), and the nearest-neighbour and box queries after a tenth, a half and all n erase-insert
 // pairs, which is where the dead leaves tax the queries. Same victims and fresh points as the update rows above. Added
 // only for --variant tombstone32; nothing above changes.
+template <int D>
 void tombstone_rows(const RunConfig& cfg, const std::vector<Point<D>>& pts, const std::vector<Point<D>>& fresh,
                     std::size_t pool, PerfCounters& pc, json& rows) {
   const std::size_t n = pts.size();
@@ -180,7 +198,7 @@ void tombstone_rows(const RunConfig& cfg, const std::vector<Point<D>>& pts, cons
       for (double side : {0.01, 0.1}) {
         auto centres = generate_queries<D>(cfg.query_mode, live, 300, cfg.seed + 16);
         std::vector<Box<D>> boxes;
-        for (const auto& c : centres) boxes.push_back(make_box(c, side, side));
+        for (const auto& c : centres) boxes.push_back(make_box<D>(c, side, side));
         std::vector<Point<D>> out;
         char name[64];
         std::snprintf(name, sizeof(name), "box side %.3g", side);
@@ -205,16 +223,16 @@ void tombstone_rows(const RunConfig& cfg, const std::vector<Point<D>>& pts, cons
   };
 
   {
-    auto a = make_allocator("arena", sizeof(Sqt::Node), 4 * pool, cfg.seed);
-    Sqt t(*a, tracer, cfg.seed);
+    auto a = make_allocator("arena", sizeof(typename Sqt<D>::Node), 4 * pool, cfg.seed);
+    Sqt<D> t(*a, tracer, cfg.seed);
     t.set_overlay(cfg.overlay && cfg.shortcut);
     t.bulk_build(pts);
     walk(t, "sqt", "tower32, same updates", json::object());
   }
   for (double th : cfg.tomb_dead) {
     const std::string detail = "dead threshold " + tomb_label(th);
-    auto a = make_allocator("arena", sizeof(Tomb::Node), 4 * pool, cfg.seed);
-    Tomb t(*a, tracer, cfg.seed);
+    auto a = make_allocator("arena", sizeof(typename Tomb<D>::Node), 4 * pool, cfg.seed);
+    Tomb<D> t(*a, tracer, cfg.seed);
     t.set_overlay(cfg.overlay && cfg.shortcut);
     t.set_rebuild_threshold(th);
     t.bulk_build(pts);
@@ -228,8 +246,8 @@ void tombstone_rows(const RunConfig& cfg, const std::vector<Point<D>>& pts, cons
     std::vector<double> te, ti;
     std::size_t rebuilds = 0;
     for (int rep = 0; rep < 3; ++rep) {
-      auto a2 = make_allocator("arena", sizeof(Tomb::Node), 4 * pool, cfg.seed);
-      Tomb t2(*a2, tracer, cfg.seed);
+      auto a2 = make_allocator("arena", sizeof(typename Tomb<D>::Node), 4 * pool, cfg.seed);
+      Tomb<D> t2(*a2, tracer, cfg.seed);
       t2.set_overlay(cfg.overlay && cfg.shortcut);
       t2.set_rebuild_threshold(th);
       t2.bulk_build(pts);
@@ -261,9 +279,8 @@ void tombstone_rows(const RunConfig& cfg, const std::vector<Point<D>>& pts, cons
   }
 }
 
-}  // namespace
-
-json run_kd(const RunConfig& cfg, int pin_cpu) {
+template <int D>
+json run_kd_dim(const RunConfig& cfg, int pin_cpu) {
   if (pin_cpu >= 0) {
     cpu_set_t set;
     CPU_ZERO(&set);
@@ -290,40 +307,40 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
   const std::vector<Point<D>> pts(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(n));
   const std::vector<Point<D>> fresh(all.begin() + static_cast<std::ptrdiff_t>(n),
                                     all.begin() + static_cast<std::ptrdiff_t>(2 * n));
-  KdData data;
-  for (const auto& p : pts) data.pts.push_back({double(p[0]), double(p[1])});
+  KdData<D> data;
+  for (const auto& p : pts) data.pts.push_back(kd_point<D>(p));
 
   PerfCounters pc;
   json rows = json::array();
-  auto alloc = make_allocator("arena", sizeof(Sqt::Node), 4 * all.size(), cfg.seed);
+  auto alloc = make_allocator("arena", sizeof(typename Sqt<D>::Node), 4 * all.size(), cfg.seed);
   NullTracer tracer;
   // Every skip quadtree below gets the switch before its bulk_build, so the switch applies to all of them (and to rebuild()).
-  auto set_switch = [&](Sqt& t) { t.set_overlay(cfg.overlay && cfg.shortcut); };
+  auto set_switch = [&](Sqt<D>& t) { t.set_overlay(cfg.overlay && cfg.shortcut); };
 
   // ---- build and memory
   {
     std::vector<double> sq, kd;
     for (int rep = 0; rep < 3; ++rep) {
       auto t0 = Clock::now();
-      Sqt t(*alloc, tracer, cfg.seed);
+      Sqt<D> t(*alloc, tracer, cfg.seed);
     set_switch(t);
       t.bulk_build(pts);
       sq.push_back(since_ms(t0));
       t0 = Clock::now();
-      KdStatic k(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
+      KdStatic<D> k(D, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
       kd.push_back(since_ms(t0));
     }
-    Sqt t(*alloc, tracer, cfg.seed);
+    Sqt<D> t(*alloc, tracer, cfg.seed);
     set_switch(t);
     t.bulk_build(pts);
     std::size_t internal = 0, leaves = 0;
     t.for_each_node([&](const auto& v) { (v.leaf ? leaves : internal)++; });
-    KdStatic k(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
+    KdStatic<D> k(D, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
     json b = {{"group", "build"}, {"what", "build from the point set"}, {"detail", "ms"}, {"queries", 0}};
     json s = b, d = b;
     s["structure"] = "sqt";
     s["ns_per_op"] = median(sq) * 1e6;
-    s["bytes_per_point"] = double(internal * sizeof(Sqt::Node) + leaves * sizeof(Sqt::Leaf)) / double(n);
+    s["bytes_per_point"] = double(internal * sizeof(typename Sqt<D>::Node) + leaves * sizeof(typename Sqt<D>::Leaf)) / double(n);
     d["structure"] = "kd";
     d["ns_per_op"] = median(kd) * 1e6;
     d["bytes_per_point"] = double(k.usedMemory(k) + n * sizeof(std::uint32_t)) / double(n);
@@ -335,10 +352,10 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
       std::vector<double> pt;
       for (int rep = 0; rep < 3; ++rep) {
         auto t0 = Clock::now();
-        PclOctree o(pts, cfg.pcl_depth, cfg.kd_leaf);
+        PclOctreeT<D> o(pts, cfg.pcl_depth, cfg.kd_leaf);
         pt.push_back(since_ms(t0));
       }
-      PclOctree o(pts, cfg.pcl_depth, cfg.kd_leaf);
+      PclOctreeT<D> o(pts, cfg.pcl_depth, cfg.kd_leaf);
       json p = b;
       p["structure"] = "pcl";
       p["ns_per_op"] = median(pt) * 1e6;
@@ -349,12 +366,12 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     }
   }
 
-  Sqt tree(*alloc, tracer, cfg.seed);
+  Sqt<D> tree(*alloc, tracer, cfg.seed);
     set_switch(tree);
   tree.bulk_build(pts);
-  KdStatic kd(2, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
-  std::unique_ptr<PclOctree> pcl;
-  if (cfg.pcl) pcl = std::make_unique<PclOctree>(pts, cfg.pcl_depth, cfg.kd_leaf);
+  KdStatic<D> kd(D, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
+  std::unique_ptr<PclOctreeT<D>> pcl;
+  if (cfg.pcl) pcl = std::make_unique<PclOctreeT<D>>(pts, cfg.pcl_depth, cfg.kd_leaf);
 
   // ---- exact lookup (queries at stored points) and nearest neighbour
   {
@@ -366,7 +383,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
                        measure(pc, qs.size(),
                                [&](std::size_t i) {
                                  double d2 = 1;
-                                 kd_nn(kd, qs[i], 0.0f, &d2);
+                                 kd_nn<D>(kd, qs[i], 0.0f, &d2);
                                  return d2 == 0 ? 1u : 0u;
                                }),
                        qs.size()));
@@ -387,7 +404,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
                          measure(pc, qs.size(), [&](std::size_t i) { return tree.approx_nn(qs[i], eps) ? 1u : 0u; }),
                          qs.size()));
       rows.push_back(row("nn", "nearest neighbour", "kd", e,
-                         measure(pc, qs.size(), [&](std::size_t i) { return kd_nn(kd, qs[i], float(eps)); }),
+                         measure(pc, qs.size(), [&](std::size_t i) { return kd_nn<D>(kd, qs[i], float(eps)); }),
                          qs.size()));
     }
     if (pcl) {
@@ -410,14 +427,14 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
       std::vector<std::uint32_t> kout;
       std::vector<Point<D>> sout;
       double probe = 0;
-      for (int i = 0; i < 20; ++i) probe += double(kd_box(kd, make_box(centres[i], w, h), kout)) / 20;
+      for (int i = 0; i < 20; ++i) probe += double(kd_box<D>(kd, make_box<D>(centres[i], w, h), kout)) / 20;
       const std::size_t q = std::min(query_count(probe), centres.size());
       std::vector<Box<D>> boxes;
-      for (std::size_t i = 0; i < q; ++i) boxes.push_back(make_box(centres[i], w, h));
+      for (std::size_t i = 0; i < q; ++i) boxes.push_back(make_box<D>(centres[i], w, h));
       int mismatch = 0;
       for (std::size_t i = 0; i < std::min<std::size_t>(q, 50); ++i) {
         sout.clear();
-        mismatch += tree.approx_range(boxes[i], 0.0, &sout) != kd_box(kd, boxes[i], kout);
+        mismatch += tree.approx_range(boxes[i], 0.0, &sout) != kd_box<D>(kd, boxes[i], kout);
       }
       for (double eps : {0.0, 0.1}) {
         std::string e = "eps " + std::to_string(eps).substr(0, 3);
@@ -432,11 +449,11 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
         rows.push_back(r);
       }
       rows.push_back(row("box", name, "kd", "exact",
-                         measure(pc, q, [&](std::size_t i) { return kd_box(kd, boxes[i], kout); }), q));
+                         measure(pc, q, [&](std::size_t i) { return kd_box<D>(kd, boxes[i], kout); }), q));
       if (pcl) {
         int pm = 0;
         for (std::size_t i = 0; i < std::min<std::size_t>(q, 50); ++i)
-          pm += pcl->box(boxes[i]) != kd_box(kd, boxes[i], kout);
+          pm += pcl->box(boxes[i]) != kd_box<D>(kd, boxes[i], kout);
         json r = row("box", name, "pcl", "exact (boxSearch)",
                      measure(pc, q, [&](std::size_t i) { return pcl->box(boxes[i]); }), q);
         r["mismatch"] = pm;
@@ -453,12 +470,12 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     std::vector<nanoflann::ResultItem<std::uint32_t, double>> kout;
     std::vector<Point<D>> sout;
     double probe = 0;
-    for (int i = 0; i < 20; ++i) probe += double(kd_ball(kd, centres[i], r, kout)) / 20;
+    for (int i = 0; i < 20; ++i) probe += double(kd_ball<D>(kd, centres[i], r, kout)) / 20;
     const std::size_t q = std::min(query_count(probe), centres.size());
     int mismatch = 0;
     for (std::size_t i = 0; i < std::min<std::size_t>(q, 50); ++i) {
       sout.clear();
-      mismatch += tree.approx_range_ball(centres[i], r, 0.0, &sout) != kd_ball(kd, centres[i], r, kout);
+      mismatch += tree.approx_range_ball(centres[i], r, 0.0, &sout) != kd_ball<D>(kd, centres[i], r, kout);
     }
     for (double eps : {0.0, 0.1}) {
       std::string e = "eps " + std::to_string(eps).substr(0, 3);
@@ -480,11 +497,11 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
                                }),
                        q));
     rows.push_back(row("ball", name, "kd", "exact",
-                       measure(pc, q, [&](std::size_t i) { return kd_ball(kd, centres[i], r, kout); }), q));
+                       measure(pc, q, [&](std::size_t i) { return kd_ball<D>(kd, centres[i], r, kout); }), q));
     if (pcl) {
       int pm = 0;
       for (std::size_t i = 0; i < std::min<std::size_t>(q, 50); ++i)
-        pm += pcl->ball(centres[i], r) != kd_ball(kd, centres[i], r, kout);
+        pm += pcl->ball(centres[i], r) != kd_ball<D>(kd, centres[i], r, kout);
       json rr = row("ball", name, "pcl", "exact (radiusSearch)",
                     measure(pc, q, [&](std::size_t i) { return pcl->ball(centres[i], r); }), q);
       rr["mismatch"] = pm;
@@ -496,10 +513,10 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
   {
     std::vector<Point<D>> live = pts;
     data.pts.reserve(2 * n);
-    KdDynamic dyn(2, data);  // the constructor adds the n points of `data`
+    KdDynamic<D> dyn(D, data);  // the constructor adds the n points of `data`
     std::vector<std::uint32_t> kdid(n);
     for (std::size_t i = 0; i < n; ++i) kdid[i] = static_cast<std::uint32_t>(i);
-    Sqt t(*alloc, tracer, cfg.seed);
+    Sqt<D> t(*alloc, tracer, cfg.seed);
     set_switch(t);
     t.bulk_build(pts);
     std::mt19937_64 rng(cfg.seed + 2000);
@@ -519,7 +536,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     t0 = Clock::now();
     for (std::size_t k = 0; k < pairs; ++k) {
       dyn.removePoint(kdid[order[k]]);
-      data.pts.push_back({double(fresh[k][0]), double(fresh[k][1])});
+      data.pts.push_back(kd_point<D>(fresh[k]));
       const auto id = static_cast<std::uint32_t>(data.pts.size() - 1);
       dyn.addPoints(id, id);
       kdid[order[k]] = id;
@@ -537,9 +554,9 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     b["ns_per_op"] = kd_ns;
     rows.push_back(a);
     rows.push_back(b);
-    std::unique_ptr<PclOctree> pcl_u;
+    std::unique_ptr<PclOctreeT<D>> pcl_u;
     if (cfg.pcl) {
-      pcl_u = std::make_unique<PclOctree>(pts, cfg.pcl_depth, cfg.kd_leaf);
+      pcl_u = std::make_unique<PclOctreeT<D>>(pts, cfg.pcl_depth, cfg.kd_leaf);
       t0 = Clock::now();
       for (std::size_t k = 0; k < pairs; ++k) {
         pcl_u->erase(live[order[k]]);
@@ -555,14 +572,14 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     for (std::size_t k = 0; k < pairs; ++k) live[order[k]] = fresh[k];
 
     auto qs = generate_queries<D>(cfg.query_mode, live, 20000, cfg.seed + 15);
-    auto after = [&](const char* label, Sqt& tr) {
+    auto after = [&](const char* label, Sqt<D>& tr) {
       rows.push_back(row("after updates", "nearest neighbour", label, "eps 0",
                          measure(pc, qs.size(), [&](std::size_t i) { return tr.approx_nn(qs[i], 0.0) ? 1u : 0u; }),
                          qs.size()));
     };
     after("sqt", t);
     rows.push_back(row("after updates", "nearest neighbour", "kd", "logarithmic forest, eps 0",
-                       measure(pc, qs.size(), [&](std::size_t i) { return kd_nn(dyn, qs[i], 0.0f); }), qs.size()));
+                       measure(pc, qs.size(), [&](std::size_t i) { return kd_nn<D>(dyn, qs[i], 0.0f); }), qs.size()));
     if (pcl_u)
       rows.push_back(row("after updates", "nearest neighbour", "pcl", "exact, after updates",
                          measure(pc, qs.size(), [&](std::size_t i) { return pcl_u->nearest(qs[i]) >= 0 ? 1u : 0u; }),
@@ -606,8 +623,8 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
     std::shuffle(order.begin(), order.end(), rng);
     for (int rep = 0; rep < 3; ++rep) {
       {
-        auto a2 = make_allocator("arena", sizeof(Sqt::Node), 4 * all.size(), cfg.seed);
-        Sqt t(*a2, tracer, cfg.seed);
+        auto a2 = make_allocator("arena", sizeof(typename Sqt<D>::Node), 4 * all.size(), cfg.seed);
+        Sqt<D> t(*a2, tracer, cfg.seed);
         set_switch(t);
         t.bulk_build(pts);
         double te = 0, ti = 0;
@@ -624,10 +641,10 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
         sq_i.push_back(ti / double(pairs) - clock_ns);
       }
       {
-        KdData d2;
+        KdData<D> d2;
         d2.pts.reserve(2 * n);
-        for (const auto& p : pts) d2.pts.push_back({double(p[0]), double(p[1])});
-        KdDynamic dyn(2, d2);
+        for (const auto& p : pts) d2.pts.push_back(kd_point<D>(p));
+        KdDynamic<D> dyn(D, d2);
         std::vector<std::uint32_t> id(n);
         for (std::size_t i = 0; i < n; ++i) id[i] = static_cast<std::uint32_t>(i);
         double te = 0, ti = 0;
@@ -635,7 +652,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
           const auto t0 = Clock::now();
           dyn.removePoint(id[order[k]]);
           const auto t1 = Clock::now();
-          d2.pts.push_back({double(fresh[k][0]), double(fresh[k][1])});
+          d2.pts.push_back(kd_point<D>(fresh[k]));
           const auto nid = static_cast<std::uint32_t>(d2.pts.size() - 1);
           dyn.addPoints(nid, nid);
           const auto t2 = Clock::now();
@@ -647,7 +664,7 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
         kd_i.push_back(ti / double(pairs) - clock_ns);
       }
       if (cfg.pcl) {
-        PclOctree o(pts, cfg.pcl_depth, cfg.kd_leaf);
+        PclOctreeT<D> o(pts, cfg.pcl_depth, cfg.kd_leaf);
         double te = 0, ti = 0;
         for (std::size_t k = 0; k < pairs; ++k) {
           const auto t0 = Clock::now();
@@ -685,27 +702,42 @@ json run_kd(const RunConfig& cfg, int pin_cpu) {
                          measure(pc, victims.size(), [&](std::size_t i) { return pcl->nearest(victims[i]) == 0 ? 1u : 0u; }),
                          victims.size()));
     {
-      KdData d3;
-      for (const auto& p : pts) d3.pts.push_back({double(p[0]), double(p[1])});
-      KdDynamic dyn(2, d3);
+      KdData<D> d3;
+      for (const auto& p : pts) d3.pts.push_back(kd_point<D>(p));
+      KdDynamic<D> dyn(D, d3);
       rows.push_back(row("update split", "locate victims", "kd", "nearest at distance 0, forest not updated",
-                         measure(pc, victims.size(), [&](std::size_t i) { return kd_nn(dyn, victims[i], 0.0f); }),
+                         measure(pc, victims.size(), [&](std::size_t i) { return kd_nn<D>(dyn, victims[i], 0.0f); }),
                          victims.size()));
     }
   }
 
-  if (cfg.variant == "tombstone32") tombstone_rows(cfg, pts, fresh, all.size(), pc, rows);
+  if (cfg.variant == "tombstone32") tombstone_rows<D>(cfg, pts, fresh, all.size(), pc, rows);
 
   json out = {{"rows", rows},
               {"n", n},
               {"kd_leaf", cfg.kd_leaf},
               {"pcl", cfg.pcl},
               {"pcl_depth", cfg.pcl ? pcl->depth() : 0},
+              {"dim", D},
               {"pinned_cpu", pin_cpu},
               {"overlay", cfg.overlay},
               {"shortcut", cfg.shortcut}};
   if (cfg.variant == "tombstone32") out["tomb_dead"] = cfg.tomb_dead;
   return out;
+}
+
+}  // namespace
+
+json run_kd(const RunConfig& cfg, int pin_cpu) {
+  if (cfg.dist == "csv") {
+    // A file's dimension is its number of columns. Reading a 3D file as 2D would drop z, which changes the density
+    // of the points and makes the comparison with PCL unfair, so it is refused.
+    const int cols = csv_columns(cfg.csv);
+    if (cols != cfg.dim)
+      throw std::invalid_argument("the data set is " + std::to_string(cols) + "D; run it as " + std::to_string(cols) +
+                                  "D (a 3D file is never projected onto 2D)");
+  }
+  return cfg.dim == 3 ? run_kd_dim<3>(cfg, pin_cpu) : run_kd_dim<2>(cfg, pin_cpu);
 }
 
 }  // namespace sqt

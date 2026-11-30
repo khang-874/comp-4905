@@ -10,6 +10,7 @@ const base: PlanInput = {
   leaves: [20],
   pcl: false,
   depths: [0, 8],
+  dim: 2,
 };
 
 describe("kd run plan", () => {
@@ -25,11 +26,25 @@ describe("kd run plan", () => {
       ...base,
       source: "dataset",
       sizes: [1000, 5000],
-      dataset: { name: "taxi.csv", max_n: 2000 },
+      dataset: { name: "taxi.csv", max_n: 2000, dim: 2 },
       modes: ["data"],
     });
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ n: 1000, dataset: "taxi.csv", dist: "csv", mode: "data" });
+  });
+
+  it("carries the dimension: chosen for generated points, the file's for a data set", () => {
+    expect(planRuns({ ...base, dim: 3 }).every((r) => r.dim === 3)).toBe(true);
+    expect(planRuns(base).every((r) => r.dim === 2)).toBe(true);
+    const onFile = planRuns({
+      ...base,
+      source: "dataset",
+      dim: 2, // the chosen dimension is for generated points only
+      sizes: [1000],
+      dataset: { name: "cube.csv", max_n: 2000, dim: 3 },
+      modes: ["data"],
+    });
+    expect(onFile[0].dim).toBe(3);
   });
 
   it("has no runs for a data set source without a data set", () => {
@@ -41,13 +56,15 @@ describe("kd run plan", () => {
   });
 
   it("estimates the seconds like the old runner: by size, six times longer for PCL on big skewed sets", () => {
-    expect(estimateSeconds([{ n: 100000, dist: "uniform", mode: "data", seed: 1, leaf: 20, depth: 0 }], false)).toBe(6);
-    expect(estimateSeconds([{ n: 1000000, dist: "clustered", mode: "data", seed: 1, leaf: 20, depth: 0 }], true)).toBe(
-      300,
-    );
-    expect(estimateSeconds([{ n: 1000000, dist: "clustered", mode: "data", seed: 1, leaf: 20, depth: 0 }], false)).toBe(
-      50,
-    );
+    expect(
+      estimateSeconds([{ n: 100000, dist: "uniform", dim: 2, mode: "data", seed: 1, leaf: 20, depth: 0 }], false),
+    ).toBe(6);
+    expect(
+      estimateSeconds([{ n: 1000000, dist: "clustered", dim: 2, mode: "data", seed: 1, leaf: 20, depth: 0 }], true),
+    ).toBe(300);
+    expect(
+      estimateSeconds([{ n: 1000000, dist: "clustered", dim: 2, mode: "data", seed: 1, leaf: 20, depth: 0 }], false),
+    ).toBe(50);
   });
 
   it("names a run by the time it started", () => {

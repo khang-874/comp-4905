@@ -123,7 +123,8 @@ export function KdPanel({ sources }: { sources: Source[] }) {
             same queries on the same points. Box and ball sizes are fractions of the width of the whole space (width ×
             height, or across), and the area is a fraction of its area. Left of 1 the quadtree is faster. The kd-tree is
             nanoflann as shipped, only its leaf size is tuned. Bars are cut at 16×. Where the file has PCL’s octree (2D
-            points at z = 0), a second bar gives its time over the kd-tree’s.
+            points at z = 0, 3D points as they are), a second bar gives its time over the kd-tree’s. In 3D the quadtree
+            has no whole-cell shortcut, so its large-box times are not those of the 2D runs.
           </div>
           <ChartContainer
             config={config}

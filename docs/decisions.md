@@ -19,6 +19,22 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-11-30  The kd comparison runs in 3D, natively
+
+**What.** `run_kd` is a template in the dimension (`bench/kd_compare.cpp`): `sqt_bench --mode kd --dim 3`, `POST /api/kd`
+with `dim: 3`, and a 3-column file (the dimension is the number of columns; `DatasetReport::dim`). nanoflann takes 3
+coordinates; PCL's octree (`PclOctreeT<D>`, `bench/pcl_octree.cpp`) gets the real z instead of 0. A 3D file is never
+projected to 2D and a 2D file is not lifted: `run_kd` and `/api/kd` refuse a mismatch.
+**Why.** Projecting would make the data denser on the plane, so the comparison with PCL would not describe the data
+(2026-11-29). In 3D PCL's octree is used as it was designed, where in 2D half of its child slots are empty.
+**Caveats.** The tower32 quadtree has no whole-cell shortcut in 3D (`kScan` is `D == 2`: the Morton key is 64 bits, 3
+axes of 32 bits need 96), so its large-box and large-ball times are those of the plain walk; the page says so. A 3D box
+has a depth of the geometric mean of its width and height. Sweeps (`/api/sweep` with `kd`) stay 2D.
+**Evidence.** `sqt_kd_dataset_tests` (3D file, 3D generated with PCL: quadtree, kd-tree and PCL agree on every checked
+box and ball) and `sqt_dataset_tests`; `sqt_bench --mode kd --dim 3 --n 100000` agrees (mismatch 0 of 50) on all rows.
+No findings yet: the first 3D numbers are still to be collected and read.
+**Revisit if.** 3D comparisons matter to the report: then give the quadtree a 96-bit key shortcut, or say that it is absent.
+
 ## 2026-11-29  The kd comparison can run on the user's own 2D point file; uploads are kept on the server
 
 **What.** The Compare with libraries tab takes a CSV file (uploaded through the page, or a preset already in `data/`) as

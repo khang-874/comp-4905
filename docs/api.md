@@ -12,7 +12,7 @@ Run configuration, used by build, op and sweep. All optional.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `dim` | 2 | point dimension, 2 or 3. 3 is accepted by `/api/sweep` (simulated runs and `breakdown` only: no `hardware`, `kd` or `churn`) and by `/api/tree3`; `/api/build` and the rest are 2D. In 3D a node is bigger (an internal node of `compact32` and `tower32` is 64 bytes, a baseline node 104) |
+| `dim` | 2 | point dimension, 2 or 3. 3 is accepted by `/api/sweep` (simulated runs and `breakdown` only: no `hardware`, `kd` or `churn`), by `/api/tree3` and by `/api/kd` (generated points or a 3D data set); `/api/build` and the rest are 2D. In 3D a node is bigger (an internal node of `compact32` and `tower32` is 64 bytes, a baseline node 104) |
 | `n` | 100000 | number of points generated (duplicates are dropped by the tree), at most 10,000,000 |
 | `dist` | `uniform` | `uniform`, `clustered`, `diagonal`, `nested`, `gaussian`, `exponential`, `grid`, `ring`, `zipf` |
 | `alloc` | `malloc` | `malloc`, `arena`, `scatter` |
@@ -100,21 +100,24 @@ does nothing else while it runs (about 6 s per combination at 100,000 points, 35
 `dataset` (a file name from `GET /api/datasets`) replaces `dists`: the comparison runs on that file instead of a generated
 distribution, once per entry of `query_modes`. The first `n` distinct rows are the stored points and the next `n` are held
 out for the update rows, so `n` is at most the file's `max_n` (half its distinct points), else 400. Giving both `dists`
-and `dataset` is a 400. The run's `config` then has `"dist": "csv"`, `"dataset"` (the name) and `"dataset_sha256"`.
+and `dataset` is a 400. `dim` (2 or 3, default 2) applies to generated points; with a data set the dimension is the file's, and a `dim` that
+differs is a 400 (a 3D file is never projected onto 2D, and a 2D file is not lifted). In 3D the three trees are the same
+(nanoflann with 3 coordinates, PCL's octree with real z, the tower32 quadtree), the box `depth` is the geometric mean of the width and
+height, and the quadtree has no whole-cell shortcut (it exists for `D = 2` only), so its large-box times are slower than in 2D. The run's `config` then has `"dist": "csv"`, `"dataset"` (the name) and `"dataset_sha256"`.
 
 ### `GET /api/datasets`, `POST /api/datasets?name=<name>`
 The point files the server holds: uploads in `data/uploads/` and any `*.csv` already in the data folder (`--data DIR`, default
 `data`; those are presets). `GET` returns `{ "datasets": [ ... ] }`; each entry has `name`, `source` ("upload" or "preset"),
-`rows`, `distinct`, `duplicates`, `max_n`, `extent` (the longer side of the data's box as a fraction of the domain), `sha256`
-and `bytes` of the stored file, and `lo`, `hi` (its bounding box in grid units).
+`rows`, `distinct`, `duplicates`, `max_n`, `extent` (the longest side of the data's box as a fraction of the domain), `sha256`
+and `bytes` of the stored file, `dim` (2 or 3, the number of columns) and `lo`, `hi` (its bounding box, one number per axis).
 
 `POST` uploads a file: the body is the file itself (not JSON; send it as `text/csv`, since the form type is read as form
 fields and refused), `name` is the name to keep it under (1 to 64 letters, digits, `.`, `_`, `-`, not starting with a dot;
 `.csv` is added). Accepted: CSV text with comma, space or tab separators, an optional header line, two numeric columns
-(x, y), at least 2,000 distinct points, at most 200 MB. The server removes repeated points, shuffles the rows with a fixed
-seed, maps the coordinates onto the 2^32 grid with one scale for both axes, and writes the stored form (`# sqt-grid
-4294967296`, then `x,y` per line). Answers with the same object as `GET`, or 400 `{ "error": ... }` naming the first bad
-line, or the name taken (a name is never overwritten). A 3-column file is refused: 3D is not supported yet.
+(x, y) or three (x, y, z; the first line of data says which, and every line must match), at least 2,000 distinct points, at most 200 MB. The server removes repeated points, shuffles the rows with a fixed
+seed, maps the coordinates onto the 2^32 grid with one scale for all axes, and writes the stored form (`# sqt-grid
+4294967296`, then `x,y` or `x,y,z` per line). Answers with the same object as `GET`, or 400 `{ "error": ... }` naming the first bad
+line, or the name taken (a name is never overwritten). A line with another column count than the first is refused, naming the line.
 
 ### `GET /api/results`, `GET /api/results/<name>.json`
 List and read saved result documents.
@@ -181,7 +184,7 @@ Written by `sqt_bench` and by sweeps with `save`. Name: `<host>-<timestamp>.json
 Three more sections are written by `sqt_bench` only (not by the server's sweeps) and drawn on the Compare variants tab:
 
 ```json
-"kd": { "n": 100000, "kd_leaf": 20, "pcl": true, "pcl_depth": 6, "pinned_cpu": 3, "overlay": true, "shortcut": true,
+"kd": { "n": 100000, "dim": 3 (absent in 2D), "kd_leaf": 20, "pcl": true, "pcl_depth": 6, "pinned_cpu": 3, "overlay": true, "shortcut": true,
         "rows": [ { "group": "box", "what": "box side 0.1, aspect 1", "structure": "sqt" | "kd" | "pcl",
                     "detail": "eps 0.0", "ns_per_op": 32537, "results_per_op": 71555, "mismatch": 0 }, ... ] },
 "mixed": { "n": 100000, "pinned_cpu": 3,

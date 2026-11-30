@@ -83,7 +83,7 @@ dropdown under their own name.
 Exact copy of messages, the chart's handling of a "data set" result set (it groups by distribution today; a file is its
 own group), and the size estimate for files.
 
-## Later (second pass)
+## Later (second pass; done 2026-11-30, see decisions)
 
 Native 3D: generalise `run_kd`, the nanoflann and PCL wrappers and the result rows to `D`; first check that the timed
 quadtree path (the whole-cell shortcut sorts by a Morton key, which needs 96 bits for 3 axes of 32) works at `D = 3`.

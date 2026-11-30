@@ -78,12 +78,12 @@ few blocks; the constant is kept so both sets use the same rule and the same cod
 
 ## Your own file (the Compare with libraries tab)
 
-The tab's runner accepts a CSV file of your own: two numeric columns, x and y, comma, space or tab separated, an optional
-header line. The server (`bench/dataset.cpp`) refuses a file with another column count (3 columns: 3D is not supported
-yet), a value that is not a finite number, fewer than 2,000 distinct points or more than 200 MB, and names the line.
+The tab's runner accepts a CSV file of your own: two numeric columns (x, y) or three (x, y, z), comma, space or tab separated, an optional
+header line. The first line of data fixes the dimension, and the run uses that many dimensions: a 3D file is never
+projected onto 2D. The server (`bench/dataset.cpp`) refuses a line with another column count, a value that is not a finite number, fewer than 2,000 distinct points or more than 200 MB, and names the line.
 It then writes the stored form to `data/uploads/<name>.csv`: repeated points dropped (counted in the summary), the rows
 in a fixed shuffle (so `n` points means a random subset, as for the files above), the coordinates mapped onto the 2^32
-grid with one scale factor for both axes (the shape of the data is kept; the file's units are lost) and the same first
+grid with one scale factor for all axes (the shape of the data is kept; the file's units are lost) and the same first
 line `# sqt-grid 4294967296` as the files above. A `# sqt-grid` line in an upload is ignored; presets in `data/` keep
 their own coordinates. A run needs `n` stored and `n` held-out points, so a file allows at most half its distinct
 points per run. Nothing is downloaded by the page or the server; fetch public data yourself and upload it.

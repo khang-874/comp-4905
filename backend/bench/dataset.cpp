@@ -29,7 +29,15 @@ std::uint64_t splitmix64(std::uint64_t x) {
   return x ^ (x >> 31);
 }
 
-std::uint64_t cell_key(std::uint64_t x, std::uint64_t y) { return (x << 32) | y; }
+// A grid cell of up to three axes (z is 0 in 2D), as a hashable key.
+struct Cell {
+  std::uint64_t xy, z;
+  bool operator==(const Cell& o) const { return xy == o.xy && z == o.z; }
+};
+struct CellHash {
+  std::size_t operator()(const Cell& c) const { return static_cast<std::size_t>(splitmix64(c.xy) ^ (c.z * 0x9e3779b97f4a7c15ULL)); }
+};
+Cell cell_key(std::uint64_t x, std::uint64_t y, std::uint64_t z = 0) { return {(x << 32) | y, z}; }
 
 // Splits a line at commas, tabs and spaces.
 std::vector<std::string> fields(std::string line) {
@@ -98,7 +106,7 @@ std::string sha256_hex(const std::string& bytes) {
 
 DatasetReport import_csv(std::istream& in, std::ostream& out, std::size_t min_distinct, std::size_t max_bytes) {
   DatasetReport rep;
-  std::vector<std::array<double, 2>> raw;
+  std::vector<std::array<double, 3>> raw;
   std::size_t line_no = 0, bytes = 0, columns = 0;
   bool header_possible = true;
   std::string line;
@@ -121,46 +129,51 @@ DatasetReport import_csv(std::istream& in, std::ostream& out, std::size_t min_di
       throw DatasetError("line " + std::to_string(line_no) + ": not a number: \"" + line.substr(0, 40) + "\"");
     }
     header_possible = false;
-    if (f.size() == 3)
-      throw DatasetError("line " + std::to_string(line_no) +
-                         ": 3 columns. 3D data is not supported yet; give x and y only");
-    if (f.size() != 2)
+    if (columns == 0) {  // the first data line says whether the file is 2D or 3D
+      if (f.size() != 2 && f.size() != 3)
+        throw DatasetError("line " + std::to_string(line_no) + ": " + std::to_string(f.size()) + " column" +
+                           (f.size() == 1 ? "" : "s") + ", expected 2 (x and y) or 3 (x, y and z)");
+      columns = f.size();
+    } else if (f.size() != columns) {
       throw DatasetError("line " + std::to_string(line_no) + ": " + std::to_string(f.size()) + " column" +
-                         (f.size() == 1 ? "" : "s") + ", expected 2 (x and y)");
+                         (f.size() == 1 ? "" : "s") + ", but the first line of data has " + std::to_string(columns));
+    }
     for (double x : v)
       if (!std::isfinite(x))
         throw DatasetError("line " + std::to_string(line_no) + ": the value is not a finite number");
-    if (columns == 0) columns = f.size();
-    raw.push_back({v[0], v[1]});
+    raw.push_back({v[0], v[1], columns == 3 ? v[2] : 0.0});
   }
   rep.lines = raw.size();
+  if (raw.empty()) throw DatasetError("the file has no data lines: it is empty, or has only a header");
+  const int dim = static_cast<int>(columns);
+  rep.dim = dim;
 
-  std::array<double, 2> lo{INFINITY, INFINITY}, hi{-INFINITY, -INFINITY};
+  std::array<double, 3> lo{INFINITY, INFINITY, INFINITY}, hi{-INFINITY, -INFINITY, -INFINITY};
   for (const auto& p : raw)
-    for (int d = 0; d < 2; ++d) {
+    for (int d = 0; d < dim; ++d) {
       lo[d] = std::min(lo[d], p[d]);
       hi[d] = std::max(hi[d], p[d]);
     }
-  if (raw.empty()) throw DatasetError("the file has no data lines: it is empty, or has only a header");
-  const double span = std::max(hi[0] - lo[0], hi[1] - lo[1]);
+  double span = 0;
+  for (int d = 0; d < dim; ++d) span = std::max(span, hi[d] - lo[d]);
   if (!(span > 0))
     throw DatasetError("all the points are the same: at least " + std::to_string(min_distinct) +
                        " distinct points are needed");
 
-  // One scale for both axes, so the shape of the data is kept.
+  // One scale for all axes, so the shape of the data is kept.
   struct Row {
-    std::uint64_t order, x, y;
+    std::uint64_t order, c[3];
   };
   std::vector<Row> kept;
-  std::unordered_set<std::uint64_t> seen;
+  std::unordered_set<Cell, CellHash> seen;
   seen.reserve(raw.size());
   const double top = static_cast<double>(kCoordMax);
   for (std::size_t i = 0; i < raw.size(); ++i) {
-    std::uint64_t c[2];
-    for (int d = 0; d < 2; ++d)
-      c[d] = static_cast<std::uint64_t>(std::llround(std::clamp((raw[i][d] - lo[d]) / span, 0.0, 1.0) * top));
-    if (seen.insert(cell_key(c[0], c[1])).second)
-      kept.push_back({splitmix64(i), c[0], c[1]});
+    Row r{splitmix64(i), {0, 0, 0}};
+    for (int d = 0; d < dim; ++d)
+      r.c[d] = static_cast<std::uint64_t>(std::llround(std::clamp((raw[i][d] - lo[d]) / span, 0.0, 1.0) * top));
+    if (seen.insert(cell_key(r.c[0], r.c[1], r.c[2])).second)
+      kept.push_back(r);
     else
       ++rep.duplicates;
   }
@@ -171,17 +184,20 @@ DatasetReport import_csv(std::istream& in, std::ostream& out, std::size_t min_di
   std::sort(kept.begin(), kept.end(), [](const Row& a, const Row& b) { return a.order < b.order; });
 
   std::string stored = std::string(kStoredHeader) + "\n";
-  std::uint64_t cmin[2] = {~0ULL, ~0ULL}, cmax[2] = {0, 0};
+  std::uint64_t cmin[3] = {~0ULL, ~0ULL, ~0ULL}, cmax[3] = {0, 0, 0};
   for (const auto& r : kept) {
-    stored += std::to_string(r.x) + "," + std::to_string(r.y) + "\n";
-    cmin[0] = std::min(cmin[0], r.x), cmax[0] = std::max(cmax[0], r.x);
-    cmin[1] = std::min(cmin[1], r.y), cmax[1] = std::max(cmax[1], r.y);
+    stored += std::to_string(r.c[0]) + "," + std::to_string(r.c[1]);
+    if (dim == 3) stored += "," + std::to_string(r.c[2]);
+    stored += "\n";
+    for (int d = 0; d < dim; ++d) cmin[d] = std::min(cmin[d], r.c[d]), cmax[d] = std::max(cmax[d], r.c[d]);
   }
   out << stored;
   rep.max_n = rep.distinct / 2;
   rep.lo = lo;
   rep.hi = hi;
-  rep.extent = static_cast<double>(std::max(cmax[0] - cmin[0], cmax[1] - cmin[1])) / kDomain;
+  std::uint64_t side = 0;
+  for (int d = 0; d < dim; ++d) side = std::max(side, cmax[d] - cmin[d]);
+  rep.extent = static_cast<double>(side) / kDomain;
   rep.sha256 = sha256_hex(stored);
   rep.bytes = stored.size();
   return rep;
@@ -198,29 +214,50 @@ DatasetReport describe_stored(const std::string& path) {
   if (!std::getline(in, line) || line.rfind("# sqt-grid", 0) != 0)
     throw DatasetError(path + " is not in the stored form (its first line is not `# sqt-grid 4294967296`)");
   DatasetReport rep;
-  std::unordered_set<std::uint64_t> seen;
-  std::uint64_t cmin[2] = {~0ULL, ~0ULL}, cmax[2] = {0, 0};
+  std::unordered_set<Cell, CellHash> seen;
+  std::uint64_t cmin[3] = {~0ULL, ~0ULL, ~0ULL}, cmax[3] = {0, 0, 0};
+  int dim = 0;
   while (std::getline(in, line)) {
-    unsigned long long x, y;
-    if (std::sscanf(line.c_str(), "%llu,%llu", &x, &y) != 2) continue;
+    unsigned long long c[3] = {0, 0, 0};
+    const int got = std::sscanf(line.c_str(), "%llu,%llu,%llu", &c[0], &c[1], &c[2]);
+    if (got != 2 && got != 3) continue;
+    if (dim == 0) dim = got;
+    if (got != dim) continue;
     ++rep.lines;
-    if (!seen.insert(cell_key(x, y)).second) {
+    if (!seen.insert(cell_key(c[0], c[1], c[2])).second) {
       ++rep.duplicates;
       continue;
     }
-    cmin[0] = std::min<std::uint64_t>(cmin[0], x), cmax[0] = std::max<std::uint64_t>(cmax[0], x);
-    cmin[1] = std::min<std::uint64_t>(cmin[1], y), cmax[1] = std::max<std::uint64_t>(cmax[1], y);
+    for (int d = 0; d < dim; ++d) cmin[d] = std::min<std::uint64_t>(cmin[d], c[d]), cmax[d] = std::max<std::uint64_t>(cmax[d], c[d]);
   }
+  rep.dim = dim == 3 ? 3 : 2;
   rep.distinct = seen.size();
   rep.max_n = rep.distinct / 2;
   if (rep.distinct > 0) {
-    rep.lo = {double(cmin[0]), double(cmin[1])};
-    rep.hi = {double(cmax[0]), double(cmax[1])};
-    rep.extent = static_cast<double>(std::max(cmax[0] - cmin[0], cmax[1] - cmin[1])) / kDomain;
+    std::uint64_t side = 0;
+    for (int d = 0; d < rep.dim; ++d) {
+      rep.lo[d] = double(cmin[d]);
+      rep.hi[d] = double(cmax[d]);
+      side = std::max(side, cmax[d] - cmin[d]);
+    }
+    rep.extent = static_cast<double>(side) / kDomain;
   }
   rep.sha256 = sha256_hex(text);
   rep.bytes = text.size();
   return rep;
+}
+
+int csv_columns(const std::string& path) {
+  std::ifstream f(path);
+  if (!f) throw DatasetError("cannot read " + path);
+  std::string line;
+  while (std::getline(f, line)) {
+    const auto v = fields(line);
+    double x;
+    if (v.empty() || v[0][0] == '#' || !parse_number(v[0], x)) continue;
+    return v.size() >= 3 ? 3 : 2;
+  }
+  throw DatasetError(path + " has no data lines");
 }
 
 namespace fs = std::filesystem;

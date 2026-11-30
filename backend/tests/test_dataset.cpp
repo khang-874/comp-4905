@@ -53,7 +53,40 @@ static std::string rows(int n, const char* sep = ",", const char* eol = "\n") {
   return s;
 }
 
+static std::string rows3(int n, const char* sep = ",") {
+  std::string s;
+  for (int i = 0; i < n; ++i)
+    s += std::to_string(i * 3 % 17) + sep + std::to_string(i * 7 % 23 + i) + sep + std::to_string(i * 5 % 11 + 2 * i) + "\n";
+  return s;
+}
+
 int main() {
+  {  // 3D: three columns are detected, kept in the stored form, scaled by one factor for the three axes
+    auto r = import(rows3(10));
+    CHECK(r.report.dim == 3 && r.report.distinct == 10 && r.report.max_n == 5);
+    CHECK(r.stored.rfind("# sqt-grid 4294967296\n", 0) == 0);
+    std::istringstream in(r.stored);
+    std::string line;
+    std::getline(in, line);
+    int count = 0;
+    while (std::getline(in, line)) {
+      unsigned long long x, y, z;
+      CHECK(std::sscanf(line.c_str(), "%llu,%llu,%llu", &x, &y, &z) == 3);
+      ++count;
+    }
+    CHECK(count == 10);
+    CHECK(import(rows(10)).report.dim == 2);
+    CHECK(import("x,y,z\n" + rows3(10, "\t")).report.dim == 3);        // a header, tabs
+    CHECK(import(rows3(10)).report.distinct == import(rows3(10, " ")).report.distinct);
+    // a duplicate point is the same in all three coordinates
+    CHECK(import("1,2,3\n1,2,3\n1,2,4\n" + rows3(10)).report.duplicates >= 1);
+    CHECK(import("1,2,3\n1,2,4\n1,3,3\n" + rows3(10)).report.distinct >= 10);
+    // all points in a plane (z constant): still 3D, the extent is the longest side
+    std::string flat;
+    for (int i = 0; i < 20; ++i) flat += std::to_string(i) + "," + std::to_string(i * 2 % 7) + ",5\n";
+    CHECK(import(flat).report.dim == 3);
+    CHECK(has(error_of("1,2,3\n1,2,3\n1,2,3\n"), "same"));
+  }
   CHECK(sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   CHECK(sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
 
@@ -77,9 +110,11 @@ int main() {
   CHECK(error_of("1e1,2.5e0\n" + rows(10)).empty());  // scientific notation
   CHECK(has(error_of("1,2\n3,4\nnan,1\n" + rows(10)), "line 3"));
   CHECK(has(error_of("1,2\n3,4\ninf,1\n" + rows(10)), "line 3"));
-  CHECK(has(error_of("1,2\n3,4\n5,6,7\n" + rows(10)), "3D"));  // three columns
-  CHECK(has(error_of("1,2\n3,4,5\n" + rows(10)), "3D"));
-  CHECK(has(error_of("1,2,3\n4,5,6\n" + rows(10)), "3D"));
+  // the first data line fixes the dimension; a line with another column count is named
+  CHECK(has(error_of("1,2\n3,4\n5,6,7\n" + rows(10)), "line 3"));
+  CHECK(has(error_of("1,2\n3,4,5\n" + rows(10)), "line 2"));
+  CHECK(has(error_of("1,2,3\n4,5,6\n" + rows(10)), "line 3"));  // the 2-column rows after 3-column ones
+  CHECK(has(error_of("1,2,3,4\n5,6,7,8\n"), "4 columns"));
   CHECK(has(error_of("1\n2\n3\n"), "column"));                   // one column
   CHECK(has(error_of("1,2\n3,4\n5,x\n" + rows(10)), "line 3"));  // text after the header
   CHECK(error_of("x,y\n" + rows(10)).empty());                   // a non-numeric first line is the header
@@ -200,7 +235,7 @@ int main() {
     CHECK(!fs::exists(dir / "x") && !fs::exists(dir.parent_path() / "x"));
 
     // a failing import leaves nothing
-    CHECK(has(store_error("threeD", "1,2,3\n4,5,6\n"), "3D"));
+    CHECK(has(store_error("threeD", "1,2,3\n4,5,6\n"), "distinct"));
     CHECK(!fs::exists(dir / "uploads" / "threeD.csv"));
     CHECK(count_files() == 2);
 

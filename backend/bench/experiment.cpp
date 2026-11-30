@@ -65,7 +65,6 @@ std::string validate(const RunConfig& cfg) {
     return "unknown distribution: " + cfg.dist;
   if (cfg.dist == "csv" && cfg.csv.empty()) return "dist csv needs a file";
   if (cfg.dim != 2 && cfg.dim != 3) return "dim must be 2 or 3";
-  if (cfg.dim == 3 && cfg.dist == "csv") return "csv files are 2D; use a generated distribution with dim 3";
   if (!(cfg.warmup_frac >= 0 && cfg.warmup_frac < 1)) return "warmup_frac must be at least 0 and below 1";
   if (cfg.alloc != "malloc" && cfg.alloc != "arena" && cfg.alloc != "scatter") return "unknown allocator: " + cfg.alloc;
   if (cfg.variant != "baseline" && cfg.variant != "compact" && cfg.variant != "compact32" && cfg.variant != "tower32" &&

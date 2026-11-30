@@ -211,6 +211,19 @@ describe("kd comparison on a data set", () => {
   });
 });
 
+describe("kd comparison on 3D points", () => {
+  it("keeps a 3D run apart from the 2D run of the same distribution and size", () => {
+    const run = (dim?: number): Run =>
+      ({
+        config: { n: 1000, dist: "uniform", alloc: "arena", query_mode: "data", ...(dim ? { dim } : {}) },
+        kd: { n: 1000, kd_leaf: 20, pinned_cpu: -1, rows: [] },
+      }) as unknown as Run;
+    const entries = kdEntries([source([run(), run(3)], false, "kd run 10:00:00 seed 1")]);
+    expect(entries.map((e) => e.dist).sort()).toEqual(["uniform", "uniform 3D"]);
+    expect(new Set(entries.map((e) => e.key)).size).toBe(2);
+  });
+});
+
 describe("tombstone rows of the kd comparison", () => {
   const rows = [
     row("update", "erase + insert pairs (n pairs)", "sqt", "ns per update", 900),

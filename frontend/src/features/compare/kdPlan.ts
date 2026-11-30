@@ -5,7 +5,8 @@ export interface PlanInput {
   source: "generated" | "dataset";
   sizes: number[];
   dists: string[]; // generated points only
-  dataset?: { name: string; max_n: number }; // the data set, when source is "dataset"
+  dim: 2 | 3; // generated points only: a data set is as many-dimensional as its file
+  dataset?: { name: string; max_n: number; dim: 2 | 3 }; // the data set, when source is "dataset"
   modes: string[]; // "data" (queries at stored points) or "uniform" (at random points)
   seeds: number[];
   leaves: number[];
@@ -17,6 +18,7 @@ export interface PlanRun {
   n: number;
   dist: string; // a distribution name, or "csv" for a data set
   dataset?: string;
+  dim: 2 | 3;
   mode: string;
   seed: number;
   leaf: number;
@@ -34,6 +36,7 @@ export function planRuns(p: PlanInput): PlanRun[] {
   const sizes = onFile ? clampSizes(p.sizes, p.dataset!.max_n).kept : p.sizes;
   const dists = onFile ? ["csv"] : p.dists;
   const depths = p.pcl ? p.depths : [0];
+  const dim = onFile ? p.dataset!.dim : p.dim;
   return sizes.flatMap((n) =>
     dists.flatMap((dist) =>
       p.modes.flatMap((mode) =>
@@ -42,6 +45,7 @@ export function planRuns(p: PlanInput): PlanRun[] {
             depths.map((depth) => ({
               n,
               dist,
+              dim,
               mode,
               seed,
               leaf,

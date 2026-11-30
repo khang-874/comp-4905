@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type DatasetInfo, type ResultDoc } from "@/api/client";
 import { AddSize, Chips, Row } from "@/components/Chips";
+import { Choice } from "@/components/Field";
 import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
   const [sizeOptions, setSizeOptions] = useState(["10000", "100000", "1000000"]);
   const [sizes, setSizes] = useState(["100000"]);
   const [dists, setDists] = useState<string[]>(["uniform"]);
+  const [dimChoice, setDimChoice] = useState<"2" | "3">("2"); // generated points only; a data set is as its file says
   const [modes, setModes] = useState(MODES);
   const [leafOptions, setLeafOptions] = useState(["10", "20", "40"]);
   const [leaves, setLeaves] = useState(["20"]);
@@ -70,7 +72,8 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
     source,
     sizes: sizes.map(Number),
     dists: chosenDists,
-    dataset: dataset && { name: dataset.name, max_n: dataset.max_n },
+    dim: dimChoice === "3" ? 3 : 2,
+    dataset: dataset && { name: dataset.name, max_n: dataset.max_n, dim: dataset.dim },
     modes,
     seeds: seedChoice.map(Number),
     leaves: leaves.map(Number),
@@ -93,11 +96,12 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
     try {
       for (const c of combos) {
         setMsg(
-          `Running ${fmtN(c.n)} points, ${c.dataset ?? c.dist}, queries ${modeText(c.mode)}, leaf ${c.leaf}${usePcl ? `, PCL depth ${c.depth || "auto"}` : ""}, seed ${c.seed} (${done + 1} of ${combos.length})…`,
+          `Running ${fmtN(c.n)} points, ${c.dataset ?? c.dist}${c.dim === 3 && !c.dataset ? " 3D" : ""}, queries ${modeText(c.mode)}, leaf ${c.leaf}${usePcl ? `, PCL depth ${c.depth || "auto"}` : ""}, seed ${c.seed} (${done + 1} of ${combos.length})…`,
         );
         const doc = await api.kd({
           n: c.n,
           ...(c.dataset ? { dataset: c.dataset } : { dists: [c.dist] }),
+          dim: c.dim,
           query_modes: [c.mode],
           kd_leaf: c.leaf,
           pcl: usePcl,
@@ -157,6 +161,19 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
               <AddSize onAdd={addTo(setSizeOptions, setSizes)} />
             </div>
           </Row>
+          {source === "generated" && (
+            <Row label="Dimension">
+              <Choice
+                value={dimChoice}
+                onChange={(v) => setDimChoice(v === "3" ? "3" : "2")}
+                options={[
+                  ["2", "2D (PCL gets z = 0)"],
+                  ["3", "3D"],
+                ]}
+                className="w-40"
+              />
+            </Row>
+          )}
           {source === "generated" && (
             <Row label="Distributions">
               <Chips names={allDists} value={dists} onChange={setDists} />

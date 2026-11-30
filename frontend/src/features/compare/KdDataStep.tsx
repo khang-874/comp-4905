@@ -14,7 +14,7 @@ const pct = (f: number) => `${Number((f * 100).toPrecision(2))}%`;
 
 export function summaryOf(d: DatasetInfo): string {
   const dup = d.duplicates ? `, ${fmtN(d.duplicates)} repeated rows dropped` : "";
-  return `${fmtN(d.distinct)} points${dup} · up to ${fmtN(d.max_n)} per run · fills ${pct(d.extent)} of the space`;
+  return `${d.dim}D, ${fmtN(d.distinct)} points${dup} · up to ${fmtN(d.max_n)} per run · fills ${pct(d.extent)} of the space`;
 }
 
 export function KdDataStep(props: {
@@ -107,13 +107,14 @@ export function KdDataStep(props: {
               {summaryOf(current)}.
               {current.extent < 0.01 &&
                 " The data fills a small part of the space: large boxes will return almost all of it, and PCL's octree may take minutes."}
+              {current.dim === 3 && " The quadtree runs without its whole-cell shortcut in 3D."}
             </Note>
           ) : (
             !error && (
               <Note className="mt-0">
-                {props.datasets.length ? "Choose a data set." : "No data set yet."} A CSV file with two columns, x and y
-                (a header line is fine); the server checks it and keeps it. At least 2,000 distinct points, 200 MB at
-                most.
+                {props.datasets.length ? "Choose a data set." : "No data set yet."} A CSV file with two columns (x, y)
+                or three (x, y, z), a header line is fine; the file's columns set the dimension and the data is never
+                projected. The server checks it and keeps it. At least 2,000 distinct points, 200 MB at most.
               </Note>
             )
           )}

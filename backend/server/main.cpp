@@ -401,7 +401,8 @@ json dataset_json(const DatasetInfo& d) {
   const auto& r = d.report;
   return {{"name", d.name},           {"source", d.source}, {"rows", r.lines},  {"distinct", r.distinct},
           {"duplicates", r.duplicates}, {"max_n", r.max_n},   {"extent", r.extent}, {"sha256", r.sha256},
-          {"bytes", r.bytes},         {"lo", r.lo},         {"hi", r.hi}};
+          {"bytes", r.bytes},         {"dim", r.dim},       {"lo", std::vector<double>(r.lo.begin(), r.lo.begin() + r.dim)},
+          {"hi", std::vector<double>(r.hi.begin(), r.hi.begin() + r.dim)}};
 }
 
 // The kd-tree comparison for every distribution and query mode asked for, as a result document.
@@ -428,6 +429,10 @@ json kd_comparison(const json& body, const MachineInfo& machine, const std::stri
                        " points per run (it has " + std::to_string(file->report.distinct) +
                        " distinct points, and a run needs n stored plus n held out)");
     // Set on the base config, which config_from validates: the path comes from the server's own list, never the request.
+    // The dimension is the file's (its number of columns); a request that says otherwise is a mistake, not a projection.
+    if (body.contains("dim") && body["dim"].get<int>() != file->report.dim)
+      throw BadRequest("this data set is " + std::to_string(file->report.dim) + "D; a 3D file is never projected onto 2D");
+    base.dim = file->report.dim;
     base.csv = file->path;
     base.dataset = file->name;
     base.dataset_sha256 = file->report.sha256;

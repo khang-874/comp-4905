@@ -22,8 +22,9 @@ const setOf = (doc: { label: string }) =>
     .replace(/\s+/g, " ")
     .trim() || "(no label)";
 
-// What the entry is called: the user's data set when the run was on one, else the distribution.
-const distOf = (run: Run) => run.config.dataset ?? run.config.dist;
+// What the entry is called: the user's data set when the run was on one (its file says the dimension), else the
+// distribution, with "3D" after it for 3D points (absent in 2D, as in the result files).
+const distOf = (run: Run) => run.config.dataset ?? (run.config.dim === 3 ? `${run.config.dist} 3D` : run.config.dist);
 
 const keyOf = (set: string, run: Run, leaf: number) =>
   [set, run.config.n, distOf(run), run.config.query_mode ?? "uniform", leaf].join("|");

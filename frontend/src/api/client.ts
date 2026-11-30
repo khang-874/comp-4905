@@ -288,8 +288,9 @@ export interface DatasetInfo {
   extent: number; // the longer side of the data's box as a fraction of the domain
   sha256: string;
   bytes: number;
-  lo: [number, number];
-  hi: [number, number];
+  dim: 2 | 3; // the number of columns of the file; a 3D file is run as 3D, never projected
+  lo: number[]; // one number per axis
+  hi: number[];
 }
 
 export interface ResultDoc {
