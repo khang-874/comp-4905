@@ -1,4 +1,4 @@
-// Controls of the Explore tab (shown only there): build a tree, run operations, choose the cache model, pick the
+// Controls of the Quadtree tab (shown only there): build a tree, run operations, choose the cache model, pick the
 // operation and access to inspect.
 
 import type { ReactNode } from "react";

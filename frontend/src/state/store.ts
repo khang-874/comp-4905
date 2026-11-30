@@ -1,5 +1,5 @@
 // The one piece of shared state. Components read it through `useStore` with
-// narrow selectors; the actions here make every Explore-tab request.
+// narrow selectors; the actions here make every Quadtree-tab request.
 
 import { create } from "zustand";
 import {

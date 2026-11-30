@@ -91,7 +91,7 @@ export function LayoutCompare({ className }: { className?: string }) {
               {loading ? "Loading…" : "Load"}
             </Button>
             <span className="text-xs text-muted-foreground">
-              Builds both trees on the server; the Explore tree is rebuilt afterwards.
+              Builds both trees on the server; the Quadtree tab's tree is rebuilt afterwards.
             </span>
           </div>
         </div>

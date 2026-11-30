@@ -18,6 +18,7 @@
 |---|---|
 | `core/include/sqt/point.hpp` | integer grid geometry: points, cells, boxes |
 | `core/include/sqt/skip_quadtree.hpp` | the baseline tree |
+| `core/include/sqt/compact_quadtree.hpp`, `compact32_quadtree.hpp` | the compact variants (`compact`; `compact32`, `tower32`, `tombstone32`), see below |
 | `core/include/sqt/tracer.hpp` | `NullTracer` (no-op) and `RecordingTracer` (event list) |
 | `core/include/sqt/allocator.hpp` | where nodes go in memory: `malloc`, `arena`, `scatter` |
 | `core/include/sqt/workload.hpp` | point distributions and query generators |
@@ -26,6 +27,10 @@
 | `bench/experiment.*` | runs one experiment, simulated or on hardware; result-file format |
 | `bench/dataset.*` | a user's point file: validation, the stored form, listing and storing uploads (no HTTP) |
 | `bench/main.cpp` | `sqt_bench`, sweeps over n, distribution, allocator, operation |
+| `bench/kd_compare.cpp`, `bench/pcl_octree.*` | the kd comparison (`--mode kd`, in 2D or 3D): tower32 against nanoflann and PCL's octree |
+| `bench/mixed_workload.cpp`, `app_workload.cpp`, `walk_profile.cpp`, `query_profile.cpp` | `--mode mixed`, `app`, `walk` and `profile` |
+| `bench/layout.hpp` | the what-if layouts (`--mode layout`), see "Trying a layout before building it" |
+| `bench/tree_dump.hpp` | the node dump the server and the Quadtree and Memory tabs read |
 | `server/main.cpp` | `sqt_server`, the API in `api.md` plus static files |
 
 Two instantiations of the tree matter:
@@ -62,18 +67,18 @@ interface, Zustand the shared state, React Three Fiber the 3D view, Recharts the
 `src/api/client.ts` is the only file that calls the backend and holds the response types.
 `src/state/store.ts` is a Zustand store with the current machine, tree, trace, simulation, selection and the
 sidebar's form values. Its actions (`buildTree`, `run`, `simulate`, `selectOp`, `setStep`) make every
-Explore-tab request. Components subscribe with selectors and re-render only when the part they read changes.
+Quadtree-tab request. Components subscribe with selectors and re-render only when the part they read changes.
 
 | Component | Shows |
 |---|---|
-| `features/explore/sidebar/` | build, operations, cache model and inspection controls with their statistics |
+| `features/explore/sidebar/` | the Quadtree tab's controls column: build, operations, cache model and inspection controls with their statistics |
 | `features/explore/structure/` | Quadtree tab: one skip level at a time as a flat quadtree on a canvas, a build replay (sparsest level first), a strip of level pictures, the quadtree of the shown level as a node diagram or list (dropdown); misses as colour, the selected operation as a path |
 | `features/explore/structure3d/` | The earlier 3D view (one plane per skip level). Not mounted; kept for future 3D point-cloud work |
-| `features/explore/tree3d/` | The 3D tree (its own tab): a small octree from `POST /api/tree3`, its stored points, the cells of one skip level as boxes, and the cells and points one query reads in orange. `geometry.ts` makes the cells, edges and touched sets; it is tested. State in `state/tree3d.ts` |
+| `features/explore/tree3d/` | The 3D tree (the Octree tab, `#tree3`): a small octree from `POST /api/tree3`, its stored points, the cells of one skip level as boxes, and the cells and points one query reads in orange. `geometry.ts` makes the cells, edges and touched sets; it is tested. State in `state/tree3d.ts` |
 | `features/explore/layout/` | The layout comparison (the Memory tab): the same tree and query as baseline and a compact variant, one above the other, one canvas cell per cache line with the nodes of the line as stripes, coloured by skip level or by tower, and the lines the query reads outlined in order (orange: missed the first cache level). `layoutView.ts` groups nodes into lines, finds towers and runs, and lists a query's lines; it is tested. State in `state/layoutCompare.ts` |
 | `features/explore/memoryMap.ts` | the grid geometry (row width, zoom, pan) that the layout view uses; the older memory map and Address over time were removed (see `docs/decisions.md`, 2026-11-26) |
 | `features/results/` | the Compare variants tab (`#results`): one page with the sweep form and the result-set and setting filters (from `features/curves/`) above one card whose dropdown picks the view (a metric against n, where the misses are by skip level, locate cost as the tree is updated, or the update-and-query workload). The same choices drive all of it |
-| `features/kd/` | the "Compare with libraries" tab (`#kd`): a runner in three steps (Data: generated points or one of "My data sets", which can be uploaded here; Trees: kd leaf size and PCL octree; Run: a name and the button; calls `POST /api/kd`, with `GET`/`POST /api/datasets` for the files; the combinations and the time estimate are in `compare/kdPlan.ts`) above the bar chart of the quadtree's time divided by nanoflann's. It reads every result file and ignores the Compare variants filters. For the chosen size, distribution, query mode and leaf size its one "result set" dropdown lists everything the result files hold (a set at one size, distribution, query mode and leaf size; files whose labels differ only in the seed are one set and their seeds are averaged), newest first, and draws the one picked. Sets are never mixed, because older ones may come from older code |
+| `features/kd/` | the "Compare with libraries" tab (`#kd`): a runner in three steps (Data: generated points, 2D or 3D, or one of "My data sets", which can be uploaded here; Trees: kd leaf size and PCL octree; Run: a name and the button; calls `POST /api/kd`, with `GET`/`POST /api/datasets` for the files; the combinations and the time estimate are in `compare/kdPlan.ts`) above the bar chart of the quadtree's time divided by nanoflann's. It reads every result file and ignores the Compare variants filters. For the chosen size, distribution, query mode and leaf size its one "result set" dropdown lists everything the result files hold (a set at one size, distribution, query mode and leaf size; files whose labels differ only in the seed are one set and their seeds are averaged), newest first, and draws the one picked. Sets are never mixed, because older ones may come from older code |
 | `features/curves/` | the sweep form, the result-set and setting filters, and the line chart of a metric against n |
 | `features/compare/` | the views the Compare variants dropdown offers besides the metric chart (the breakdown by skip level, locate misses as the tree is updated, the update-and-query workload from `--mode mixed`) and the parts of the kd tab (`KdPanel`, `KdRunner`). `compare.ts` and `kd.ts` build the tables and are tested; `useOneSize` holds the points, distribution and placement choices the one-size views share |
 | `state/results.ts` | the result sets (saved files and this session's sweeps) shared by the sections of the Compare variants tab |
@@ -130,7 +135,7 @@ such places is known, a single registry may be worth adding.
    over the tree class template.
 4. Add a copy of the loop in `main` of `tests/test_skip_quadtree.cpp` with the new template in place of
    `SkipQuadtree`, so it faces the same randomized checks against the brute-force set.
-5. The Explore tab and `/api/build` accept `baseline`, `compact32` and `tower32` (the dump `tree_dump.hpp` reports every
+5. The Quadtree tab and `/api/build` accept `baseline`, `compact32` and `tower32` (the dump `tree_dump.hpp` reports every
    logical node with its own address and size, so several nodes may share a line); a new variant needs a branch in
    `build_session` in `server/main.cpp` and a line in the sidebar's tree choice. `compact` is not wired in.
 
@@ -156,7 +161,7 @@ reproduces the baseline numbers, which is the check to run first. Tested in `tes
 32-bit references instead of pointers, a tag bit in each reference that says "leaf", 16-byte leaves (a point and two
 links) and 64-byte internal nodes, each kind in its own pool. A search therefore knows a child is a leaf without
 loading it. It manages its own memory, so `--alloc` has no effect and `validate` accepts `arena` only. `--mode layout` works on it (to try smaller
-nodes or another order); the Explore tab does not. See `docs/findings.md` for what it measured.
+nodes or another order); the Quadtree tab does not. See `docs/findings.md` for what it measured.
 
 ### The compact32 and tower32 variants
 

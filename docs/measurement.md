@@ -17,13 +17,13 @@ own metadata, instruction fetches, hardware prefetching, other processes.
 
 An access that spans two blocks is one access, and every block that misses counts as a miss, as a block transfer
 does on the hardware. (Before 2026-10-30 it counted once, with the worse outcome; results from before that
-date undercount for layouts where nodes straddle blocks, such as `malloc`.) The Explore tab colours each
+date undercount for layouts where nodes straddle blocks, such as `malloc`.) The Quadtree tab colours each
 access by its worst block.
 
 Per-operation figures from `sqt_bench` and the Compare variants tab discard the first `warmup_frac` of the operations
 (default 0.2, one fifth; `--warmup-frac` in `sqt_bench`) as warm-up. They still warm the cache, they are just not
 counted. A fixed fraction is a guess: to choose it, check that the misses per operation have stopped falling by the
-end of the warm-up, especially for large trees and large caches. The Explore tab does not discard any: its cache
+end of the warm-up, especially for large trees and large caches. The Quadtree tab does not discard any: its cache
 starts empty, so the first operations miss more.
 
 **Check against cachegrind.** On 2026-10-30, for point location with n = 100,000 uniform points and the arena

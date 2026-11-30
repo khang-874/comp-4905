@@ -56,6 +56,18 @@ def inline(text):
 
     # code spans first: their text is literal
     text = re.sub(r"`([^`]+)`", lambda m: keep(r"\code{" + esc(m.group(1)) + "}"), text)
+    # the Docs export escapes markdown characters (\[ \] \_ \* ...) and writes "[" as &#91;: undo that, so the
+    # characters are typeset as themselves. Brackets and asterisks are held back so that no later rule reads them.
+    text = text.replace("&#91;", "\x01").replace("&#93;", "\x02")
+
+    def unescape(m):
+        c = m.group(1)
+        if c in "[]*`":
+            return keep(c)
+        return keep(esc(c)) if c == "\\" else c
+
+    text = re.sub(r"\\([\\`*_{}\[\]()#+\-.!|<>~])", unescape, text)
+    text = text.replace("\x01", keep("[")).replace("\x02", keep("]"))
     # links [text](url); in-document anchors keep only the text
     def link(m):
         label, url = m.group(1), m.group(2)

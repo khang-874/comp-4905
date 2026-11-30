@@ -153,11 +153,11 @@ json with_tree(const Session& s, F&& f) {
 
 json build_session(Session& s, const json& body) {
   RunConfig cfg = config_from(body);
-  if (cfg.dim != 2) throw BadRequest("the Explore session is 2D; a 3D tree comes from POST /api/tree3");
-  // The tree dump, the trace and the views are generic over these three variants; the Explore tab was not checked
+  if (cfg.dim != 2) throw BadRequest("the Quadtree tab's session is 2D; a 3D tree comes from POST /api/tree3");
+  // The tree dump, the trace and the views are generic over these three variants; the Quadtree tab was not checked
   // against `compact`.
   if (cfg.variant != "baseline" && cfg.variant != "compact32" && cfg.variant != "tower32")
-    throw BadRequest("the Explore tab shows baseline, compact32 and tower32; use a sweep for other variants");
+    throw BadRequest("the Quadtree tab shows baseline, compact32 and tower32; use a sweep for other variants");
   auto t0 = std::chrono::steady_clock::now();
   s.tree = std::monostate{};
   s.tracer.clear();
@@ -519,7 +519,7 @@ int main(int argc, char** argv) {
 
   // Cap the address space, so that a request that needs too much memory fails with std::bad_alloc (answered below as
   // an error) instead of the kernel killing the whole server. 0 means no cap. A traced sweep over big boxes, a large
-  // Explore tree or a deep PCL octree can each need many GB.
+  // session tree or a deep PCL octree can each need many GB.
   if (const double gb = std::stod(opt["max-mem-gb"]); gb > 0) {
     const rlim_t bytes = static_cast<rlim_t>(gb * 1024.0 * 1024.0 * 1024.0);
     const rlimit lim{bytes, bytes};

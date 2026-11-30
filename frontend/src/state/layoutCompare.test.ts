@@ -42,7 +42,7 @@ describe("layout comparison", () => {
     expect(mock.build.mock.calls.map((c) => c[0].n)).toEqual([MAX_POINTS, MAX_POINTS]);
   });
 
-  it("rebuilds the Explore tree afterwards only if there was one", async () => {
+  it("rebuilds the Quadtree tab's tree afterwards only if there was one", async () => {
     await useLayout.getState().load();
     expect(mock.build).toHaveBeenCalledTimes(2);
     await useStore.getState().buildTree();

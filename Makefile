@@ -8,7 +8,7 @@ HOST  ?= 127.0.0.1
 help:
 	@echo "make build      compile the C++ backend into $(BUILD)/"
 	@echo "make test       build, then run the C++ tests and the frontend checks (types, lint, unit tests)"
-	@echo "make check-docs  fail if a result file is not in docs/results-index.md"
+	@echo "make check-docs  fail if a result file is not in docs/results-index.md; test the report-to-LaTeX converter"
 	@echo "make web-build  build the frontend into frontend/dist"
 	@echo "make serve      build everything and serve the site on http://$(HOST):$(PORT)"
 	@echo "make web        frontend dev server with hot reload (needs 'make serve' running)"

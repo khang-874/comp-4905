@@ -22,7 +22,7 @@ Run configuration, used by build, op and sweep. All optional.
 | `seed` | 1 | seed for points, promotion coin flips and scatter order |
 | `eps` | 0.1 | approximation factor for the range operations and `nn` |
 | `range_frac` | 0.01 | side of a range query as a fraction of the domain |
-| `queries` | 100000 | operations in a hardware run |
+| `queries` | 100000 | operations in a hardware run (the command line's default is 200000) |
 | `sim_queries` | 20000 | operations in a simulated run |
 | `warmup_frac` | 0.2 | share of the simulated operations (from the start) that only warm the cache; at least 0, below 1 |
 
@@ -48,7 +48,7 @@ dump derives it). Also `variant`, `levels`, `node_bytes`, `leaf_bytes`, `coord_b
 bit 31 set.
 
 ### `POST /api/tree3`
-A small 3D tree and the path of one query, built from the request alone (no session; the Explore tree is untouched).
+A small 3D tree and the path of one query, built from the request alone (no session; the Quadtree tab's tree is untouched).
 Body: the run configuration with `n` at most 20,000, `variant` one of `baseline`, `compact32`, `tower32`, `op` one of
 `locate`, `nn`, `range`, and optionally `point` (`[x, y, z]` in [0, 1); otherwise a random one, as `query_mode`
 says). Returns the columns of `GET /api/tree` plus `z`, `variant` and `config`, and `query`: `type`, `point`,

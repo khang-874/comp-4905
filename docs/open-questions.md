@@ -23,6 +23,10 @@ Questions that came up while reading the code. Each has what we know so far and 
    cache behaviour, not the bound, but that is a guess.
    *Settle by:* check `docs/paper-notes.md` and ask the supervisor.
 
+   Answered 2026-11-30 for the range query: the paper's ball query and its critical-square search are implemented
+   (`range_ball`, `range_critical`) and compared with the box walk (findings, "Range queries: the box, the paper's ball, and
+   the paper's critical-square search"). The nearest-neighbour query is still the simplified one.
+
 4. **What does `report_all` still read from memory?**
    It tests no points against `r`, but it follows every child pointer under the cell and reads every leaf to get its
    point. This is where node layout should matter most for range queries.
@@ -54,6 +58,10 @@ Questions that came up while reading the code. Each has what we know so far and 
 6. **Does the cache behaviour carry over to 3D?**
    The code is generic in `D` and the tests run `D = 3`, but bench, server and frontend wire only `D = 2`.
    *Settle by:* wire `D = 3` into bench (listed under "Not done yet" in `AGENTS.md`).
+
+   Answered 2026-11-30 for the simulator: `--dim 3` works in modes `sim`, `breakdown` and `kd`, in server sweeps and in the
+   Octree tab (findings, "Step 5: miss sweeps on five distributions, and 3D"): the compaction gives the whole gain and
+   the tower order adds almost nothing, because a 3D node is a full 64-byte line. Hardware counters in 3D are not done.
 
 ## Related work
 

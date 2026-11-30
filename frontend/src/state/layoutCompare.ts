@@ -1,6 +1,6 @@
 // State of the tower-layout view: the same tree (same points, seed and query) built as two variants, each with its
 // node dump, the trace of one query and the simulation of it. The server holds one tree at a time, so the two are
-// loaded one after the other and kept here; afterwards the Explore tab's own tree is built again, because the
+// loaded one after the other and kept here; afterwards the Quadtree tab's own tree is built again, because the
 // server's session now holds the last variant loaded.
 
 import { create } from "zustand";
@@ -83,7 +83,7 @@ export const useLayout = create<LayoutState>()((set, get) => ({
       set({ error: message(e) });
     } finally {
       set({ loading: false });
-      // The server's session is now the last variant loaded here; put the Explore tab's tree back.
+      // The server's session is now the last variant loaded here; put the Quadtree tab's tree back.
       if (main.build) void useStore.getState().buildTree();
     }
   },
