@@ -19,6 +19,26 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-11-30  No van Emde Boas variant; the cache bound of tower32 is proved instead
+
+**What.** A tree laid out in van Emde Boas order was proposed to reach O(log_B n). It is not built. Instead
+`docs/cache-analysis.md` proves what the current tower layout achieves (a point location touches
+O(log_4(n s / B)) blocks, tight for this layout, and never more than the O(log n) nodes it visits), proves that any
+layout that keeps the skip levels apart (`dfs`, `veb`, `bfs` orders) costs Omega(log n) blocks whatever B is, and
+gives the bound of a vEB order over the towers (it beats the trivial bound only for B of the order of 240 KB).
+The report's section 3.4 carries the statements and proofs.
+**Why.** The what-if runs (`--mode layout`) already show `veb` no better than `dfs`, and `tower-veb` 12 to 17 percent
+better than `tower-dfs` only at B = 4,096, level or worse below (findings, "Van Emde Boas order: what-if at three
+sizes"). A skip quadtree is a stack of O(log n) compressed quadtrees joined by `down`, so a search takes O(1) steps in
+each of log n levels: the log n comes from the levels, not from the depth of one tree, and a vEB order inside a level
+cannot touch it (Theorem 2). Over towers, the unit is `Theta(log n)` nodes, which is as big as a block.
+**Evidence.** `docs/cache-analysis.md`; findings "Van Emde Boas order: what-if at three sizes" (n = 100,000,
+1,000,000, 4,000,000).
+**Not taken.** A real vEB-ordered tree (the what-if rewrites the baseline's trace), a weighted vEB order (would lower the
+threshold; not worked out), a cache-oblivious B-tree on Morton order (O(log_B n) but not a skip quadtree).
+**Revisit if.** Pages or huge pages (B of 2 MiB) become the block of interest, or a tower-aware layout gets a real
+tree; or a reviewer finds an error in the proofs, which nobody but the builder has read.
+
 ## 2026-11-30  The kd comparison runs in 3D, natively
 
 **What.** `run_kd` is a template in the dimension (`bench/kd_compare.cpp`): `sqt_bench --mode kd --dim 3`, `POST /api/kd`

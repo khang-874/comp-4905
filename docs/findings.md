@@ -1691,3 +1691,43 @@ a heap per query and starts from the first non-empty child.
 geometrically shrinking spacing) is not tested. The kd-tree's "locate" is a nearest search that must return distance
 0, because nanoflann has no exact lookup, which favours the quadtree a little. The scratch variants above cannot be
 reproduced from the repository.
+
+## Van Emde Boas order: what-if at three sizes
+
+Measured 2026-11-30 on the laptop, after `docs/cache-analysis.md` was written; the proofs are there, the numbers here.
+`--mode layout` rewrites the recorded trace of the baseline tree as if the nodes sat in another order (so these show
+what a layout could gain, not that a real tree reaches it; `docs/architecture.md`, "Trying a layout before building
+it"). Uniform points, `arena`, `locate`, seed 1, `--node-size 16/32`, ideal cache M = 1 MiB unless the row says
+otherwise. No result file (`--out ''`), as for the earlier layout findings.
+
+```
+sqt_bench --n 100000  --alloc arena --mode layout --layout built,dfs,veb,tower-dfs,tower-veb --B 256,1K,4K --M 32K,1M --node-size 16/32 --out ''
+sqt_bench --n 1000000 --alloc arena --mode layout --layout built,dfs,veb,tower-dfs,tower-veb --B 256,1K,4K --M 1M --node-size 16/32 --sim-queries 10000 --out ''
+sqt_bench --n 4000000 --alloc arena --mode layout --layout dfs,tower-dfs,tower-veb --B 256,1K,4K --M 1M --node-size 16/32 --sim-queries 5000 --out ''
+```
+(the same with `--node-size 64` for the 64-byte rows quoted below; the n = 100,000 runs repeat the table of "What-if
+layouts" and agree with it.) Misses per locate:
+
+| n | order | B = 256 | B = 1,024 | B = 4,096 |
+|---|---|---|---|---|
+| 100,000 | dfs / veb | 5.73 / 5.52 | 4.66 / 4.76 | 4.21 / 4.56 |
+| 100,000 | tower-dfs / tower-veb | 3.62 / 3.63 | 3.21 / 3.08 | 2.98 / 2.63 |
+| 1,000,000 | dfs / veb | 11.81 / 12.06 | 9.45 / 10.08 | 8.43 / 9.27 |
+| 1,000,000 | tower-dfs / tower-veb | 7.55 / 8.02 | 6.35 / 6.04 | 5.91 / 5.03 |
+| 4,000,000 | dfs / tower-dfs / tower-veb | 15.33 / 9.82 / 10.45 | 12.17 / 8.19 / 8.41 | 10.93 / 7.60 / 6.32 |
+
+- **vEB order inside a level does not beat depth-first order.** At M = 1 MiB it is within 10 percent either way; at
+  M = 32 KiB it is worse by 3 to 34 percent for B >= 256 (n = 100,000: 12.41 `dfs` against 16.60 `veb` at B = 4,096).
+  Proved in `docs/cache-analysis.md` (Theorem 2): a layout that keeps the levels apart touches a block per level, so no
+  order inside a level can make the cost O(log_B n).
+- **vEB order over the towers (`tower-veb`) against `tower-dfs`:** level or slightly worse at B = 256 (0 to +6 percent) and mixed at
+  B = 1,024 (-5 to +3 percent), then 12, 15 and 17 percent better at B = 4,096 for n = 100,000,
+  1,000,000 and 4,000,000. The gain grows slowly with n and stays far below the factor an ideal vEB order gives. At
+  M = 32 KiB and n = 100,000, B = 4,096 it is -10 percent (64-byte nodes) and -17 percent (16/32-byte nodes).
+- **Reading.** `docs/cache-analysis.md` explains the size of the gain: a tower is up to `s (L+1)` bytes (about 700 at a
+  million points), so a block of a few KB holds a handful of towers and not a subtree; a bound that beats the trivial
+  one needs B of the order of 240 KB (Proposition 4). The second reason given there, that the ideal cache holds the
+  heavy top of the tree, was not isolated.
+
+**Does not show.** A real vEB-ordered tree (only the baseline's trace rewritten), one distribution (uniform), one
+machine model, the simulator and not the counters, sizes above 4,000,000. The proofs are the builder's and unreviewed.
