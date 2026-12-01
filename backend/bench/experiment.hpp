@@ -194,8 +194,8 @@ nlohmann::json run_relayout(const RunConfig& cfg, int repeats, int pin_cpu);
 // nearest neighbour, box and ball queries of several sizes and aspect ratios, and erase-insert pairs. Wall time and
 // hardware counters per operation, the number of results, and for exact queries how many of 50 sampled queries
 // disagree between the two (`mismatch`). Untraced, Release build. Queries come from cfg.query_mode. Points are
-// generated, or (dist "csv") the first n distinct rows of the file are stored and the next n are held out for the update
-// rows, so the file needs 2 * n distinct points (std::invalid_argument otherwise).
+// generated, or (dist "csv") the first n distinct rows of the file are stored and the next n are held out for the
+// update rows, so the file needs 2 * n distinct points (std::invalid_argument otherwise).
 nlohmann::json run_kd(const RunConfig& cfg, int pin_cpu);
 
 // Two applications on one point set, tower32 (bulk_build) against nanoflann's kd-tree (bench/app_workload.cpp,

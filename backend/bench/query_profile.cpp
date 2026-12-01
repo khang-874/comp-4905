@@ -1,5 +1,6 @@
-// Where the time of a point query goes: wall time, cycles, instructions, mispredicted branches, L1d, dTLB and last-level
-// misses per query, for locate and nearest neighbour on the tower32 tree and on nanoflann (single index, leaf size
+// Where the time of a point query goes: wall time, cycles, instructions, mispredicted branches, L1d, dTLB and
+// last-level misses per query, for locate and nearest neighbour on the tower32 tree and on nanoflann (single index,
+// leaf size
 // --kd-leaf), queries at stored points. Untraced, Release build. The counters are multiplexed by the kernel, so read
 // them as approximate. See docs/findings.md, "Why fewer misses did not make the quadtree faster".
 
@@ -7,8 +8,8 @@
 
 #include <algorithm>
 #include <array>
-#include <map>
 #include <chrono>
+#include <map>
 #include <nanoflann.hpp>
 #include <set>
 #include <stdexcept>
@@ -73,10 +74,11 @@ nlohmann::json measure_one(PerfCounters& pc, const char* what, const char* struc
     found = total;
   }
   if (sink == 42) std::fprintf(stderr, " ");
-  nlohmann::json r = {{"what", what}, {"structure", structure}, {"queries", q}, {"found", found}, {"ns_per_op", median(ns)}};
+  nlohmann::json r = {
+      {"what", what}, {"structure", structure}, {"queries", q}, {"found", found}, {"ns_per_op", median(ns)}};
   // A counter that could not be read is null, never 0.
-  for (const char* name : {"cycles", "instructions", "branch-misses", "L1d-load-misses", "dTLB-load-misses",
-                           "LLC-load-misses"}) {
+  for (const char* name :
+       {"cycles", "instructions", "branch-misses", "L1d-load-misses", "dTLB-load-misses", "LLC-load-misses"}) {
     auto it = counters.find(name);
     r[name] = it == counters.end() ? nlohmann::json(nullptr) : nlohmann::json(median(it->second));
   }
@@ -119,10 +121,16 @@ nlohmann::json run_profile(const RunConfig& cfg, int pin_cpu) {
   const auto qs = generate_queries<D>("data", pts, 20000, cfg.seed + 11);
   PerfCounters pc(true);
   nlohmann::json rows = nlohmann::json::array();
-  rows.push_back(measure_one(pc, "locate", "sqt", qs.size(), [&](std::size_t i) { return tree.contains(qs[i]) ? 1u : 0u; }));
-  rows.push_back(measure_one(pc, "locate", "kd", qs.size(), [&](std::size_t i) { return kd_nn_d2(kd, qs[i]) == 0 ? 1u : 0u; }));
-  rows.push_back(measure_one(pc, "nn", "sqt", qs.size(), [&](std::size_t i) { return tree.approx_nn(qs[i], 0.0) ? 1u : 0u; }));
-  rows.push_back(measure_one(pc, "nn", "kd", qs.size(), [&](std::size_t i) { kd_nn_d2(kd, qs[i]); return 1u; }));
+  rows.push_back(
+      measure_one(pc, "locate", "sqt", qs.size(), [&](std::size_t i) { return tree.contains(qs[i]) ? 1u : 0u; }));
+  rows.push_back(
+      measure_one(pc, "locate", "kd", qs.size(), [&](std::size_t i) { return kd_nn_d2(kd, qs[i]) == 0 ? 1u : 0u; }));
+  rows.push_back(
+      measure_one(pc, "nn", "sqt", qs.size(), [&](std::size_t i) { return tree.approx_nn(qs[i], 0.0) ? 1u : 0u; }));
+  rows.push_back(measure_one(pc, "nn", "kd", qs.size(), [&](std::size_t i) {
+    kd_nn_d2(kd, qs[i]);
+    return 1u;
+  }));
   return {{"n", pts.size()},
           {"pinned_cpu", pin_cpu},
           {"kd_leaf", cfg.kd_leaf},

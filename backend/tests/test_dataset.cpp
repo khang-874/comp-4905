@@ -56,7 +56,8 @@ static std::string rows(int n, const char* sep = ",", const char* eol = "\n") {
 static std::string rows3(int n, const char* sep = ",") {
   std::string s;
   for (int i = 0; i < n; ++i)
-    s += std::to_string(i * 3 % 17) + sep + std::to_string(i * 7 % 23 + i) + sep + std::to_string(i * 5 % 11 + 2 * i) + "\n";
+    s += std::to_string(i * 3 % 17) + sep + std::to_string(i * 7 % 23 + i) + sep + std::to_string(i * 5 % 11 + 2 * i) +
+         "\n";
   return s;
 }
 
@@ -76,7 +77,7 @@ int main() {
     }
     CHECK(count == 10);
     CHECK(import(rows(10)).report.dim == 2);
-    CHECK(import("x,y,z\n" + rows3(10, "\t")).report.dim == 3);        // a header, tabs
+    CHECK(import("x,y,z\n" + rows3(10, "\t")).report.dim == 3);  // a header, tabs
     CHECK(import(rows3(10)).report.distinct == import(rows3(10, " ")).report.distinct);
     // a duplicate point is the same in all three coordinates
     CHECK(import("1,2,3\n1,2,3\n1,2,4\n" + rows3(10)).report.duplicates >= 1);

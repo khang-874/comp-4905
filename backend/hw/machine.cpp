@@ -1,3 +1,6 @@
+// detect_machine(): host, kernel, CPU model, transparent-huge-page mode and the data/unified cache levels, read from
+// /proc and sysfs. Called by bench/experiment.cpp and the server to label result files and to configure the simulator.
+
 #include "machine.hpp"
 
 #include <sys/utsname.h>
@@ -23,10 +26,14 @@ std::uint64_t parse_size(const std::string& s) {
   if (s.empty()) return 0;
   std::uint64_t v = std::strtoull(s.c_str(), nullptr, 10);
   switch (s.back()) {
-    case 'K': return v << 10;
-    case 'M': return v << 20;
-    case 'G': return v << 30;
-    default: return v;
+    case 'K':
+      return v << 10;
+    case 'M':
+      return v << 20;
+    case 'G':
+      return v << 30;
+    default:
+      return v;
   }
 }
 
@@ -59,6 +66,7 @@ MachineInfo detect_machine() {
   auto open = thp.find('['), close = thp.find(']');
   if (open != std::string::npos && close != std::string::npos) m.thp = thp.substr(open + 1, close - open - 1);
 
+  // Cache levels of cpu0, index0..index15 in sysfs; instruction caches are skipped. A missing index ends the list.
   for (int i = 0; i < 16; ++i) {
     std::string dir = "/sys/devices/system/cpu/cpu0/cache/index" + std::to_string(i) + "/";
     std::string type = read_line(dir + "type");
@@ -74,8 +82,8 @@ MachineInfo detect_machine() {
   std::sort(m.caches.begin(), m.caches.end(),
             [](const CacheLevelConfig& a, const CacheLevelConfig& b) { return a.name < b.name; });
   m.caches_detected = !m.caches.empty();
-  if (!m.caches_detected)
-    m.caches = {{"L1", 64, 32 << 10, 8}, {"L2", 64, 256 << 10, 8}, {"L3", 64, 8 << 20, 16}};
+  // Fallback when sysfs says nothing: typical desktop sizes (caches_detected stays false so results say so).
+  if (!m.caches_detected) m.caches = {{"L1", 64, 32 << 10, 8}, {"L2", 64, 256 << 10, 8}, {"L3", 64, 8 << 20, 16}};
   return m;
 }
 

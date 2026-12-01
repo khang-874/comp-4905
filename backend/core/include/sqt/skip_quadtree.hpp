@@ -79,6 +79,8 @@ class SkipQuadtree {
     std::array<Node*, kFanout> child_;
   };
 
+  // `alloc` decides where nodes land; `tracer` sees every node access; `seed` fixes the coin flips that pick heights.
+  // Level 0 starts as one empty root covering the whole domain.
   SkipQuadtree(NodeAllocator& alloc, Tracer& tracer, std::uint64_t seed = 1)
       : mem_(alloc, tracer), tr_(&tracer), rng_(seed) {
     roots_.push_back(mem_.new_node(Point<D>{}, kCoordBits, 0));
@@ -94,6 +96,7 @@ class SkipQuadtree {
   std::size_t node_count() const { return mem_.nodes(); }
   const Node* root(int level) const { return roots_[static_cast<std::size_t>(level)]; }
 
+  // Locates p on every level (the top-down skip search) and checks the level-0 leaf. Read-only.
   bool contains(const Point<D>& p) {
     tr_->begin(Op::Locate);
     Node* path[kMaxLevels];
@@ -103,6 +106,8 @@ class SkipQuadtree {
     return found;
   }
 
+  // Returns false if p is already present. Otherwise draws a height h, adds the missing top levels (empty roots
+  // linked by `down`), and inserts a leaf for p on levels 0..h, bottom up so each leaf can link to the one below.
   bool insert(const Point<D>& p) {
     tr_->begin(Op::Insert);
     Node* path[kMaxLevels];
@@ -125,6 +130,7 @@ class SkipQuadtree {
     return true;
   }
 
+  // Returns false if p is absent. Removes p's leaf from every level that has one, then drops empty top levels.
   bool erase(const Point<D>& p) {
     tr_->begin(Op::Erase);
     Node* path[kMaxLevels];
@@ -472,6 +478,9 @@ class SkipQuadtree {
   };
 
   // --- search ----------------------------------------------------------------
+  // A cell is "interesting" if its points fall in at least two quadrants; only those (and leaves) are stored.
+  // `descend` stops at the last stored cell that still contains the whole query (a and b), so a point query
+  // (a == b) ends at the cell whose child slot for p is the only place p can be.
   // Deepest node reachable from n (within n's level) whose cell contains both
   // a and b. n's head must already have been read.
   Node* descend(Node* n, const Point<D>& a, const Point<D>& b) const {
@@ -488,6 +497,8 @@ class SkipQuadtree {
   }
 
   // path[i] = smallest interesting cell of level i containing both a and b.
+  // Starts at the top root and, after each level, follows `down` to the same cell one level lower, so the search
+  // on level i starts next to the answer instead of at the root. path must hold levels() entries.
   void locate_all(const Point<D>& a, const Point<D>& b, Node** path) const {
     Node* n = roots_.back();
     mem_.head(n);
@@ -509,6 +520,8 @@ class SkipQuadtree {
   }
 
   // --- update ----------------------------------------------------------------
+  // Number of fair coin flips that come up heads before the first tails (countr_one of random bits), so a point
+  // reaches level h with probability 2^-h. Capped at the top allowed level.
   int random_height() {
     int h = std::countr_one(rng_());
     return h < kMaxLevels - 1 ? h : kMaxLevels - 1;
@@ -557,7 +570,8 @@ class SkipQuadtree {
     return leaf;
   }
 
-  // Removes a non-root node left with a single child.
+  // Removes a non-root node left with a single child: the child takes its place under the parent (compression).
+  // Needs `parent` links, which the compact variants avoid storing.
   void splice(Node* n) {
     Node* only = nullptr;
     for (int i = 0; i < kFanout && !only; ++i) only = mem_.child(n, i);
@@ -569,10 +583,12 @@ class SkipQuadtree {
   }
 
   // --- range -------------------------------------------------------------------
+  // Counts a leaf and, if the caller wants them, copies its point. Leaf heads are already read, so no tracing here.
   void report(Node* leaf, std::size_t& count, std::vector<Point<D>>* out) const {
     ++count;
     if (out) out->push_back(mem_.known(leaf).corner);
   }
+  // Reports every leaf under n with no per-point test (the whole cell is known to be inside the region).
   void report_all(Node* n, std::size_t& count, std::vector<Point<D>>* out) const {
     for (int q = 0; q < kFanout; ++q) {
       Node* c = mem_.child(n, q);
@@ -583,6 +599,8 @@ class SkipQuadtree {
         report_all(c, count, out);
     }
   }
+  // Walks level 0 below n for a box query. r is the exact box, outer is r grown by the eps margin: a cell inside
+  // `outer` is reported whole, a cell outside r is skipped, anything else is searched. n's head must be read.
   void range_visit(Node* n, const Box<D>& r, const Box<D>& outer, std::size_t& count,
                    std::vector<Point<D>>* out) const {
     const Head& hn = mem_.known(n);
@@ -610,6 +628,7 @@ class SkipQuadtree {
     }
   }
 
+  // Same walk as range_visit for a ball: r2 is the squared radius, outer2 the squared grown radius.
   void ball_visit(Node* n, const Point<D>& c, double r2, double outer2, std::size_t& count,
                   std::vector<Point<D>>* out) const {
     const Head& hn = mem_.known(n);
@@ -638,6 +657,7 @@ class SkipQuadtree {
   }
 
   using Ball = sqt::Ball<D>;
+  // A child of a cell seen by find_critical, classified against the query ball.
   struct Kid {
     Node* n;
     Box<D> box;
@@ -649,9 +669,8 @@ class SkipQuadtree {
   // down to its last cell, a critical square, and starts a new run at each stabbing child of that square. Turns
   // back at the cells in init_red. On level 0, a critical square reports its leaves inside the ball and the
   // points under its in-cell children.
-  void find_critical(Node* p, const Ball& b, const std::unordered_set<Node*>& init_red,
-                     std::unordered_set<Node*>& seen, std::vector<Node*>& green, std::vector<Node*>& red,
-                     std::size_t& count, std::vector<Point<D>>* out,
+  void find_critical(Node* p, const Ball& b, const std::unordered_set<Node*>& init_red, std::unordered_set<Node*>& seen,
+                     std::vector<Node*>& green, std::vector<Node*>& red, std::size_t& count, std::vector<Point<D>>* out,
                      std::vector<std::pair<Point<D>, int>>* critical) const {
     if (!seen.insert(p).second) return;
     const Head& hp = mem_.known(p);
@@ -706,7 +725,7 @@ class SkipQuadtree {
     }
   }
 
-  Mem mem_;
+  Mem mem_;  // the only path to node fields
   Tracer* tr_;
   std::mt19937_64 rng_;
   std::vector<Node*> roots_;  // roots_[i] is the root of level i

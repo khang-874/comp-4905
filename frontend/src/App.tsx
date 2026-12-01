@@ -1,3 +1,5 @@
+// Page shell: the five tabs (Quadtree, Octree, Memory, Compare variants, Compare with libraries), kept in the URL hash.
+
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CursorTooltip } from "@/components/CursorTooltip";

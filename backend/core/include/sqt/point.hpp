@@ -68,6 +68,7 @@ inline Point<D> align(const Point<D>& p, int k) {
   return o;
 }
 
+// The inclusive box of the cell {corner, k}. 64-bit so that corner + 2^32 - 1 does not wrap.
 template <std::size_t D>
 inline Box<D> cell_box(const Point<D>& corner, int k) {
   Box<D> b;
@@ -85,6 +86,7 @@ inline bool box_contains(const Box<D>& b, const Point<D>& p) {
   return true;
 }
 
+// True if `inner` lies entirely within `outer`.
 template <std::size_t D>
 inline bool box_inside(const Box<D>& outer, const Box<D>& inner) {
   for (std::size_t d = 0; d < D; ++d)
@@ -99,6 +101,8 @@ inline bool box_disjoint(const Box<D>& a, const Box<D>& b) {
   return false;
 }
 
+// Squared Euclidean distance between two points, in double (exact enough for a 2^32 grid; no square root needed
+// for comparisons).
 template <std::size_t D>
 inline double dist2(const Point<D>& a, const Point<D>& b) {
   double s = 0;

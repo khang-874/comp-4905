@@ -11,14 +11,17 @@ async function openAndLoad(page: Page) {
 
 // Number of distinct colours on a canvas: zero or one means nothing was drawn.
 async function distinctColours(page: Page, index: number) {
-  return page.getByTestId("layout-canvas").nth(index).evaluate((c: HTMLCanvasElement) => {
-    const ctx = c.getContext("2d");
-    if (!ctx) return -1;
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    const seen = new Set<number>();
-    for (let i = 0; i < d.length; i += 4 * 7) seen.add((d[i] << 24) | (d[i + 1] << 16) | (d[i + 2] << 8) | d[i + 3]);
-    return seen.size;
-  });
+  return page
+    .getByTestId("layout-canvas")
+    .nth(index)
+    .evaluate((c: HTMLCanvasElement) => {
+      const ctx = c.getContext("2d");
+      if (!ctx) return -1;
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      const seen = new Set<number>();
+      for (let i = 0; i < d.length; i += 4 * 7) seen.add((d[i] << 24) | (d[i + 1] << 16) | (d[i + 2] << 8) | d[i + 3]);
+      return seen.size;
+    });
 }
 
 test("the layout comparison draws both trees", async ({ page }) => {

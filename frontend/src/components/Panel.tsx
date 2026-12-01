@@ -1,3 +1,5 @@
+// A titled box (title, description, legend) whose body fills the remaining height.
+
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 

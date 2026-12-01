@@ -1,3 +1,5 @@
+// Quadtree tab sidebar, section 3: the cache model (model, block size B, cache size M).
+
 import { useState } from "react";
 import { Choice, Field } from "@/components/Field";
 import { Note, StatTable } from "@/components/StatTable";

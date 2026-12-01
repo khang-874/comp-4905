@@ -64,6 +64,8 @@ class Compact32Impl {
   static constexpr int kFanout = 1 << D;
   static constexpr int kMaxLevels = 32;
 
+  // A Ref names a node: bit 31 set means leaf, the low bits are the slot index in that type's pool, kNil (all ones)
+  // means none. In a tombstone tree bit 30 of a leaf Ref is the dead mark, so leaf indices stay below 2^30.
   using Ref = std::uint32_t;
   static constexpr Ref kNil = 0xffffffffu;
   static constexpr Ref kLeafBit = 0x80000000u;
@@ -82,6 +84,7 @@ class Compact32Impl {
     return (c >> 31) & static_cast<Ref>(c != kNil) & (kDead != 0 ? (~(c >> 30) & 1u) : 1u);
   }
 
+  // Internal node, half a cache line: no parent and no level (see the file header). k is at least 1 here.
   struct alignas(32) Node {
     Point<D> corner;
     std::uint8_t k;       // log2 of the cell side, at least 1
@@ -89,6 +92,7 @@ class Compact32Impl {
     Ref down;
     std::array<Ref, kFanout> child;
   };
+  // A leaf is just its point; its level sits in a side table of Mem and its `down` is not stored.
   struct Leaf {
     Point<D> corner;
   };
@@ -133,10 +137,7 @@ class Compact32Impl {
   std::size_t node_count() const { return mem_.nodes(); }
   const std::vector<Ref>& roots() const { return roots_; }
 
-  // Whether bulk_build keeps the sorted arrays (and with them the overlay of updates) that answer whole cells. On by
-  // default; off makes updates and queries walk the tree only, so the arrays' cost and benefit can be separated.
-  // Takes effect at the next bulk_build or rebuild().
-
+  // Locates p on every level and checks the level-0 leaf; a dead leaf (tombstone trees) counts as absent.
   bool contains(const Point<D>& p) {
     tr_->begin(Op::Locate);
     Ref path[kMaxLevels];
@@ -147,6 +148,9 @@ class Compact32Impl {
     return found;
   }
 
+  // Tombstone trees: inserting a point whose dead leaf is still stored just clears the mark. Otherwise as
+  // SkipQuadtree::insert, except that `w` (the walk) is kept so insert_at finds the one-level-down copy of a new cell
+  // without a parent link.
   bool insert(const Point<D>& p) {
     tr_->begin(Op::Insert);
     Ref path[kMaxLevels];
@@ -183,6 +187,8 @@ class Compact32Impl {
     return true;
   }
 
+  // Tombstone trees: sets the dead mark in the parent's child slot (one 4-byte write) and may trigger a rebuild.
+  // Other trees unlink the leaf on every level, top down, and splice out a cell left with one child.
   bool erase(const Point<D>& p) {
     tr_->begin(Op::Erase);
     Ref path[kMaxLevels];
@@ -628,9 +634,12 @@ class Compact32Impl {
         // How many cells of each level hold a point: two neighbouring keys are in different cells of level k exactly
         // when their xor has more than 2k bits, so one pass over the sorted keys counts them all.
         std::array<std::size_t, 2 * kCoordBits + 2> longer{};  // longer[b]: neighbours whose xor has at least b bits
-        for (std::size_t g = 1; g < m; ++g) ++longer[static_cast<std::size_t>(std::bit_width(scan_keys_[g - 1] ^ scan_keys_[g]))];
-        for (int b = 2 * kCoordBits - 1; b >= 0; --b) longer[static_cast<std::size_t>(b)] += longer[static_cast<std::size_t>(b) + 1];
-        for (int k = 0; k <= kCoordBits; ++k) scan_occ_[static_cast<std::size_t>(k)] = 1 + longer[static_cast<std::size_t>(2 * k + 1)];
+        for (std::size_t g = 1; g < m; ++g)
+          ++longer[static_cast<std::size_t>(std::bit_width(scan_keys_[g - 1] ^ scan_keys_[g]))];
+        for (int b = 2 * kCoordBits - 1; b >= 0; --b)
+          longer[static_cast<std::size_t>(b)] += longer[static_cast<std::size_t>(b) + 1];
+        for (int k = 0; k <= kCoordBits; ++k)
+          scan_occ_[static_cast<std::size_t>(k)] = 1 + longer[static_cast<std::size_t>(2 * k + 1)];
       }
     }
   }
@@ -962,7 +971,8 @@ class Compact32Impl {
     }
   }
 
-  // path[i] = smallest interesting cell of level i containing both a and b.
+  // path[i] = smallest interesting cell of level i containing both a and b. Follows `down` between levels, as in
+  // SkipQuadtree. With a Walk, also records every cell visited, which insert and erase use instead of parent links.
   void locate_all(const Point<D>& a, const Point<D>& b, Ref* path, Walk* w) const {
     Ref n = roots_.back();
     mem_.head(n);
@@ -983,6 +993,7 @@ class Compact32Impl {
   }
 
   // --- update ----------------------------------------------------------------
+  // Heads before the first tails, capped at the top level, as in SkipQuadtree.
   int random_height() {
     int h = std::countr_one(rng_());
     return h < kMaxLevels - 1 ? h : kMaxLevels - 1;
@@ -1039,7 +1050,8 @@ class Compact32Impl {
     }
   }
 
-  // Removes a non-root node left with a single child.
+  // Removes a non-root node left with a single child: the child takes its place under the parent (found by
+  // parent_of, since nodes store no parent).
   void splice(Ref n, int lvl, const Walk& w) {
     Ref only = kNil;
     for (int i = 0; i < kFanout && only == kNil; ++i) only = mem_.child(n, i);
@@ -1054,14 +1066,13 @@ class Compact32Impl {
     ++count;
     if (out) out->push_back(pt);
   }
-  // Counting needs no read of a leaf: its tag is enough. Listing the points reads them.
-  // report_all walks one subtree of one level. Whether a child is empty, a leaf or a node is random from one child to
-  // the next, so a branch on it is mispredicted about once per result, and that was about half the time of a large
-  // range query. Instead the four children are classified with arithmetic: a leaf reference or kNil has the top bit
-  // set, and a node reference does not. The walk is iterative; the next node goes on a stack and a leaf into a
-  // buffer, each written unconditionally and counted only if it is real.
+  // The whole-cell shortcut (see report_all): a cell holding at least kScanMin points on average is answered from
+  // the Morton-sorted arrays. Only for D == 2 and untraced trees, because the arrays are not part of the traced model.
   static constexpr std::size_t kScanMin = 8;
   static constexpr bool kScan = D == 2 && std::is_same_v<Tracer, NullTracer>;
+  // Morton (Z-order) key of a 2D point: the bits of x go to the even positions and those of y to the odd ones.
+  // Each `spread` step doubles the gaps between bits (16-bit halves, then bytes, nibbles, pairs, single bits;
+  // the masks pick the bits that stay), so the key sorts points in quadtree preorder.
   static std::uint64_t morton(const Point<2>& p) {
     auto spread = [](std::uint64_t v) {
       v = (v | (v << 16)) & 0x0000ffff0000ffffULL;
@@ -1073,6 +1084,7 @@ class Compact32Impl {
     };
     return spread(p[0]) | spread(p[1]) << 1;
   }
+  // Forgets the sorted arrays and the update overlay; report_all then walks the nodes.
   void drop_scan() {
     if constexpr (kScan) {
       scan_keys_.clear();
@@ -1118,10 +1130,13 @@ class Compact32Impl {
       check_overlay();
     }
   }
+  // Too many pending updates make the overlay slower than the walk it replaces, so the arrays are dropped.
   void check_overlay() {
     if (dead_.size() + add_keys_.size() > std::max<std::size_t>(256, size_ / 64)) drop_scan();
   }
   static_assert(kLeafBit == 0x80000000u && kNil == 0xffffffffu, "count_all and report_all test the top bit");
+  // Number of live level-0 leaves under root, with no read of the leaves themselves (the tag in the reference says
+  // leaf). Untraced counting of leaves is branch-free for the reason given at report_all.
   void count_all(Ref root, std::size_t& count) const {
     Ref st[kMaxLevels * kFanout + 8];
     int sp = 0;
@@ -1139,6 +1154,12 @@ class Compact32Impl {
     }
     count += cnt;
   }
+  // Counting needs no read of a leaf: its tag is enough. Listing the points reads them.
+  // report_all walks one subtree of one level. Whether a child is empty, a leaf or a node is random from one child to
+  // the next, so a branch on it is mispredicted about once per result, and that was about half the time of a large
+  // range query. Instead the four children are classified with arithmetic: a leaf reference or kNil has the top bit
+  // set, and a node reference does not. The walk is iterative; the next node goes on a stack and a leaf into a
+  // buffer, each written unconditionally and counted only if it is real.
   void report_all(Ref root, std::size_t& count, std::vector<Point<D>>* out) const {
     if constexpr (kScan) {
       // Two binary searches cost more than walking a small subtree, so only a cell that would hold at least
@@ -1146,7 +1167,8 @@ class Compact32Impl {
       // from the arrays. Counting the whole domain instead (an even spread) gave the same rule for uniform points,
       // but a set in a small corner of the domain, or a clustered one, never qualified: docs/findings.md, "NYC taxi".
       const auto h = mem_.known(root);
-      if (!scan_keys_.empty() && size_ >= kScanMin * scan_occ_[static_cast<std::size_t>(std::min<int>(h.k, kCoordBits))]) {
+      if (!scan_keys_.empty() &&
+          size_ >= kScanMin * scan_occ_[static_cast<std::size_t>(std::min<int>(h.k, kCoordBits))]) {
         // The points under a cell are one run of the Morton order: the cell is [corner, corner + 2^k) on each axis.
         const std::uint64_t lo_key = morton(h.corner);
         const std::uint64_t hi_key = h.k >= 32 ? ~std::uint64_t{0} : lo_key + ((std::uint64_t{1} << (2 * h.k)) - 1);
@@ -1328,6 +1350,8 @@ class Compact32Impl {
     }
   }
 
+  // Tombstone trees: rebuilds from the live points once dead leaves exceed the configured fraction (see
+  // set_rebuild_threshold). Called after the erase's trace has ended, because the rebuild is untraced.
   void maybe_rebuild() {
     if (rebuild_dead_ >= 0 && ndead_ >= min_dead_ &&
         static_cast<double>(ndead_) > rebuild_dead_ * static_cast<double>(ndead_ + size_)) {
@@ -1348,7 +1372,8 @@ class Compact32Impl {
   // cell by two binary searches and a copy (D = 2, untraced trees only). Updates since the build are kept beside them
   // (see note_insert) until there are too many, when the arrays are dropped.
   bool overlay_ = true;
-  std::array<std::size_t, kCoordBits + 1> scan_occ_{};  // per level, the cells holding a point of scan_pts_ at the build
+  std::array<std::size_t, kCoordBits + 1>
+      scan_occ_{};  // per level, the cells holding a point of scan_pts_ at the build
   std::vector<std::uint64_t> scan_keys_;
   std::vector<Point<D>> scan_pts_;
   std::vector<std::uint32_t> dead_;      // indices into scan_keys_ of erased points, sorted

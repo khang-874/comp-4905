@@ -1,3 +1,5 @@
+// Quadtree tab sidebar, section 2: the operations to run and trace on the built tree.
+
 import { Choice, Field, NumberInput } from "@/components/Field";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/state/store";

@@ -1,14 +1,16 @@
+// PCL octree adapter (see pcl_octree.hpp). The only file that includes PCL.
+
 #include "pcl_octree.hpp"
 
 #include <malloc.h>
+#include <pcl/octree/octree_search.h>
+#include <pcl/point_cloud.h>
+#include <pcl/point_types.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
-#include <pcl/octree/octree_search.h>
-#include <pcl/point_cloud.h>
-#include <pcl/point_types.h>
 
 // PCL's logging macros (PCL_ERROR and friends, used on error paths of the headers) call this function, which lives in
 // PCL's console library. We do not link that library; print to stderr instead.
@@ -24,8 +26,8 @@ void print(VERBOSITY_LEVEL, const char* format, ...) {
 namespace sqt {
 
 namespace {
-constexpr int kShift = 8;                  // 32-bit coordinates -> 24-bit, exact in a float
-constexpr float kDomain = 16777216.0f;     // 2^24
+constexpr int kShift = 8;               // 32-bit coordinates -> 24-bit, exact in a float
+constexpr float kDomain = 16777216.0f;  // 2^24
 inline float qc(std::int64_t v) { return static_cast<float>(std::clamp<std::int64_t>(v, 0, kCoordMax) >> kShift); }
 template <int D>
 inline pcl::PointXYZ qp(const Point<D>& p) {
@@ -53,9 +55,10 @@ template <int D>
 PclOctreeT<D>::PclOctreeT(const std::vector<Point<D>>& pts, int depth, std::size_t leaf_points) : impl_(new Impl) {
   const std::size_t n = pts.size();
   if (depth <= 0)
-    depth = std::clamp(static_cast<int>(std::lround(std::log(double(n) / double(std::max<std::size_t>(leaf_points, 1))) /
-                                                    std::log(double(1 << D)))),
-                       1, 23);
+    depth =
+        std::clamp(static_cast<int>(std::lround(std::log(double(n) / double(std::max<std::size_t>(leaf_points, 1))) /
+                                                std::log(double(1 << D)))),
+                   1, 23);
   impl_->depth = depth;
   impl_->cloud->reserve(2 * n);
   for (const auto& p : pts) impl_->cloud->push_back(qp<D>(p));
@@ -72,11 +75,17 @@ template <int D>
 PclOctreeT<D>::~PclOctreeT() = default;
 
 template <int D>
-int PclOctreeT<D>::depth() const { return impl_->depth; }
+int PclOctreeT<D>::depth() const {
+  return impl_->depth;
+}
 template <int D>
-std::size_t PclOctreeT<D>::points() const { return impl_->live; }
+std::size_t PclOctreeT<D>::points() const {
+  return impl_->live;
+}
 template <int D>
-double PclOctreeT<D>::bytes_per_point() const { return impl_->heap_bytes / double(std::max<std::size_t>(impl_->live, 1)); }
+double PclOctreeT<D>::bytes_per_point() const {
+  return impl_->heap_bytes / double(std::max<std::size_t>(impl_->live, 1));
+}
 
 template <int D>
 double PclOctreeT<D>::nearest(const Point<D>& q) const {
@@ -94,7 +103,9 @@ bool PclOctreeT<D>::approx_nearest(const Point<D>& q) const {
   return i >= 0;
 }
 template <int D>
-bool PclOctreeT<D>::occupied(const Point<D>& q) const { return impl_->tree->isVoxelOccupiedAtPoint(qp<D>(q)); }
+bool PclOctreeT<D>::occupied(const Point<D>& q) const {
+  return impl_->tree->isVoxelOccupiedAtPoint(qp<D>(q));
+}
 template <int D>
 std::size_t PclOctreeT<D>::box(const Box<D>& b) const {
   auto& s = *impl_;

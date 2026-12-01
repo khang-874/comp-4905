@@ -1,3 +1,5 @@
+// Downloading a result document as a JSON file.
+
 import type { ResultDoc } from "@/api/client";
 
 // The name the backend gives a saved result file, so an exported file can be dropped into results/ as it is.

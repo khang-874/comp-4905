@@ -265,9 +265,9 @@ export function LayoutView({
                 ? [{ color: INK_2, label: "node" }]
                 : colorBy === "level"
                   ? [
-                    { color: levelColor(0, tree.levels), label: "skip level 0 (every point)" },
-                    { color: levelColor(tree.levels - 1, tree.levels), label: `level ${tree.levels - 1} (top)` },
-                  ]
+                      { color: levelColor(0, tree.levels), label: "skip level 0 (every point)" },
+                      { color: levelColor(tree.levels - 1, tree.levels), label: `level ${tree.levels - 1} (top)` },
+                    ]
                   : [
                       { color: towerColor(0), label: "one colour per tower;" },
                       { color: towerColor(1), label: "neighbours differ" },

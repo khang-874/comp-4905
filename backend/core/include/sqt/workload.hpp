@@ -16,12 +16,12 @@
 namespace sqt {
 
 inline const std::vector<std::string>& distribution_names() {
-  static const std::vector<std::string> names{"uniform", "clustered", "diagonal", "nested",
-                                              "gaussian", "exponential", "grid",     "ring",
-                                              "zipf"};
+  static const std::vector<std::string> names{"uniform",     "clustered", "diagonal", "nested", "gaussian",
+                                              "exponential", "grid",      "ring",     "zipf"};
   return names;
 }
 
+// Maps a fraction of the domain (clamped to [0, 1]) to a grid coordinate.
 inline Coord to_coord(double unit) {
   double v = std::clamp(unit, 0.0, 1.0) * static_cast<double>(kCoordMax);
   return static_cast<Coord>(v);

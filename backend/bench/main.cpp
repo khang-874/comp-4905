@@ -74,12 +74,14 @@ static void usage() {
       "  --dist LIST       uniform,clustered,diagonal,nested,gaussian,exponential,grid,ring,zipf (default uniform)\n"
       "  --csv FILE        use points from FILE instead of a distribution\n"
       "  --alloc LIST      malloc,arena,scatter              (default malloc)\n"
-      "  --dim 2|3         point dimension; 3 only in --mode sim, breakdown and kd (default 2; a csv file must have that many columns)\n"
+      "  --dim 2|3         point dimension; 3 only in --mode sim, breakdown and kd (default 2; a csv file must have "
+      "that many columns)\n"
       "  --variant LIST    baseline,compact,compact32,tower32,tombstone32 (default baseline; others need --alloc "
       "arena)\n"
       "  --op LIST         locate,insert,erase,range,range_ball,range_critical,nn (default locate)\n"
       "  --query-mode M    uniform | data                    (default uniform)\n"
-      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize | build | kd | walk | profile | "
+      "  --mode M          sim | hw | both | breakdown | layout | churn | relayout | amortize | build | kd | walk | "
+      "profile | "
       "mixed | app "
       "(default "
       "both)\n"
@@ -275,8 +277,8 @@ int main(int argc, char** argv) {
   auto models = default_models(machine, blocks, sizes);
   const std::string& mode = opt["mode"];
   if (mode != "sim" && mode != "hw" && mode != "both" && mode != "breakdown" && mode != "layout" && mode != "churn" &&
-      mode != "relayout" && mode != "amortize" && mode != "build" && mode != "kd" && mode != "walk" && mode != "profile" &&
-      mode != "mixed" && mode != "app")
+      mode != "relayout" && mode != "amortize" && mode != "build" && mode != "kd" && mode != "walk" &&
+      mode != "profile" && mode != "mixed" && mode != "app")
     bad_value("mode", mode);
   const int dim = parse_num<int>("dim", opt["dim"]);
   if (dim != 2 && dim != 3) bad_value("dim", opt["dim"]);
@@ -285,7 +287,8 @@ int main(int argc, char** argv) {
   bool do_sim = mode == "sim" || mode == "both", do_hw = mode == "hw" || mode == "both";
   bool do_breakdown = mode == "breakdown", do_layout = mode == "layout", do_churn = mode == "churn",
        do_relayout = mode == "relayout", do_amortize = mode == "amortize", do_build = mode == "build",
-       do_kd = mode == "kd", do_walk = mode == "walk", do_profile = mode == "profile", do_mixed = mode == "mixed", do_app = mode == "app";
+       do_kd = mode == "kd", do_walk = mode == "walk", do_profile = mode == "profile", do_mixed = mode == "mixed",
+       do_app = mode == "app";
   std::vector<std::pair<double, bool>> periods;  // (period, rebuild with bulk_build instead of relayout)
   if (do_amortize)
     for (auto x : split(opt["period"])) {
@@ -416,12 +419,14 @@ int main(int argc, char** argv) {
                 return 2;
               }
               const auto num = [](const nlohmann::json& v) { return v.is_null() ? -1.0 : v.get<double>(); };
-              std::printf("\n  %zu skip levels; level-0 depth: mean %.2f, max %zu", run["profile"]["skip_levels"].get<std::size_t>(),
+              std::printf("\n  %zu skip levels; level-0 depth: mean %.2f, max %zu",
+                          run["profile"]["skip_levels"].get<std::size_t>(),
                           run["profile"]["level0_mean_depth"].get<double>(),
                           run["profile"]["level0_max_depth"].get<std::size_t>());
               for (const auto& r : run["profile"]["rows"])
                 std::printf(
-                    "\n  %-7s %-4s %7.0f ns  %7.0f cycles  %7.0f instr  ipc %4.2f  %5.1f branch miss  %5.1f L1d  %5.1f dTLB  "
+                    "\n  %-7s %-4s %7.0f ns  %7.0f cycles  %7.0f instr  ipc %4.2f  %5.1f branch miss  %5.1f L1d  %5.1f "
+                    "dTLB  "
                     "%5.1f LLC",
                     r["what"].get<std::string>().c_str(), r["structure"].get<std::string>().c_str(),
                     r["ns_per_op"].get<double>(), num(r["cycles"]), num(r["instructions"]), num(r["ipc"]),

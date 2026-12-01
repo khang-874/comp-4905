@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -26,7 +27,6 @@
 #include <random>
 #include <string>
 #include <unordered_set>
-#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -43,6 +43,8 @@ namespace sqt {
 namespace compact_detail {
 
 // Fixed-size slots in 4096-slot chunks. Addresses never change. A slot's index is stable until it is freed.
+// Chunks are page aligned and the free list is a stack filled in reverse, so slots are handed out in address order.
+// Indices stay below 2^31 so that bit 31 of a Ref is free for the leaf tag.
 template <class T>
 class Pool {
  public:
@@ -91,6 +93,8 @@ class CompactSkipQuadtree {
   static constexpr int kFanout = 1 << D;
   static constexpr int kMaxLevels = 32;
 
+  // A Ref names a node: bit 31 set means leaf, the low 31 bits are the slot index in that type's pool, and
+  // kNil (all ones, which also has bit 31 set) means no node, so is_leaf tests for it first.
   using Ref = std::uint32_t;
   static constexpr Ref kNil = 0xffffffffu;
   static constexpr Ref kLeafBit = 0x80000000u;
@@ -131,6 +135,7 @@ class CompactSkipQuadtree {
     bool raw_leaf() const { return leaf; }
   };
 
+  // The allocator argument exists only so every variant has the same constructor; nodes come from the pools.
   CompactSkipQuadtree(NodeAllocator&, Tracer& tracer, std::uint64_t seed = 1) : mem_(tracer), tr_(&tracer), rng_(seed) {
     roots_.push_back(mem_.new_node(Point<D>{}, kCoordBits, 0));
   }
@@ -441,6 +446,8 @@ class CompactSkipQuadtree {
     // Untraced access for the dumps and the invariant check.
     Node& node(Ref r) const { return *nodes_.at(r); }
     Leaf& leaf(Ref r) const { return *leaves_.at(r & ~kLeafBit); }
+    // A leaf's level lives in a side table, an internal node's in the node. Never used to decide anything in an
+    // operation, only to label trace events.
     int level(Ref r) const { return is_leaf(r) ? leaf_level_[r & ~kLeafBit] : node(r).level; }
     void set_leaf_level(Ref r, int level) {
       std::size_t i = r & ~kLeafBit;
@@ -588,6 +595,7 @@ class CompactSkipQuadtree {
     std::size_t count_ = 0;
   };
 
+  // Untraced snapshot of a node, for for_each_node.
   NodeView view(Ref r) const {
     if (is_leaf(r)) {
       const Leaf& l = mem_.leaf(r);
@@ -636,6 +644,7 @@ class CompactSkipQuadtree {
   }
 
   // --- update ----------------------------------------------------------------
+  // Same height distribution as SkipQuadtree: heads before the first tails, capped at the top level.
   int random_height() {
     int h = std::countr_one(rng_());
     return h < kMaxLevels - 1 ? h : kMaxLevels - 1;
@@ -674,7 +683,7 @@ class CompactSkipQuadtree {
     return leaf;
   }
 
-  // Removes a non-root node left with a single child.
+  // Removes a non-root node left with a single child: the child takes its place under the parent.
   void splice(Ref n) {
     Ref only = kNil;
     for (int i = 0; i < kFanout && only == kNil; ++i) only = mem_.child(n, i);
@@ -703,6 +712,7 @@ class CompactSkipQuadtree {
       }
     }
   }
+  // Box-query walk over level 0 below n, as SkipQuadtree::range_visit. n's head must be read.
   void range_visit(Ref n, const Box<D>& r, const Box<D>& outer, std::size_t& count, std::vector<Point<D>>* out) const {
     const auto hn = mem_.known(n);
     const std::int64_t half = std::int64_t{1} << (hn.k - 1);
@@ -732,6 +742,7 @@ class CompactSkipQuadtree {
 
   using Ball = sqt::Ball<D>;
 
+  // Ball-query walk over level 0 below n, as SkipQuadtree::ball_visit.
   void ball_visit(Ref n, const Ball& b, std::size_t& count, std::vector<Point<D>>* out) const {
     const auto hn = mem_.known(n);
     const std::int64_t half = std::int64_t{1} << (hn.k - 1);

@@ -1,3 +1,6 @@
+// Cache simulator: LRU lookup in one level (CacheLevel::access) and the replay of a whole trace through a hierarchy
+// (simulate). Used by bench/experiment.cpp and server/main.cpp; the trace format comes from sqt/tracer.hpp.
+
 #include "cache_sim.hpp"
 
 #include <algorithm>
@@ -25,6 +28,9 @@ CacheLevel::CacheLevel(const CacheLevelConfig& cfg) : block_(std::max<std::uint6
   }
 }
 
+// Looks up the block holding addr; returns true on a hit. A miss loads the block, evicting the least recently used
+// one. Fully associative levels (more than 64 ways) use an LRU list plus a hash map; the others scan one set and
+// evict the way with the oldest stamp.
 bool CacheLevel::access(std::uint64_t addr) {
   std::uint64_t b = addr / block_;
   if (big_) {
@@ -56,6 +62,9 @@ bool CacheLevel::access(std::uint64_t addr) {
   return false;
 }
 
+// Replays events through the levels. Each event touches every step-sized piece of [addr, addr+size), where step is
+// the smallest block size among the levels; res.served[e] is the deepest level any piece had to reach. Misses and
+// accesses are counted only from event index count_from on (the earlier events warm the caches).
 SimResult simulate(const std::vector<Event>& events, const std::vector<CacheLevelConfig>& levels,
                    std::size_t count_from) {
   std::vector<CacheLevel> caches(levels.begin(), levels.end());

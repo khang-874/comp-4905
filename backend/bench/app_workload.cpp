@@ -43,10 +43,10 @@ using KdStatic = nanoflann::KDTreeSingleIndexAdaptor<Metric, KdData, 2>;
 using KdDynamic = nanoflann::KDTreeSingleIndexDynamicAdaptor<Metric, KdData, 2>;
 using Sqt = Tower32SkipQuadtree<D, NullTracer>;
 
-constexpr double kAspect = 16.0 / 9.0;   // a screen
-constexpr int kHeatGrid = 32;            // cells per side of a heat map
-constexpr double kMoveRadius = 2e-4;     // a moved point lands within this fraction of the domain, per axis
-constexpr double kMinFrac = 1e-7;        // smallest window or radius tried when calibrating
+constexpr double kAspect = 16.0 / 9.0;  // a screen
+constexpr int kHeatGrid = 32;           // cells per side of a heat map
+constexpr double kMoveRadius = 2e-4;    // a moved point lands within this fraction of the domain, per axis
+constexpr double kMinFrac = 1e-7;       // smallest window or radius tried when calibrating
 using Result = std::vector<nanoflann::ResultItem<std::uint32_t, double>>;
 
 template <class Kd>
@@ -213,8 +213,8 @@ json run_app(const RunConfig& cfg, int pin_cpu) {
   // ---- quadtree's home 1: map windows
   double side_1000 = 0;
   for (double target : {100.0, 1000.0, 10000.0}) {
-    const double s = calibrate(med_box([&](const Point<D>& c, double f) { return kd_box(kd, window(c, f), kbox); }),
-                               target);
+    const double s =
+        calibrate(med_box([&](const Point<D>& c, double f) { return kd_box(kd, window(c, f), kbox); }), target);
     if (target == 1000.0) side_1000 = s;
     const std::string name = "map window, about " + std::to_string(static_cast<int>(target)) + " points";
     double probe = 0;
@@ -248,8 +248,8 @@ json run_app(const RunConfig& cfg, int pin_cpu) {
   // ---- quadtree's home 2: heat maps, a count in every cell of a g x g grid over a window. The kd-tree has no
   // counting query in nanoflann, so it lists each cell's points and counts them.
   for (double target : {1000.0, 30000.0}) {
-    const double s = calibrate(med_box([&](const Point<D>& c, double f) { return kd_box(kd, window(c, f), kbox); }),
-                               target);
+    const double s =
+        calibrate(med_box([&](const Point<D>& c, double f) { return kd_box(kd, window(c, f), kbox); }), target);
     const std::string name = "heat map " + std::to_string(kHeatGrid) + "x" + std::to_string(kHeatGrid) + ", about " +
                              std::to_string(static_cast<int>(target)) + " points";
     const std::size_t q = std::min<std::size_t>(query_count(target) / 4 + 10, centres.size());

@@ -1,3 +1,5 @@
+// Quadtree tab sidebar, section 1: build the tree.
+
 import { Choice, Field, NumberInput } from "@/components/Field";
 import { StatTable } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";

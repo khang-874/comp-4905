@@ -1,3 +1,5 @@
+// The choosers above the charts: which result sets to show (with export), then which settings of their runs.
+
 import { DownloadIcon } from "lucide-react";
 import { MultiSelect } from "@/components/MultiSelect";
 import { Button } from "@/components/ui/button";

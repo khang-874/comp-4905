@@ -3,8 +3,9 @@
 // in --mode kd. Only pcl_octree.cpp includes PCL, so its headers stay out of the other translation units.
 //
 // PCL has an octree and no quadtree. In 2D the points go in with z = 0, so each node uses 4 of its 8 child slots; that
-// is how PCL's own users would index planar data. In 3D (D = 3) the octree is used as it was made to be. PCL points are float32, so coordinates are quantised to the top 24
-// bits (x >> 8, exact in a float) before they go in, and queries are quantised the same way. See docs/findings.md.
+// is how PCL's own users would index planar data. In 3D (D = 3) the octree is used as it was made to be. PCL points are
+// float32, so coordinates are quantised to the top 24 bits (x >> 8, exact in a float) before they go in, and queries
+// are quantised the same way. See docs/findings.md.
 
 #include <cstddef>
 #include <memory>
@@ -25,8 +26,8 @@ class PclOctreeT {
   PclOctreeT& operator=(const PclOctreeT&) = delete;
 
   int depth() const;
-  std::size_t points() const;        // points currently indexed
-  double bytes_per_point() const;    // heap bytes of the octree and its point cloud, per indexed point
+  std::size_t points() const;      // points currently indexed
+  double bytes_per_point() const;  // heap bytes of the octree and its point cloud, per indexed point
 
   // Exact nearest neighbour among the quantised points; returns the squared distance in quantised units, or -1.
   double nearest(const Point<D>& q) const;

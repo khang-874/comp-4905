@@ -1,3 +1,5 @@
+// Labelled form controls for the sidebar and the run forms: a field wrapper, a choice among options, number and text inputs.
+
 import { useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";

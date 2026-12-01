@@ -18,6 +18,7 @@
 
 namespace sqt {
 
+// Interface a tree uses for node memory. `free` gets the size back so simple allocators need not store it.
 struct NodeAllocator {
   virtual ~NodeAllocator() = default;
   virtual void* alloc(std::size_t bytes) = 0;
@@ -39,12 +40,18 @@ struct MallocAllocator final : NodeAllocator {
 //                     models a badly fragmented heap.
 class ArenaAllocator final : public NodeAllocator {
  public:
+  // slot_bytes is rounded up to a multiple of 64 (the cache line) so no node straddles two lines by accident.
+  // chunk_slots is the number of slots per chunk, at least 64.
   ArenaAllocator(std::size_t slot_bytes, std::size_t chunk_slots, bool scatter, std::uint64_t seed = 1)
-      : slot_((slot_bytes + 63) / 64 * 64), chunk_slots_(std::max<std::size_t>(chunk_slots, 64)),
-        scatter_(scatter), rng_(seed) {}
+      : slot_((slot_bytes + 63) / 64 * 64),
+        chunk_slots_(std::max<std::size_t>(chunk_slots, 64)),
+        scatter_(scatter),
+        rng_(seed) {}
   ~ArenaAllocator() override {
     for (void* c : chunks_) std::free(c);
   }
+  // Pops the free list; the list is refilled one chunk at a time. A request larger than a slot is a bug in the
+  // caller, so it throws.
   void* alloc(std::size_t bytes) override {
     if (bytes > slot_) throw std::bad_alloc();
     if (free_.empty()) grow();
@@ -52,6 +59,7 @@ class ArenaAllocator final : public NodeAllocator {
     free_.pop_back();
     return p;
   }
+  // Reuses slots last in, first out. Chunks go back to the system only when the allocator is destroyed.
   void free(void* p, std::size_t) override { free_.push_back(p); }
   const char* name() const override { return scatter_ ? "scatter" : "arena"; }
 
@@ -80,6 +88,7 @@ class ArenaAllocator final : public NodeAllocator {
   std::vector<void*> free_;
 };
 
+// Returns null for an unknown name ("arena", "scatter", "malloc").
 // expected_nodes sizes the scatter chunk so shuffling spans the whole tree.
 inline std::unique_ptr<NodeAllocator> make_allocator(const std::string& name, std::size_t node_bytes,
                                                      std::size_t expected_nodes, std::uint64_t seed = 1) {

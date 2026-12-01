@@ -1,3 +1,6 @@
+// The experiment runners declared in experiment.hpp: simulated, breakdown, layout, churn, hardware, relayout, amortize
+// and build runs, plus the result-file helpers. Called by bench/main.cpp (CLI) and server/main.cpp (HTTP).
+
 #include "experiment.hpp"
 
 #include <sched.h>
@@ -25,6 +28,7 @@ namespace {
 
 constexpr int D = 2;  // the modes that are not templated on the dimension (everything but sim and breakdown)
 
+// Median of v (mean of the two middle values for an even count); 0 for an empty vector.
 double median(std::vector<double> v) {
   if (v.empty()) return 0;
   std::sort(v.begin(), v.end());
@@ -93,19 +97,19 @@ json to_json(const MachineInfo& m) {
 
 json to_json(const RunConfig& cfg) {
   json j = {{"n", cfg.n},
-          {"dist", cfg.dist},
-          {"alloc", cfg.alloc},
-          {"variant", cfg.variant},
-          {"op", cfg.op},
-          {"query_mode", cfg.query_mode},
-          {"queries", cfg.queries},
-          {"sim_queries", cfg.sim_queries},
-          {"warmup_frac", cfg.warmup_frac},
-          {"seed", cfg.seed},
-          {"eps", cfg.eps},
-          {"range_frac", cfg.range_frac}};
+            {"dist", cfg.dist},
+            {"alloc", cfg.alloc},
+            {"variant", cfg.variant},
+            {"op", cfg.op},
+            {"query_mode", cfg.query_mode},
+            {"queries", cfg.queries},
+            {"sim_queries", cfg.sim_queries},
+            {"warmup_frac", cfg.warmup_frac},
+            {"seed", cfg.seed},
+            {"eps", cfg.eps},
+            {"range_frac", cfg.range_frac}};
   if (cfg.variant == "tombstone32") j["tomb_dead"] = cfg.tomb_dead;  // negative: never rebuild
-  if (cfg.dim != 2) j["dim"] = cfg.dim;  // absent in older files (2)
+  if (cfg.dim != 2) j["dim"] = cfg.dim;                              // absent in older files (2)
   if (cfg.dist == "csv" && !cfg.dataset.empty()) {  // a data set of the user: which file, so a result names its data
     j["dataset"] = cfg.dataset;
     j["dataset_sha256"] = cfg.dataset_sha256;

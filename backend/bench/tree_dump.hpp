@@ -52,18 +52,18 @@ nlohmann::json tree_dump(const Tree& tree) {
   std::size_t leaf_bytes = sizeof(Node);
   if constexpr (requires { Tree::kLeafBytes; }) leaf_bytes = Tree::kLeafBytes;
   nlohmann::json out = {{"levels", tree.levels()},
-          {"node_bytes", sizeof(Node)},
-          {"leaf_bytes", leaf_bytes},
-          {"coord_bits", kCoordBits},
-          {"id", id},
-          {"level", level},
-          {"k", k},
-          {"x", x},
-          {"y", y},
-          {"addr", addr},
-          {"size", size},
-          {"parent", parent},
-          {"down", down}};
+                        {"node_bytes", sizeof(Node)},
+                        {"leaf_bytes", leaf_bytes},
+                        {"coord_bits", kCoordBits},
+                        {"id", id},
+                        {"level", level},
+                        {"k", k},
+                        {"x", x},
+                        {"y", y},
+                        {"addr", addr},
+                        {"size", size},
+                        {"parent", parent},
+                        {"down", down}};
   if (!z.empty()) out["z"] = z;  // 3D trees only
   return out;
 }

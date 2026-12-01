@@ -1,3 +1,5 @@
+// Small text blocks: a label/value table, a muted note and an error line.
+
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 

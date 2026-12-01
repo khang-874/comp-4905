@@ -1,3 +1,5 @@
+// A button that opens a checklist, built on the shadcn popover.
+
 import type { ReactNode } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";

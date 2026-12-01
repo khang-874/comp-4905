@@ -1,3 +1,6 @@
+// Point files the user brings: CSV import and validation, the stored form, listing and describing stored files
+// (declared in dataset.hpp). Called by the server (upload and dataset endpoints) and by the benchmark loaders.
+
 #include "dataset.hpp"
 
 #include <algorithm>
@@ -35,7 +38,9 @@ struct Cell {
   bool operator==(const Cell& o) const { return xy == o.xy && z == o.z; }
 };
 struct CellHash {
-  std::size_t operator()(const Cell& c) const { return static_cast<std::size_t>(splitmix64(c.xy) ^ (c.z * 0x9e3779b97f4a7c15ULL)); }
+  std::size_t operator()(const Cell& c) const {
+    return static_cast<std::size_t>(splitmix64(c.xy) ^ (c.z * 0x9e3779b97f4a7c15ULL));
+  }
 };
 Cell cell_key(std::uint64_t x, std::uint64_t y, std::uint64_t z = 0) { return {(x << 32) | y, z}; }
 
@@ -228,7 +233,8 @@ DatasetReport describe_stored(const std::string& path) {
       ++rep.duplicates;
       continue;
     }
-    for (int d = 0; d < dim; ++d) cmin[d] = std::min<std::uint64_t>(cmin[d], c[d]), cmax[d] = std::max<std::uint64_t>(cmax[d], c[d]);
+    for (int d = 0; d < dim; ++d)
+      cmin[d] = std::min<std::uint64_t>(cmin[d], c[d]), cmax[d] = std::max<std::uint64_t>(cmax[d], c[d]);
   }
   rep.dim = dim == 3 ? 3 : 2;
   rep.distinct = seen.size();

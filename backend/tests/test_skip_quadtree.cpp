@@ -420,7 +420,8 @@ static void corner_set_matches_brute(std::size_t n, std::uint64_t seed) {
     Tree t(*alloc, tracer, seed);
     t.set_shortcut(shortcut);
     t.bulk_build(pts);
-    const std::string tag = std::string("corner set/") + (shortcut ? "shortcut" : "no shortcut") + "/n=" + std::to_string(n);
+    const std::string tag =
+        std::string("corner set/") + (shortcut ? "shortcut" : "no shortcut") + "/n=" + std::to_string(n);
     for (int i = 0; i < 40; ++i) {
       const Box<2> bx = box_around<2>(pts[rng() % pts.size()], std::pow(10.0, -static_cast<double>(i % 10)));
       std::vector<Point<2>> want, got;
@@ -460,7 +461,8 @@ static void shortcut_switch_matches_brute(const std::string& dist, std::size_t n
   toggled.bulk_build(pts);
   toggled.set_shortcut(false);  // drops the arrays of a built tree
   std::string err, tag = "switch/" + dist;
-  for (Tree* t : {&on, &off, &toggled}) CHECK(t->check_invariants(&err), "%s: invariants: %s", tag.c_str(), err.c_str());
+  for (Tree* t : {&on, &off, &toggled})
+    CHECK(t->check_invariants(&err), "%s: invariants: %s", tag.c_str(), err.c_str());
   std::mt19937_64 rng(seed + 77);
   auto check = [&](const char* what) {
     for (int i = 0; i < 40; ++i) {

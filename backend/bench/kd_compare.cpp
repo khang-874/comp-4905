@@ -211,12 +211,8 @@ void tombstone_rows(const RunConfig& cfg, const std::vector<Point<D>>& pts, cons
                            boxes.size()));
       }
     }
-    json r = {{"group", "update"},
-              {"what", "erase + insert pairs (n pairs)"},
-              {"structure", structure},
-              {"detail", detail},
-              {"ns_per_op", upd_ns / double(2 * n)},
-              {"queries", 2 * n},
+    json r = {{"group", "update"},         {"what", "erase + insert pairs (n pairs)"}, {"structure", structure},
+              {"detail", detail},          {"ns_per_op", upd_ns / double(2 * n)},      {"queries", 2 * n},
               {"nodes", tree.node_count()}};
     for (auto& [k, v] : extra.items()) r[k] = v;
     rows.push_back(r);
@@ -314,7 +310,8 @@ json run_kd_dim(const RunConfig& cfg, int pin_cpu) {
   json rows = json::array();
   auto alloc = make_allocator("arena", sizeof(typename Sqt<D>::Node), 4 * all.size(), cfg.seed);
   NullTracer tracer;
-  // Every skip quadtree below gets the switch before its bulk_build, so the switch applies to all of them (and to rebuild()).
+  // Every skip quadtree below gets the switch before its bulk_build, so the switch applies to all of them (and to
+  // rebuild()).
   auto set_switch = [&](Sqt<D>& t) { t.set_overlay(cfg.overlay && cfg.shortcut); };
 
   // ---- build and memory
@@ -323,7 +320,7 @@ json run_kd_dim(const RunConfig& cfg, int pin_cpu) {
     for (int rep = 0; rep < 3; ++rep) {
       auto t0 = Clock::now();
       Sqt<D> t(*alloc, tracer, cfg.seed);
-    set_switch(t);
+      set_switch(t);
       t.bulk_build(pts);
       sq.push_back(since_ms(t0));
       t0 = Clock::now();
@@ -340,7 +337,8 @@ json run_kd_dim(const RunConfig& cfg, int pin_cpu) {
     json s = b, d = b;
     s["structure"] = "sqt";
     s["ns_per_op"] = median(sq) * 1e6;
-    s["bytes_per_point"] = double(internal * sizeof(typename Sqt<D>::Node) + leaves * sizeof(typename Sqt<D>::Leaf)) / double(n);
+    s["bytes_per_point"] =
+        double(internal * sizeof(typename Sqt<D>::Node) + leaves * sizeof(typename Sqt<D>::Leaf)) / double(n);
     d["structure"] = "kd";
     d["ns_per_op"] = median(kd) * 1e6;
     d["bytes_per_point"] = double(k.usedMemory(k) + n * sizeof(std::uint32_t)) / double(n);
@@ -367,7 +365,7 @@ json run_kd_dim(const RunConfig& cfg, int pin_cpu) {
   }
 
   Sqt<D> tree(*alloc, tracer, cfg.seed);
-    set_switch(tree);
+  set_switch(tree);
   tree.bulk_build(pts);
   KdStatic<D> kd(D, data, nanoflann::KDTreeSingleIndexAdaptorParams(cfg.kd_leaf));
   std::unique_ptr<PclOctreeT<D>> pcl;
@@ -598,10 +596,11 @@ json run_kd_dim(const RunConfig& cfg, int pin_cpu) {
     after("sqt rebuilt", t);
   }
 
-  // ---- updates, split: the time of the erases and of the inserts apart, and of locating the same victims. Each pair is
-  // erase(victim), insert(fresh) as above, but every call is timed on its own (the cost of reading the clock, measured
-  // here, is taken off). The locate pass runs over the same victims in a tree that has not been updated; for the kd-tree
-  // the matching query is a nearest-neighbour search at distance 0, since removing by index needs no search.
+  // ---- updates, split: the time of the erases and of the inserts apart, and of locating the same victims. Each pair
+  // is erase(victim), insert(fresh) as above, but every call is timed on its own (the cost of reading the clock,
+  // measured here, is taken off). The locate pass runs over the same victims in a tree that has not been updated; for
+  // the kd-tree the matching query is a nearest-neighbour search at distance 0, since removing by index needs no
+  // search.
   {
     const std::size_t pairs = n;
     std::vector<double> sq_e, sq_i, kd_e, kd_i, pcl_e, pcl_i;
@@ -680,8 +679,8 @@ json run_kd_dim(const RunConfig& cfg, int pin_cpu) {
       }
     }
     auto split_row = [&](const char* what, const char* structure, const char* detail, double ns) {
-      return json{{"group", "update split"}, {"what", what},       {"structure", structure},
-                  {"detail", detail},        {"ns_per_op", ns},    {"queries", pairs}};
+      return json{{"group", "update split"}, {"what", what},    {"structure", structure},
+                  {"detail", detail},        {"ns_per_op", ns}, {"queries", pairs}};
     };
     rows.push_back(split_row("erase", "sqt", "ns per erase, in a mixed erase/insert run", median(sq_e)));
     rows.push_back(split_row("erase", "kd", "logarithmic forest, removePoint", median(kd_e)));
@@ -698,9 +697,10 @@ json run_kd_dim(const RunConfig& cfg, int pin_cpu) {
                        measure(pc, victims.size(), [&](std::size_t i) { return tree.contains(victims[i]) ? 1u : 0u; }),
                        victims.size()));
     if (pcl)
-      rows.push_back(row("update split", "locate victims", "pcl", "nearest at distance 0, octree not updated",
-                         measure(pc, victims.size(), [&](std::size_t i) { return pcl->nearest(victims[i]) == 0 ? 1u : 0u; }),
-                         victims.size()));
+      rows.push_back(
+          row("update split", "locate victims", "pcl", "nearest at distance 0, octree not updated",
+              measure(pc, victims.size(), [&](std::size_t i) { return pcl->nearest(victims[i]) == 0 ? 1u : 0u; }),
+              victims.size()));
     {
       KdData<D> d3;
       for (const auto& p : pts) d3.pts.push_back(kd_point<D>(p));

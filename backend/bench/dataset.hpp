@@ -1,8 +1,8 @@
 // A point file the user brings: validation, the stored form and a description of stored files. No HTTP in here.
 //
 // The stored form is what scripts/prepare_*.py write and load_points_csv reads: a first line `# sqt-grid 4294967296`,
-// then `x,y` (or `x,y,z`) as integer grid coordinates, one point per line, duplicates removed and the rows in a fixed shuffle, so a
-// prefix of the file is a random subset of it (`--n` means what it says).
+// then `x,y` (or `x,y,z`) as integer grid coordinates, one point per line, duplicates removed and the rows in a fixed
+// shuffle, so a prefix of the file is a random subset of it (`--n` means what it says).
 
 #pragma once
 
@@ -22,21 +22,22 @@ struct DatasetReport {
   std::size_t lines = 0;       // data lines read (header, comments and blank lines excluded)
   std::size_t duplicates = 0;  // rows whose grid cell repeats an earlier row
   std::size_t distinct = 0;
-  std::size_t max_n = 0;             // distinct / 2: a run needs n stored and n held-out points
-  int dim = 2;                       // 2 or 3: the number of columns, from the first data line
-  std::array<double, 3> lo{}, hi{};  // bounding box of the numbers in the file (grid units for a stored file); z is 0 in 2D
-  double extent = 0;                 // longest side of the stored points' box, as a fraction of the domain
-  std::string sha256;                // of the stored form
-  std::size_t bytes = 0;             // size of the stored form
+  std::size_t max_n = 0;  // distinct / 2: a run needs n stored and n held-out points
+  int dim = 2;            // 2 or 3: the number of columns, from the first data line
+  std::array<double, 3> lo{},
+      hi{};               // bounding box of the numbers in the file (grid units for a stored file); z is 0 in 2D
+  double extent = 0;      // longest side of the stored points' box, as a fraction of the domain
+  std::string sha256;     // of the stored form
+  std::size_t bytes = 0;  // size of the stored form
 };
 
 struct DatasetError : std::invalid_argument {
   using std::invalid_argument::invalid_argument;
 };
 
-// Reads CSV text (comma, space or tab separated, an optional header line, 2 or 3 columns: the first data line says which) and writes the stored form to
-// `out`. Throws DatasetError with a message naming the line. Uploads are always rescaled: a `# sqt-grid` line is a
-// comment.
+// Reads CSV text (comma, space or tab separated, an optional header line, 2 or 3 columns: the first data line says
+// which) and writes the stored form to `out`. Throws DatasetError with a message naming the line. Uploads are always
+// rescaled: a `# sqt-grid` line is a comment.
 DatasetReport import_csv(std::istream& in, std::ostream& out, std::size_t min_distinct = 2000,
                          std::size_t max_bytes = kMaxUploadBytes);
 

@@ -1,3 +1,5 @@
+// Quadtree tab sidebar, section 4: pick one traced operation and a step in it to inspect.
+
 import type { OpInfo } from "@/api/client";
 import { Field, NumberInput } from "@/components/Field";
 import { Note, StatTable } from "@/components/StatTable";

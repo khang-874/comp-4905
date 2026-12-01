@@ -82,7 +82,8 @@ int main() {
   {  // a 3D file runs as 3D, with no projection: its dimension comes from the file
     std::string t3;
     for (int i = 0; i < 3000; ++i)
-      t3 += std::to_string(i * 7 % 3001) + "," + std::to_string(i * i % 1013 + i % 17) + "," + std::to_string(i * 13 % 997) + "\n";
+      t3 += std::to_string(i * 7 % 3001) + "," + std::to_string(i * i % 1013 + i % 17) + "," +
+            std::to_string(i * 13 % 997) + "\n";
     std::istringstream in3(t3);
     const DatasetInfo i3 = store_upload(dir.string(), "mine3d", in3);
     CHECK(i3.report.dim == 3);

@@ -44,7 +44,7 @@ bench: build
 	$(BUILD)/sqt_bench --n 1000,10000,100000,1000000 --dist uniform,clustered,nested --alloc malloc,arena,scatter $(ARGS)
 
 fmt:
-	clang-format -i $$(find backend -name '*.hpp' -o -name '*.cpp')
+	clang-format -i $$(find backend -path backend/third_party -prune -o \( -name '*.hpp' -o -name '*.cpp' \) -print)
 	cd frontend && npm install --silent && npm run format
 
 clean:

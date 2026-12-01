@@ -15,8 +15,8 @@
 #include <memory>
 #include <mutex>
 #include <new>
-#include <optional>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -165,9 +165,12 @@ json build_session(Session& s, const json& body) {
   s.cfg = cfg;
   s.pts = make_points<D>(cfg);
   s.tracer.enabled = false;
-  if (cfg.variant == "baseline") s.tree = build_tree<BaselineTree>(s, cfg);
-  else if (cfg.variant == "compact32") s.tree = build_tree<Compact32Tree>(s, cfg);
-  else s.tree = build_tree<Tower32Tree>(s, cfg);
+  if (cfg.variant == "baseline")
+    s.tree = build_tree<BaselineTree>(s, cfg);
+  else if (cfg.variant == "compact32")
+    s.tree = build_tree<Compact32Tree>(s, cfg);
+  else
+    s.tree = build_tree<Tower32Tree>(s, cfg);
   ++s.tree_version;
   double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   json out = with_tree(s, [](const auto& tree) { return tree_stats(tree); });
@@ -207,28 +210,29 @@ json run_ops_on(Session& s, Tree& tree, const json& body) {
       info["reported"] = cfg.op == "range_ball" ? tree.approx_range_ball(p, ball_radius(cfg), cfg.eps)
                                                 : tree.approx_range_ball_critical(p, ball_radius(cfg), cfg.eps);
       info["radius"] = ball_radius(cfg) * kUnit;
-    } else switch (cfg.op[0]) {
-      case 'l':
-        info["found"] = tree.contains(p);
-        break;
-      case 'i':
-        if ((info["changed"] = tree.insert(p))) s.pts.push_back(p), mutated = true;
-        break;
-      case 'e':
-        if ((info["changed"] = tree.erase(p))) mutated = true;
-        break;
-      case 'r': {
-        Box<D> b = box_around<D>(p, cfg.range_frac);
-        info["reported"] = tree.approx_range(b, cfg.eps);
-        info["box"] = {static_cast<double>(b.lo[0]) * kUnit, static_cast<double>(b.lo[1]) * kUnit,
-                       static_cast<double>(b.hi[0]) * kUnit, static_cast<double>(b.hi[1]) * kUnit};
-        break;
+    } else
+      switch (cfg.op[0]) {
+        case 'l':
+          info["found"] = tree.contains(p);
+          break;
+        case 'i':
+          if ((info["changed"] = tree.insert(p))) s.pts.push_back(p), mutated = true;
+          break;
+        case 'e':
+          if ((info["changed"] = tree.erase(p))) mutated = true;
+          break;
+        case 'r': {
+          Box<D> b = box_around<D>(p, cfg.range_frac);
+          info["reported"] = tree.approx_range(b, cfg.eps);
+          info["box"] = {static_cast<double>(b.lo[0]) * kUnit, static_cast<double>(b.lo[1]) * kUnit,
+                         static_cast<double>(b.hi[0]) * kUnit, static_cast<double>(b.hi[1]) * kUnit};
+          break;
+        }
+        default: {
+          auto r = tree.approx_nn(p, cfg.eps);
+          info["nearest"] = r ? point_json(*r) : json(nullptr);
+        }
       }
-      default: {
-        auto r = tree.approx_nn(p, cfg.eps);
-        info["nearest"] = r ? point_json(*r) : json(nullptr);
-      }
-    }
     const OpRecord& rec = s.tracer.ops.back();
     info["first"] = rec.first;
     info["count"] = rec.count;
@@ -399,9 +403,17 @@ json kd_run(const RunConfig& cfg) {
 
 json dataset_json(const DatasetInfo& d) {
   const auto& r = d.report;
-  return {{"name", d.name},           {"source", d.source}, {"rows", r.lines},  {"distinct", r.distinct},
-          {"duplicates", r.duplicates}, {"max_n", r.max_n},   {"extent", r.extent}, {"sha256", r.sha256},
-          {"bytes", r.bytes},         {"dim", r.dim},       {"lo", std::vector<double>(r.lo.begin(), r.lo.begin() + r.dim)},
+  return {{"name", d.name},
+          {"source", d.source},
+          {"rows", r.lines},
+          {"distinct", r.distinct},
+          {"duplicates", r.duplicates},
+          {"max_n", r.max_n},
+          {"extent", r.extent},
+          {"sha256", r.sha256},
+          {"bytes", r.bytes},
+          {"dim", r.dim},
+          {"lo", std::vector<double>(r.lo.begin(), r.lo.begin() + r.dim)},
           {"hi", std::vector<double>(r.hi.begin(), r.hi.begin() + r.dim)}};
 }
 
@@ -428,10 +440,12 @@ json kd_comparison(const json& body, const MachineInfo& machine, const std::stri
       throw BadRequest("this data set allows at most " + std::to_string(file->report.max_n) +
                        " points per run (it has " + std::to_string(file->report.distinct) +
                        " distinct points, and a run needs n stored plus n held out)");
-    // Set on the base config, which config_from validates: the path comes from the server's own list, never the request.
-    // The dimension is the file's (its number of columns); a request that says otherwise is a mistake, not a projection.
+    // Set on the base config, which config_from validates: the path comes from the server's own list, never the
+    // request. The dimension is the file's (its number of columns); a request that says otherwise is a mistake, not a
+    // projection.
     if (body.contains("dim") && body["dim"].get<int>() != file->report.dim)
-      throw BadRequest("this data set is " + std::to_string(file->report.dim) + "D; a 3D file is never projected onto 2D");
+      throw BadRequest("this data set is " + std::to_string(file->report.dim) +
+                       "D; a 3D file is never projected onto 2D");
     base.dim = file->report.dim;
     base.csv = file->path;
     base.dataset = file->name;
@@ -468,7 +482,8 @@ json sweep(const json& body, const MachineInfo& machine, const std::string& resu
   // The kd-tree comparison, attached to the tower32 runs on arena memory whose operation is locate (or the first
   // operation, when locate is not among them), so each size and distribution is compared once.
   bool kd = body.value("kd", false);
-  const std::string kd_op = std::find(ops.begin(), ops.end(), "locate") != ops.end() ? "locate" : (ops.empty() ? "" : ops.front());
+  const std::string kd_op =
+      std::find(ops.begin(), ops.end(), "locate") != ops.end() ? "locate" : (ops.empty() ? "" : ops.front());
   if (ns.size() * dists.size() * allocs.size() * variants.size() * ops.size() > 200)
     throw BadRequest("too many runs in one sweep");
   if (!churn.empty() && std::find(ops.begin(), ops.end(), "locate") == ops.end())
@@ -506,12 +521,14 @@ json sweep(const json& body, const MachineInfo& machine, const std::string& resu
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::map<std::string, std::string> opt{
-      {"host", "127.0.0.1"}, {"port", "8080"}, {"static", "frontend/dist"}, {"results", "results"}, {"data", "data"}, {"max-mem-gb", "6"}};
+  std::map<std::string, std::string> opt{{"host", "127.0.0.1"},  {"port", "8080"}, {"static", "frontend/dist"},
+                                         {"results", "results"}, {"data", "data"}, {"max-mem-gb", "6"}};
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a.rfind("--", 0) != 0 || !opt.count(a.substr(2))) {
-      std::fprintf(stderr, "usage: sqt_server [--host H] [--port P] [--static DIR] [--results DIR] [--data DIR] [--max-mem-gb N]\n");
+      std::fprintf(
+          stderr,
+          "usage: sqt_server [--host H] [--port P] [--static DIR] [--results DIR] [--data DIR] [--max-mem-gb N]\n");
       return 2;
     }
     opt[a.substr(2)] = argv[i + 1];
@@ -546,8 +563,9 @@ int main(int argc, char** argv) {
         res.set_content(json{{"error", std::string("bad JSON: ") + e.what()}}.dump(), "application/json");
       } catch (const std::bad_alloc&) {
         res.status = 507;
-        res.set_content(json{{"error", "out of memory: this request needs more than the server's memory cap (start the "
-                                       "server with --max-mem-gb N to change it). Try fewer points or a smaller query."}}
+        res.set_content(json{{"error",
+                              "out of memory: this request needs more than the server's memory cap (start the "
+                              "server with --max-mem-gb N to change it). Try fewer points or a smaller query."}}
                             .dump(),
                         "application/json");
       } catch (const std::exception& e) {
@@ -604,7 +622,8 @@ int main(int argc, char** argv) {
     };
     try {
       std::istringstream in(req.body);
-      res.set_content(dataset_json(store_upload(opt["data"], req.get_param_value("name"), in)).dump(), "application/json");
+      res.set_content(dataset_json(store_upload(opt["data"], req.get_param_value("name"), in)).dump(),
+                      "application/json");
     } catch (const std::invalid_argument& e) {  // DatasetError
       fail(400, e.what());
     } catch (const std::bad_alloc&) {

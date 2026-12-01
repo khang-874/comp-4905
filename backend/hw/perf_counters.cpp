@@ -1,3 +1,7 @@
+// perf_event_open wrapper: one counter per generic event, opened for the calling thread, user space only.
+// A counter the kernel refuses stays in the list with fd -1 and reads back as unavailable (never as 0).
+// Used by bench/experiment.cpp and the profiling files in bench/.
+
 #include "perf_counters.hpp"
 
 #include <linux/perf_event.h>
@@ -13,6 +17,7 @@ namespace sqt {
 
 namespace {
 
+// perf_event_attr.config of a PERF_TYPE_HW_CACHE event: cache id | op << 8 | result << 16 (see perf_event_open(2)).
 constexpr std::uint64_t cache_event(std::uint64_t cache, std::uint64_t op, std::uint64_t result) {
   return cache | (op << 8) | (result << 16);
 }
@@ -86,6 +91,7 @@ std::vector<CounterValue> PerfCounters::read() const {
   for (const Slot& s : slots_) {
     CounterValue v;
     v.name = s.name;
+    // The kernel multiplexes counters: scale the value by enabled/running time to estimate the full-run count.
     std::uint64_t buf[3] = {};  // value, time enabled, time running
     if (s.fd >= 0 && ::read(s.fd, buf, sizeof(buf)) == static_cast<ssize_t>(sizeof(buf)) && buf[2] > 0) {
       v.available = true;

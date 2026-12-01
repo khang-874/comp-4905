@@ -1,3 +1,5 @@
+// Colour keys: a row of swatches with labels. `servedLegend` builds one for the cache levels that served an access.
+
 import { servedColor } from "@/lib/colors";
 import { servedLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
