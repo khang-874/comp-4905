@@ -87,3 +87,7 @@ add_test(NAME dataset COMMAND sqt_dataset_tests)
 add_executable(sqt_kd_dataset_tests tests/test_kd_dataset.cpp)
 target_link_libraries(sqt_kd_dataset_tests PRIVATE sqt_experiment)
 add_test(NAME kd_dataset COMMAND sqt_kd_dataset_tests)
+add_executable(sqt_trace_fingerprint_tests tests/test_trace_fingerprint.cpp)
+target_link_libraries(sqt_trace_fingerprint_tests PRIVATE sqt_core)
+add_test(NAME trace_fingerprint
+         COMMAND sqt_trace_fingerprint_tests ${CMAKE_CURRENT_SOURCE_DIR}/tests/trace_fingerprints.txt)
