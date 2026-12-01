@@ -29,12 +29,16 @@ original text is in git history (`git log -- docs/plan.md`). Findings stay in `d
    code" says why this matters.
 4. **Unexplained:** the L1 gap between simulated and measured misses (1.3 to 2.4 times) and the hardware erase time at
    100,000 points (findings, "Step 5, hardware").
-5. **Not done, by choice:** hardware counters and applications in 3D; 3D in the Quadtree tab's session; `perf mem`;
+5. **Two early questions** (`docs/open-questions.md`, 1 and 2): whether the skip levels pay for the start of a range
+   query on a 2^32 grid (section 3.5 of the report suggests not, on uniform data), and whether a range query's answer
+   depends on the seed (it should not).
+6. **Not done, by choice:** hardware counters and applications in 3D; 3D in the Quadtree tab's session; `perf mem`;
    vendor events through libpfm. A van Emde Boas or B-skip variant is not planned (decisions 2026-11-30).
 
 ## Open points for the supervisor
 
 - ~~Is the kd-tree acceptable as shipped (nanoflann) for the real-application comparison?~~ Yes (decisions, 2026-11-22).
 - Which real data set and application does he have in mind?
-- Is a tombstone variant wanted as a tree variant, or is the analysis alone enough?
+- `tombstone32` is built (findings, "The tombstone variant"): should the report present it as a variant, or only as the
+  bounded gain the update split predicted?
 - Is a proved I/O bound expected in the report, and would he read the proofs of `docs/cache-analysis.md`?

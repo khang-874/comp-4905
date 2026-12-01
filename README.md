@@ -1,17 +1,28 @@
 # Skip quadtree cache explorer
 
-A baseline skip quadtree (Eppstein, Goodrich, Sun, 2008) with tooling to study how it uses the CPU cache:
+COMP 4905 honours project: making the skip quadtree (Eppstein, Goodrich, Sun, 2008) cache-efficient, and measuring
+whether it pays. The repository holds the paper's structure, four cache-minded variants of it, the tooling to see how
+each uses the cache, and a comparison with a kd-tree and an octree.
 
-- every node access is traced and replayed through a cache simulator with adjustable block size B and cache
-  size M, or through a model of the machine's own L1/L2/L3;
-- real cache and TLB misses are measured with hardware counters;
-- a website shows the structure in 3D, each access in memory and time, the memory layout, and miss curves as
-  the tree grows.
+- **Tree variants** (`backend/core/include/sqt/`): `baseline` (the paper's structure, 64-byte pointer nodes),
+  `compact` (tagged 32-bit references, 16-byte leaves), `compact32` (32-byte nodes), `tower32` (each cell's copies on
+  all skip levels stored together, plus a whole-cell shortcut for range queries) and `tombstone32` (a lazy erase).
+- **Measurement:** every node access is traced and replayed through a cache simulator (ideal cache with block size B
+  and cache size M, or a model of the machine's L1/L2/L3); real cache and TLB misses come from hardware counters on
+  an untraced build; a what-if tool estimates layouts that were never built.
+- **Comparison:** tower32 against nanoflann's kd-tree and PCL's octree, on nine generated distributions and two real
+  point sets (GeoNames, NYC taxi), in 2D and 3D, or on a CSV file you upload.
+- **Website** (five tabs): the quadtree and a query through its skip levels, a small 3D octree, the memory layout of
+  baseline against tower32 cache line by cache line, miss and time curves of the variants, and the library comparison.
+
+**Where to read the results:** `docs/report-draft.md` (the report, with the research path in order), then
+`docs/findings.md` (every measurement with its command) and `docs/decisions.md` (every choice and why).
 
 ## Requirements
 
 Linux, a C++20 compiler, CMake 3.20+, Ninja, Node.js 20+ and npm. The first build downloads cpp-httplib and
-nlohmann/json; `npm install` downloads three.js, Vite and TypeScript.
+nlohmann/json; `npm install` downloads three.js, Vite and TypeScript. nanoflann (an upstream snapshot taken after
+release 2.0.1, not the tagged release) and the PCL octree headers (1.14.1) are vendored in `backend/third_party/`.
 
 - Arch: `sudo pacman -S base-devel cmake ninja nodejs npm`
 - Debian/Ubuntu: `sudo apt install build-essential cmake ninja-build nodejs npm`
@@ -48,8 +59,16 @@ runs and reports the counters as unavailable; the simulator works everywhere.
 
 ## More
 
+- `docs/report-draft.md`: the report (an export of the working draft); start here
+- `docs/findings.md`: every measurement, with its command, result files and what it does not show
+- `docs/decisions.md`: every choice between alternatives, with the reason and the evidence
+- `docs/plan.md`: what is done and what is open
+- `docs/cache-analysis.md`: the proved cache bound of the tower layout, and why a van Emde Boas order does not help
+- `docs/shortcut.md`: the whole-cell shortcut, how it was found and its limits
 - `docs/architecture.md`: how the pieces fit, and how to add a tree variant
 - `docs/measurement.md`: what each number means and how far to trust it
 - `docs/api.md`: HTTP API and result-file format
+- `docs/datasets.md`: the real point sets and uploading your own
 - `docs/paper-notes.md`: the data structure and where this implementation differs from the paper
+- `docs/results-index.md`: which findings section reads each family of result files
 - `AGENTS.md`: rules for coding agents working in this repository

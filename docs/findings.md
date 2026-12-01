@@ -3,6 +3,52 @@
 Measured results that guide the design, with the conditions they were measured under. Each entry says what was
 run, what came out, and what it does and does not show. Hypotheses are marked as such.
 
+**Contents, by topic.** The sections below are in the order they were measured; this list groups them. Section names are
+cited by `docs/results-index.md` and the report, so they are not renamed.
+
+- Where the misses come from, and what a layout could gain:
+  - [Baseline: where the misses of one point location come from](#baseline-where-the-misses-of-one-point-location-come-from)
+  - [What-if layouts: ordering and node size (hypotheses 2 and 3)](#what-if-layouts-ordering-and-node-size-hypotheses-2-and-3)
+  - [Head reads of nodes the search does not enter](#head-reads-of-nodes-the-search-does-not-enter)
+  - [Where the compact tree's remaining misses are, and what a static layout could reach](#where-the-compact-trees-remaining-misses-are-and-what-a-static-layout-could-reach)
+- The variants:
+  - [Compact tree, stage 1: tagged references and 16-byte leaves](#compact-tree-stage-1-tagged-references-and-16-byte-leaves)
+  - [Compact32 and tower32: 32-byte nodes, and a relayout in tower order](#compact32-and-tower32-32-byte-nodes-and-a-relayout-in-tower-order)
+  - [The tombstone variant: erase cost, query tax and the rebuild threshold](#the-tombstone-variant-erase-cost-query-tax-and-the-rebuild-threshold)
+- Keeping the layout under updates:
+  - [How fast the tower layout degrades under updates, and what a relayout costs](#how-fast-the-tower-layout-degrades-under-updates-and-what-a-relayout-costs)
+  - [What `relayout()` costs, with its own cache misses](#what-relayout-costs-with-its-own-cache-misses)
+  - [How often to relayout: the amortized cost](#how-often-to-relayout-the-amortized-cost)
+  - [Building the tower layout in one pass](#building-the-tower-layout-in-one-pass)
+  - [Rebuilding with `bulk_build` instead of `relayout()`](#rebuilding-with-bulk_build-instead-of-relayout)
+  - [Updates and the sorted points](#updates-and-the-sorted-points)
+  - [Updates: which half is slow, and what a tombstone could save](#updates-which-half-is-slow-and-what-a-tombstone-could-save)
+- Range queries and the whole-cell shortcut:
+  - [Why large range queries were slow: mispredicted branches](#why-large-range-queries-were-slow-mispredicted-branches)
+  - [Reporting a whole cell as one run of the Morton order](#reporting-a-whole-cell-as-one-run-of-the-morton-order)
+  - [Small queries: a branch-free boundary walk did not help](#small-queries-a-branch-free-boundary-walk-did-not-help)
+  - [Range queries: the box, the paper's ball, and the paper's critical-square search](#range-queries-the-box-the-papers-ball-and-the-papers-critical-square-search)
+  - [Separating the whole-cell shortcut from the layout](#separating-the-whole-cell-shortcut-from-the-layout)
+  - [Why the taxi windows did not win](#why-the-taxi-windows-did-not-win)
+  - [Timings re-run under the occupied-cell rule](#timings-re-run-under-the-occupied-cell-rule)
+- Against nanoflann and PCL:
+  - [Against a kd-tree (nanoflann), 100,000 points](#against-a-kd-tree-nanoflann-100000-points)
+  - [The comparison at 1,000,000 points](#the-comparison-at-1000000-points)
+  - [Tuning the kd-tree's leaf size](#tuning-the-kd-trees-leaf-size)
+  - [Five more point distributions against the kd-tree](#five-more-point-distributions-against-the-kd-tree)
+  - [The skip quadtree against PCL's octree](#the-skip-quadtree-against-pcls-octree)
+  - [The advantage of 2026-11-11 on the PC: the machine, not the code](#the-advantage-of-2026-11-11-on-the-pc-the-machine-not-the-code)
+  - [Why fewer misses did not make the quadtree faster](#why-fewer-misses-did-not-make-the-quadtree-faster)
+- Real data:
+  - [A real point set: GeoNames](#a-real-point-set-geonames)
+  - [A second real point set: NYC taxi pickups](#a-second-real-point-set-nyc-taxi-pickups)
+- More distributions, 3D and the hardware:
+  - [Step 5: miss sweeps on five distributions, and 3D](#step-5-miss-sweeps-on-five-distributions-and-3d)
+  - [What went wrong in the first hardware run (2026-11-23)](#what-went-wrong-in-the-first-hardware-run-2026-11-23)
+  - [Step 5, hardware: real counters against the simulator](#step-5-hardware-real-counters-against-the-simulator)
+- The cache bound and the van Emde Boas order:
+  - [Van Emde Boas order: what-if at three sizes](#van-emde-boas-order-what-if-at-three-sizes)
+
 ## Baseline: where the misses of one point location come from
 
 Measured 2026-10-31 on the i3-1005G1 (L1d 48 KiB 12-way, L2 512 KiB 8-way, L3 4 MiB 16-way, 64-byte lines),

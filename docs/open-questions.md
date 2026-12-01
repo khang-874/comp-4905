@@ -2,6 +2,10 @@
 
 Questions that came up while reading the code. Each has what we know so far and how it could be settled.
 
+**Status 2026-12-01.** Answered: 3 (the paper's range search is implemented), 4 and 4a (the tag bit and the small
+leaves of `compact` and `compact32`; findings "Compact tree, stage 1"), 6 (3D in the simulator) and the reading plan.
+Still open: 1 and 2 (listed in `docs/plan.md`). Out of scope: 5. R1 and R2 are related work the report cites.
+
 ## Range query
 
 1. **Do the skip levels pay off for the start of a range query with 32-bit coordinates?**
@@ -46,6 +50,10 @@ Questions that came up while reading the code. Each has what we know so far and 
      many points. Range queries read many nearby nodes in a row, so this should pay off most there.
    *Settle by:* count the distinct lines `report_all` touches and the bytes used in each, using the tracer and cache
    simulator, before building any variant.
+
+   Answered: the first two ideas became `compact` (the tag bit) and `compact32` (8-byte leaves); the third became the
+   tower order and the whole-cell shortcut (findings "Compact tree, stage 1", "Reporting a whole cell as one run of the
+   Morton order").
 
 ## Use cases
 
@@ -98,7 +106,7 @@ R2. **dminor/skip-quadtree** (Daniel Minor, GitHub, C++, header-only; last commi
    from the paper. Mention it as related work: an existing, pointer-based, static implementation of the same paper.
    Not measured; do not claim our baseline is faster or smaller than it without running both.
 
-## Reading plan
+## Reading plan (done in the first weeks)
 
 7. What does `tests/test_skip_quadtree.cpp` compare the tree against, and why does it run several `dist` and
    `alloc_name` values?

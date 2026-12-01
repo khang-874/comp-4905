@@ -1,6 +1,6 @@
 # Making the skip quadtree cache-efficient: draft report
 
-COMP 4905 honours project. Draft of 2026-11-23, written by the assistant from the repository (the same text is `docs/report-draft.md`). Rewrite it in your own words. **\[YOU\]** marks what only you can supply or decide; **\[CHECK\]** marks a claim to verify. Every number comes from `docs/findings.md` and was measured on the PC (i5-10500, L1d 32 KiB, L2 256 KiB, L3 12 MiB) unless it says "laptop".
+COMP 4905 honours project. Draft of 2026-11-23, revised 2026-12-01, written by the assistant from the repository (the same text is `docs/report-draft.md`). Rewrite it in your own words. **\[YOU\]** marks what only you can supply or decide; **\[CHECK\]** marks a claim to verify. Every number comes from `docs/findings.md` and was measured on the PC (i5-10500, L1d 32 KiB, L2 256 KiB, L3 12 MiB) unless it says "laptop".
 
 **Contents**
 
@@ -35,7 +35,7 @@ COMP 4905 honours project. Draft of 2026-11-23, written by the assistant from th
 
 ## Abstract (draft)
 
-Three layout changes cut the cache misses of a skip quadtree: references that say whether they point to a leaf (16-byte leaves), 32-byte nodes, and a relayout that puts the copies of a cell (its tower) side by side. Together they remove 53 to 56 percent of the simulated L1 misses of a point location and 45 to 49 percent of the measured ones, and make a location 21 to 27 percent faster at 100,000 points and 38 to 41 percent faster at 1,000,000. Against a kd-tree (nanoflann) the quadtree is still 2.6 to 3.8 times slower at nearest neighbour and 5 to 6.5 times slower at erase, but a whole-cell shortcut makes large range queries about 3 to 25 times faster on clustered and real data. PCL's octree, tried as a second baseline, is slower than the quadtree on every query at 1,000,000 points and faster only at updates. In 3D the compaction gives the whole gain and the tower order adds almost nothing. **\[YOU\]** check that these are the claims you want in the abstract.
+Three layout changes, built as tree variants next to the paper's structure, cut the cache misses of a skip quadtree: references that say whether they point to a leaf (16-byte leaves), 32-byte nodes, and a relayout that puts the copies of a cell (its tower) side by side. Together they remove 53 to 56 percent of the simulated L1 misses of a point location and 45 to 49 percent of the measured ones, and make a location 21 to 27 percent faster at 100,000 points and 38 to 41 percent faster at 1,000,000. Against a kd-tree (nanoflann) the quadtree is still 2.6 to 3.8 times slower at nearest neighbour and 5 to 6.5 times slower at erase, but a whole-cell shortcut makes large range queries about 3 to 25 times faster on clustered and real data. PCL's octree, tried as a second baseline, is slower than the quadtree on every query at 1,000,000 points and faster only at updates. In 3D the compaction gives the whole gain and the tower order adds almost nothing. We also prove that the tower layout touches O(log(n/B)) blocks of B bytes per point location on evenly spread points, tight for that layout, and that no order inside the skip levels, van Emde Boas included, reaches O(log\_B n). **\[YOU\]** check that these are the claims you want in the abstract.
 
 ## 1. Introduction
 
@@ -48,7 +48,27 @@ The project asked four questions:
 3. How does the result compare with a kd-tree, the structure a practitioner would otherwise use?
 4. Does it hold on real point sets, under updates, and in 3D?
 
-Contributions: a baseline implementation with an access tracer, a cache simulator and hardware counters; four layouts of the tree; a comparison against nanoflann and PCL's octree on generated distributions and two real point sets (GeoNames, NYC taxi); and a web tool to look at all of it.
+Contributions: a baseline implementation with an access tracer, a cache simulator and hardware counters; five variants of the tree (four layouts and a lazy erase) and a what-if tool for layouts that were not built; a proof of the tower layout's cache bound; a comparison against nanoflann and PCL's octree on generated distributions and two real point sets (GeoNames, NYC taxi); and a web tool to look at all of it.
+
+**The research path, in order.** Each step answered a question that the previous one raised. The rest of the report gives the detail; the last column names the section of `docs/findings.md` that holds the command, the result files and what the numbers do not show.
+
+| # | Question | What we tried | What we found | Findings section |
+| --- | --- | --- | --- | --- |
+| 1 | Where do the misses of a search come from? | the baseline with an access tracer and a cache simulator; nodes placed by `malloc`, in allocation order (`arena`) and at random (`scatter`) | about two misses per skip level until a level fits in the cache; the hop through `down` is the main cost; leaves cause 6.2 of 20.75 L1 misses | Baseline: where the misses of one point location come from; Head reads of nodes the search does not enter |
+| 2 | What would another order or node size gain, before building it? | the what-if tool: `bfs`, `dfs`, `veb`, `tower-dfs`, `tower-veb`, several node sizes | smaller nodes and keeping a cell's copies together pay; the order inside a level matters little | What-if layouts: ordering and node size |
+| 3 | Smaller references and leaves | `compact` (tagged 32-bit references, 16-byte leaves) | 20.75 to 14.33 L1 misses per locate | Compact tree, stage 1 |
+| 4 | Smaller nodes, then tower order | `compact32` (32-byte nodes), `tower32` (`relayout()`) | 11.49, then 9.10 | Compact32 and tower32 |
+| 5 | Does the order survive updates? | placing a new cell next to its copy at insert time (no gain, removed); a relayout every X·n updates; a one-pass `bulk_build` | the order wears slowly; a rebuild pays only when searches are frequent; `bulk_build` gives the same tree 5 to 8 times cheaper | How fast the tower layout degrades under updates; How often to relayout; Building the tower layout in one pass; Rebuilding with `bulk_build` |
+| 6 | How does it compare with a kd-tree? | nanoflann at 100,000 and 1,000,000 points, leaf size tuned, nine distributions | the kd-tree wins nearest neighbour and small queries; large boxes were slow | Against a kd-tree (nanoflann), 100,000 points; Tuning the kd-tree's leaf size; Five more point distributions |
+| 7 | Why were large boxes slow? | a branch-free reporting walk (kept); a branch-free boundary walk for small queries (no gain, reverted); the whole-cell shortcut over Morton order, with an overlay that survives n/64 updates | mispredicted branches, then dependent loads; the shortcut makes large boxes 3 to 25 times faster | Why large range queries were slow; Reporting a whole cell as one run of the Morton order; Small queries; Updates and the sorted points |
+| 8 | Does the paper's own range search do better? | the paper's ball query and its critical-square search, in all variants | same answers, more nodes read at these sizes | Range queries: the box, the paper's ball, and the paper's critical-square search |
+| 9 | Why are updates slower, and does a lazy erase help? | erase and insert timed apart; `tombstone32` | the erase is the slow half; the tombstone saves 30 to 35 percent and taxes later queries | Updates: which half is slow; The tombstone variant |
+| 10 | Is the large-box win the layout or the shortcut? | the shortcut as a switch (`--shortcut off`) | the shortcut | Separating the whole-cell shortcut from the layout |
+| 11 | Does it hold on real data? | GeoNames and NYC taxi pickups with application workloads; the shortcut's rule fixed to count occupied cells | the kd-tree wins nearest neighbour; the quadtree wins large windows once the rule fires on a city | A real point set: GeoNames; A second real point set: NYC taxi pickups; Why the taxi windows did not win |
+| 12 | More distributions, 3D, real counters | simulated sweeps on five more distributions and in 3D; hardware counters on four layouts | the layout gain holds and shows on the hardware; in 3D the tower order adds nothing | Step 5: miss sweeps on five distributions, and 3D; Step 5, hardware |
+| 13 | A second library | PCL's octree in the kd comparison | slower on every query at 1,000,000 points, faster at updates | The skip quadtree against PCL's octree |
+| 14 | Why are fewer misses not faster? | counters per query (`--mode profile`); the 2026-11-11 binary rerun on the PC | the quadtree runs more instructions; the machine, not the code, changed the earlier result | Why fewer misses did not make the quadtree faster; The advantage of 2026-11-11 on the PC |
+| 15 | Can the cache cost be O(log\_B n)? | van Emde Boas orders in the what-if tool at three sizes; a proof of the tower layout's bound | not for this structure at the block sizes we measure; the variant was not built | Van Emde Boas order: what-if at three sizes; `docs/cache-analysis.md` |
 
 ## 2. Background
 
@@ -79,24 +99,26 @@ This section says what the data structure does and what a memory layout is, befo
 
 **What a layout is.** The algorithm decides which nodes a query reads and in what order. The layout decides where those nodes sit in memory. Reading a node costs a cache miss when its cache line is not in the cache, so a layout changes what a query costs but not which nodes it reads. Four choices make up a layout in this project:
 
-1. *How a node is stored.* The baseline has one 64-byte node (corner, level, parent, `down`, four 8-byte child pointers). The compact variants use 32-bit references with one bit that says "the target is a leaf", so a leaf can be a bare point of 8 or 16 bytes, and an internal node drops its `parent` and `level` fields and fits in 32 bytes. Two internal nodes then share one 64-byte cache line.
+1. *How a node is stored.* The baseline has one 64-byte node type for cells and points alike (corner, level, parent, `down`, four 8-byte child pointers). `compact` keeps 64-byte internal nodes but uses 32-bit references with one bit that says "the target is a leaf", so a leaf can be a point with its two links, 16 bytes, in a pool of its own. `compact32` also drops the `parent` and `level` fields: an internal node fits in 32 bytes and a leaf is the 8-byte point alone. Two internal nodes then share one 64-byte cache line.
 2. *Where nodes sit.* In allocation order (a node is placed where it was created), or in *tower order*: all the copies of one cell, one per level, stored next to each other. A search takes about two nodes per level, the copy of the cell one level lower and then one child, and in allocation order those two are usually far apart.
 3. *Extra arrays.* tower32 also keeps the points sorted in Morton order, which is what answers a whole cell as one run (section 3.3).
 4. *What an erase does.* tombstone32 marks the leaf dead with one bit in its parent's child slot and leaves the tree as it is, instead of unlinking it.
 
-A search is a chain of dependent loads: it cannot know the next node before the current one has arrived. In the baseline a locate reads about 36 nodes at 100,000 points, each in its own cache line, so it can miss up to 36 times. The algorithm cannot be made to read fewer nodes without changing it; a layout can make several of them share a line or sit in a line that is already loaded. That is the whole idea of the project, and the variants in 3.2 are four ways of doing it.
+A search is a chain of dependent loads: it cannot know the next node before the current one has arrived. In the baseline a locate reads about 36 nodes at 100,000 points, each in its own cache line, so it can miss up to 36 times. The algorithm cannot be made to read fewer nodes without changing it; a layout can make several of them share a line or sit in a line that is already loaded. That is the whole idea of the project, and the variants in 3.2 are the ways we tried it.
 
 **\[YOU\]** a figure here would help: one query path through the levels, drawn once with its nodes scattered over cache lines and once in tower order. The Memory tab of the app draws exactly this for a small tree, so a screenshot can serve.
 
 ### 3.2 The tree and its variants
 
-| Variant | Node size | What changes | Idea it tests |
-| --- | --- | --- | --- |
-| baseline | 64 B (2D), 104 B (3D) | the paper's structure, with pointers |  |
-| compact | 16 B leaves | a tag bit in each reference says leaf or not; `parent` and `level` dropped | smaller references |
-| compact32 | 32 B (2D) | 32-bit references, two nodes per cache line | smaller nodes |
-| tower32 | as compact32 | `relayout()` or `bulk_build` puts the copies of one cell side by side | tower order |
-| tombstone32 | as tower32 | an erase marks the leaf dead with one bit in its parent's slot | cheaper erase |
+| Variant | Internal node / leaf (2D) | What changes from the row above | Idea it tests | Outcome (simulated L1 misses per locate, 100,000 uniform points, section 5.1) |
+| --- | --- | --- | --- | --- |
+| baseline | 64 B / 64 B (one node type; 104 B in 3D) | the paper's structure, with 64-bit pointers | none: the reference | 20.75 |
+| compact | 64 B / 16 B | 32-bit references; a tag bit in each says "leaf", so a leaf is a point and two links in a pool of its own | smaller leaves, and knowing a leaf without loading it | 14.33, the largest single step |
+| compact32 | 32 B / 8 B (64 B / 12 B in 3D) | `parent` and the stored `level` dropped; two internal nodes per cache line | smaller nodes | 11.49 |
+| tower32 | as compact32 | `relayout()` or `bulk_build` stores each cell's copies on all levels next to each other; also the Morton-order arrays of the whole-cell shortcut (3.3) | tower order | 9.10; the tree of every comparison |
+| tombstone32 | as tower32 | an erase sets one bit in the parent's slot instead of unlinking; a rebuild when half the leaves are dead | a cheaper erase | erase 30 to 35 percent cheaper; later queries pay (5.5) |
+
+**Layouts that were estimated, not built.** The what-if tool (`sqt_bench --mode layout`) rewrites the recorded trace of the baseline to the addresses another order would give, with chosen node and leaf sizes, and replays it through the cache model. Its orders are `built` (allocation order; it reproduces the baseline), `bfs`, `dfs` and `veb` (one skip level after another, each level in breadth-first, depth-first or van Emde Boas order) and `tower-dfs` and `tower-veb` (level 0 in depth-first or van Emde Boas order, each cell followed by its copies). These are not trees: the access pattern stays the baseline's. The tool is how the tower order was chosen before tower32 was written, and how the van Emde Boas idea was tested and dropped (3.4).
 
 All variants pass the same randomized tests: a brute-force comparison of every operation and the invariants, in 2D and 3D, under ASan and UBSan.
 
@@ -183,9 +205,7 @@ A likely reading of the 2 misses per level in the baseline, which we did not tes
 - *Tower order depends on the tree alone.* The copies of a cell are stored next to each other whatever the block size. The what-if runs show that the gain holds across block sizes (a trace of the baseline rewritten in another order, 100,000 uniform points, 16-byte leaves and 32-byte nodes, M = 1 MiB): ideal-cache misses of a locate at B = 64, 256, 1,024 and 4,096 bytes fall from 6.68, 6.56, 7.83 and 9.59 in allocation order to 4.79, 3.62, 3.21 and 2.98 in tower order.
 - *The node size is the one choice that looks at the line.* An internal node is 32 bytes, so two fill a 64-byte line and none straddles two. It is a power of two that divides the line of the mainstream processors, as an allocator would choose, and it is a constant of the layout, not a parameter of the algorithm. On a machine whose line 32 does not divide, the tree would still be correct and would only lose the sharing.
 
-**Oblivious, but not optimal.** The number of misses of a locate is still O(log n): it grows by about one per doubling of n (above). A cache-oblivious B-tree reaches O(log\_B n). So the accurate description is "cache-oblivious in form, tuned to 64-byte lines, without the optimal bound".
-
-**What would close the gap, left for later.** A layout that also packs the nodes of several levels along a path into one block, for example a van Emde Boas order inside the tower order. The what-if order `tower-veb` is about level with `tower-dfs` (2.63 against 2.98 misses at B = 4,096, 4.97 against 4.79 at B = 64). The end of this section proves why that gain is small and measures it at larger sizes; it was not built or tested on a real tree. A different structure, the points in Morton order in a cache-oblivious B-tree, would give O(log\_B n) point location but would no longer be the skip quadtree, so it is future work and not part of this report.
+**Oblivious, but not optimal.** The number of misses of a locate is still O(log n): it grows by about one per doubling of n (above), where a cache-oblivious B-tree reaches O(log\_B n). So the accurate description is "cache-oblivious in form, tuned to 64-byte lines, without the optimal bound". Whether a van Emde Boas order could close the gap was tried with the what-if tool and is answered by the proofs that follow: for this structure it cannot, at the block sizes we measure. A different structure, the points in Morton order in a cache-oblivious B-tree, would give O(log\_B n) point location, but it would no longer be a skip quadtree.
 
 **A proof for tower32, and why a van Emde Boas order does not help.** The cache cost above was measured. This part proves what the tower layout achieves, and why the van Emde Boas order tried in the what-if runs cannot do better than a constant factor. **\[CHECK\]** the proofs were written by the author alone and nobody has read them. The full text is `docs/cache-analysis.md`; the numbers are in findings, "Van Emde Boas order: what-if at three sizes".
 
@@ -252,7 +272,7 @@ The bound holds for any tree shape, but it is in the depth d and beats the trivi
 - **Over the towers it helps only at B = 4,096**, by 12, 15 and 17 percent at 100,000, 1,000,000 and 4,000,000 points, and is level or slightly worse at 256 and 1,024. The gain grows slowly with n, as a log n against log n / log B difference would, but stays far below what an ideal van Emde Boas order gives. Proposition 5 gives the reason in the worst case: a tower is about as large as a block of a few KB. A second reason, that the ideal cache already holds the heavy top of the tree (about 2ns/B cells, which fit in M up to roughly a million points at B = 4 KiB), is an argument we did not isolate.
 - **Not tested:** a real tree in van Emde Boas order (the runs rewrite the baseline's trace, so they show what a layout could gain), other distributions, hardware counters, sizes above 4,000,000.
 
-**What this answers.** The cost of a locate in tower32 is at most the O(log n) nodes it visits, and for B above about 700 bytes it is O(log\_4(ns/B)) blocks, tight for this layout (Theorem 1, Corollary 2, Proposition 3). A van Emde Boas order cannot give O(log\_B n) inside the levels (Theorem 4), and over the towers it pays only for blocks far larger than the lines and pages we measure (Proposition 5). Reaching O(log\_B n) would need a layout that does not keep levels apart, treats a cell with its tower as one unit, has a shallow level 0 (the bound above is in its depth, which clustered data can make large) and is rebuilt after updates, since van Emde Boas order is static. That is a different structure, as "What would close the gap" above says. The decision not to build the variant is in `docs/decisions.md`, 2026-11-30.
+**What this answers.** The cost of a locate in tower32 is at most the O(log n) nodes it visits, and for B above about 700 bytes it is O(log\_4(ns/B)) blocks, tight for this layout (Theorem 1, Corollary 2, Proposition 3). A van Emde Boas order cannot give O(log\_B n) inside the levels (Theorem 4), and over the towers it pays only for blocks far larger than the lines and pages we measure (Proposition 5). Reaching O(log\_B n) would need a layout that does not keep levels apart, treats a cell with its tower as one unit, has a shallow level 0 (the bound above is in its depth, which clustered data can make large) and is rebuilt after updates, since van Emde Boas order is static. That is a different structure, as "Oblivious, but not optimal" above says. The decision not to build the variant is in `docs/decisions.md`, 2026-11-30.
 
 ### 3.5 Why fewer cache misses did not make the quadtree faster
 
@@ -318,7 +338,7 @@ An access tracer (`NullTracer` and `RecordingTracer`), a cache simulator, `perf_
 - **Misses.** Simulated misses come from replaying the trace of 20,000 operations (the first fifth warm up) through the machine model. Measured misses come from the counters on the untraced tree: 200,000 operations, median of 5 repeats, pinned to one CPU, governor `performance`. They are different quantities.
 - **Machines.** The laptop produced the early runs and the PC (`khang-tran-pc`) the later ones; sets from two machines are never mixed. **\[YOU\]** the plan's step 0 check, reproducing one laptop result on the PC, was not done.
 - **Data.** Generated: uniform, clustered, diagonal, nested, gaussian, exponential, grid, ring, zipf. Real: GeoNames (2,000,000 places, Web Mercator, CC BY 4.0) and NYC 2014 yellow-taxi pickups (2,000,000 distinct cells). **\[CHECK\]** the taxi licence wording; an agent wrote it and it was not verified.
-- **The kd-tree.** nanoflann 2.0.1, single-threaded and static, leaf size 10 and 20, as shipped. After updates the comparison rebuilds the kd-tree from the live points where it needs a baseline.
+- **The kd-tree.** nanoflann (an upstream snapshot taken after release 2.0.1, not the tagged release; decisions 2026-11-24), single-threaded and static, leaf size 10 and 20, as shipped. After updates the comparison rebuilds the kd-tree from the live points where it needs a baseline.
 - **PCL's octree.** PCL 1.14.1 `OctreePointCloudSearch` (PCL has an octree and no quadtree), with 2D points at z = 0 and coordinates quantised to 24 bits because PCL stores float32. The leaf voxel comes from a depth parameter (`--pcl-depth`). The headers are vendored in `backend/third_party/pcl`, so no system install is needed.
 - **Application workloads.** Nearest stored point, eps-neighbourhood, map windows of about 100, 1,000 and 10,000 points, a 32 x 32 heat map, and moving points.
 - **Noise.** Two or three seeds per configuration. The simulator is not bit-deterministic (about 4 percent between runs of one binary), so differences below 5 percent are read as nothing. The counters are multiplexed: each event counts about 83 percent of the time (cycles 65 percent) and is scaled up.
@@ -353,7 +373,7 @@ tower32 against the baseline. L1 columns are percent fewer misses, simulated / m
 
 &#91;embedded content: Locate, tower32 against baseline; findings 'Step 5, hardware'\]
 
-The simulator predicts the measured L1 saving within 11 points. The time saved grows with the set: 21 percent at 100,000 points against 38 to 41 at 1,000,000.
+The time saved grows with the set: 21 percent at 100,000 points against 38 to 41 at 1,000,000.
 
 - The simulator predicts the L1 saving within 12 points for locate and erase.
 - The hardware removes far more last-level misses than the simulator: 68 to 93 percent against 41 to 79 at 1,000,000 points. A prefetcher that likes the tower order is the suspect; it was not tested.
@@ -378,9 +398,7 @@ At 100,000 points the quadtree is further behind on every row except the 10,000-
 
 &#91;embedded content: Mean of 2 seeds, leaf 20, from the pcl kd runs; findings 'The skip quadtree against PCL's octree'\]
 
-The win follows the clustering: ring, clustered and zipf points gain most. The grid, which has no clusters, behaves like uniform points.
-
-**Honest summary.** The kd-tree wins nearest neighbour and small queries. The quadtree wins large windows, and that win is the shortcut, which a kd-tree with a sorted array per subtree could copy. The memory cost is 56 bytes per point against 21 for the kd-tree's index plus its points.
+**Honest summary.** The kd-tree wins nearest neighbour and small queries. The quadtree wins large windows, and that win is the shortcut, which a kd-tree with a sorted array per subtree could copy. The memory cost is 56 bytes per point (72 with the whole-cell shortcut's arrays, section 3.3; \[CHECK\] which figure applies to the tree of the comparison) against 21 for the kd-tree's index plus its points.
 
 ### 5.4 Against PCL's octree
 
@@ -518,7 +536,7 @@ Each command writes one `results/<host>-<time>.json`. Pin to one CPU, keep the m
 
 ## 9. Use of AI in this project
 
-This project used AI throughout, to build quickly and to iterate through many different approaches. The assistant was Claude Code (Anthropic); 128 of the repository's 143 commits carry its Co-Authored-By line. It helped to create the tools (the benchmark runner, the web app and its views), to implement the algorithms (the four layouts, the one-pass build, the whole-cell shortcut, the tombstone variant) and to suggest what to try next. It did not decide what the project is about. That stayed with me.
+This project used AI throughout, to build quickly and to iterate through many different approaches. The assistant was Claude Code (Anthropic); 134 of the repository's 149 commits carry its Co-Authored-By line (counted 2026-12-01). It helped to create the tools (the benchmark runner, the web app and its views), to implement the algorithms (the five tree variants, the one-pass build, the whole-cell shortcut, the tombstone variant) and to suggest what to try next. It did not decide what the project is about. That stayed with me.
 
 **It needs supervision, on the direction and on how things look.** An assistant tends to optimize for the task in front of it and not for the longer aim. Over a long session it also loses context, and then it can start doing something different from what we set out to study. Good guard rails and good tools are what keep this under control, and they matter more than any single prompt.
 
