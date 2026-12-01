@@ -8,3 +8,5 @@ cachegrind.out.*
 data/
 frontend/test-results/
 frontend/playwright-report/
+__pycache__/
+*.pyc
