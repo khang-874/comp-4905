@@ -19,6 +19,33 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-01  One algorithm, five layouts: the search code is shared across the variants (branch experiment/shared-algorithms)
+
+**What.** The paper's algorithms moved into `core/include/sqt/skip_algorithms.hpp` as function templates over a
+layout (a tree's `Mem`, checked by the concepts `SkipLayout` / `SkipUpdatableLayout`): point location, box and ball
+queries, the critical-square search, nearest neighbour, and the update helpers. The variants differ through named
+compile-time hooks (leaf tag, how a child is read, dead mark, parent field or recorded walk, report of a whole cell).
+`insert` and `erase` stay in each tree. Plan: `docs/superpowers/plans/2026-12-01-shared-algorithms.md`.
+**Why.** The owner wanted the code to show what the report claims: the algorithm is the paper's and the same in every
+variant; only the layout changes, and that is where the cache gain comes from. Before, `approx_range` and the
+search were copied three times with only the handle type changed.
+**Alternatives.** A CRTP base class (less work, but the algorithm reaches into the tree through `self()` and the
+layout's interface stays implicit); sharing insert and erase too (fewer lines, but the tombstone's one-bit erase and
+the parent-versus-walk difference would hide behind hooks). Both rejected for readability.
+**Evidence.** A trace fingerprint test (228 cases, recorded before the refactor) matches after every phase, so no
+traced access moved and the simulated results stand; ctest 8/8; the whole-cell shortcut still answers large boxes
+(clustered 100,000 points, side 0.1: 3,970 ns on, 13,107 off). Tree files: 716 to 448, 834 to 565 and 1,367 to
+1,126 lines; the shared header is about 545.
+**Speed.** `scripts/compare_speed.sh 0fe27d3 3 3` in the development sandbox (desktop running, 100,000 uniform
+points, five variants, five operations, three alternating rounds): every row within -3.1 to +3.5 percent, which is the
+noise between rounds there. A first run had erase 6 to 9 percent slower in the compact32 family; callgrind showed the
+shared `leaf_of` was no longer inlined into the erase loop (it runs once per skip level), so it is marked
+`SQT_HOT_INLINE` (`[[gnu::always_inline]]`); after that erase is -1 percent and the instructions of an erase run fell
+below the old code's (208.5 against 214.6 million). Two things to confirm on the PC before merging: baseline range
+(+3.5 and +4.4 percent in two runs) and the hardware L1 misses of nearest neighbour, which rose in the compact trees
+(tower32 46.2 to 50.5) while the traced node accesses are identical, so the extra misses are outside the tree (most
+likely the search's priority queue); time did not rise.
+
 ## 2026-11-30  No van Emde Boas variant; the cache bound of tower32 is proved instead
 
 **What.** A tree laid out in van Emde Boas order was proposed to reach O(log_B n). It is not built. Instead

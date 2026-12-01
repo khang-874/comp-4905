@@ -49,3 +49,8 @@ performance.
 6. Hardware check script (`scripts/`), run by the owner on the PC: counters and time per operation before and after.
 
 Every phase: `ctest` all green (including the fingerprints), clang-format clean.
+
+## Status 2026-12-01
+
+Phases 0 to 6 are done on the branch (commits 3e865d3, 1b10035, 0e4badf and the docs commit). Left for the owner:
+run `scripts/compare_speed.sh main 5 2` on the PC (quiet machine, `performance` governor) and decide whether to merge.

@@ -82,6 +82,14 @@
 
 namespace sqt::algo {
 
+// For a small helper on a hot path that the compiler might otherwise leave as a call: the shared loops call it many
+// times per operation (leaf_of once per skip level in erase), where the per-tree code it replaced was inlined.
+#if defined(__GNUC__) || defined(__clang__)
+#define SQT_HOT_INLINE [[gnu::always_inline]] inline
+#else
+#define SQT_HOT_INLINE inline
+#endif
+
 // What a tree's Mem must offer so the algorithms below run on it. A traced read is any call that reports to the
 // tracer: head, child, down. `known` is the untraced re-read of a head this operation has already read.
 template <class L>
@@ -167,12 +175,18 @@ void locate_all(const L& m, typename L::Ref top, int levels, const Point<D>& a, 
 // The leaf holding exactly p directly under n, or nil. n's head must already have been read. With a leaf tag, a child
 // that is not a leaf is rejected without being loaded; the baseline reads the child's head to find out.
 template <std::size_t D, SkipLayout L>
-typename L::Ref leaf_of(const L& m, typename L::Ref n, const Point<D>& p) {
+SQT_HOT_INLINE typename L::Ref leaf_of(const L& m, typename L::Ref n, const Point<D>& p) {
   const typename L::Ref c = m.child(n, quadrant(p, m.known(n).k));
   if (m.is_nil(c)) return m.nil();
-  if (L::kLeafTag && !m.leaf_by_tag(c)) return m.nil();
-  const auto& h = m.head(c);
-  return h.leaf() && h.corner == p ? c : m.nil();
+  if constexpr (L::kLeafTag) {
+    // The tag says whether c is a leaf; only a leaf's point is read. Erase calls this on every level, so it reads
+    // the point directly instead of building a head view.
+    if (!m.leaf_by_tag(c)) return m.nil();
+    return m.point(c) == p ? c : m.nil();
+  } else {
+    const auto& h = m.head(c);
+    return h.leaf() && h.corner == p ? c : m.nil();
+  }
 }
 
 // --- queries ---------------------------------------------------------------------------------------------------

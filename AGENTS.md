@@ -63,6 +63,12 @@ scripts/                   small checks run by `make test` (`check_results.py`, 
 
 ## Rules for the tree
 
+- The algorithms are shared: `skip_algorithms.hpp` holds them once, and each tree supplies its layout (`Mem`)
+  through the hooks listed at the top of that file (`docs/architecture.md`, "One algorithm, five layouts"). Change
+  the algorithm there, not in a tree.
+- The trace fingerprint test (`trace_fingerprint` in ctest) pins every traced access of every variant. If it fails,
+  the change moved a traced read or write and would change simulated results: fix the change. Re-record the golden
+  file only for a change meant to alter what a tree reads, with an entry in `docs/decisions.md`.
 - After any change to `skip_quadtree.hpp`, `make test` must pass. The tests compare every operation with a
   brute-force set on all distributions and call `check_invariants()`; extend them when adding an operation.
 - `Node` fields are private; operation code reaches them only through `Mem` (`head`, `child`, `parent`, `down`,

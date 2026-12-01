@@ -113,6 +113,37 @@ shadcn theme variables.
 In development Vite serves the frontend and proxies `/api` to the backend (`SQT_BACKEND` overrides the
 address). In `make serve` the backend serves the built files itself.
 
+## One algorithm, five layouts
+
+The variants differ in layout, not in algorithm, and the code says so. `core/include/sqt/skip_algorithms.hpp` holds
+the paper's algorithms once, as function templates over a *layout*: point location (`descend`, `locate_all`,
+`leaf_of`), the box and ball queries, the paper's critical-square search, approximate nearest neighbour, and the
+update helpers (`random_height`, `splice`, `unlink_leaf`, `drop_empty_levels`). A layout is a tree's `Mem` class,
+its traced field access, checked by the concepts `SkipLayout` and `SkipUpdatableLayout`. Each tree file keeps its
+node format, its `Mem`, `insert` / `erase`, its own build and relayout code and `check_invariants`, and forwards its
+queries to `algo::`.
+
+Where the variants differ, the shared code calls a hook, resolved at compile time:
+
+| Hook | baseline | compact | compact32, tower32, tombstone32 |
+|---|---|---|---|
+| reference (`Ref`) | 8-byte pointer | 32-bit, tagged | 32-bit, tagged |
+| `leaf_by_tag`, `kLeafTag` | no tag: a leaf is known from its head, a traced read | the tag bit, no read | the tag bit, no read |
+| `peek` / `point` (look at a child) | the head, which holds the point | nothing for a tagged leaf; the point is read only where needed | as compact |
+| `is_dead`, `kHasDead` | none | none | tombstone32: bit 30 of the reference |
+| `kParentLinks`, walk visitor | parent field | parent field | no parent field: the search records its walk |
+| `whole` (report a cell inside the region) | recursive walk | recursive walk | iterative branch-free walk; tower32 2D untraced: the whole-cell shortcut first |
+
+The table at the top of `skip_algorithms.hpp` is the full version. Insert and erase stay in each tree because how a
+tree finds a parent and what erase does (unlink, or set one bit in tombstone32) are real differences.
+
+**The trace is pinned.** `tests/test_trace_fingerprint.cpp` hashes the traced access sequence (same address, same
+64-byte line, offset in the line, node, size, level, access, operations and answers) of 228 cases: every variant, 2D
+and 3D, uniform and clustered points, every operation. The golden file `tests/trace_fingerprints.txt` was recorded
+before the algorithms were shared, so the refactor provably moved no traced access and every simulated result in
+`results/` still describes this code. Re-record it (`sqt_trace_fingerprint_tests <file> --record`) only for a change
+that is meant to alter what a tree reads, and record that change in `docs/decisions.md`.
+
 ## Adding a variant
 
 A new tree (for example one with a van Emde Boas style layout) should be comparable without touching the
@@ -120,6 +151,9 @@ simulator or the views. There is no registry of variants yet: with one tree clas
 use, so each place that needs to pick a tree checks the name itself. When a second tree class exists and the number of
 such places is known, a single registry may be worth adding.
 
+0. Write the layout first: a `Mem` class that satisfies `algo::SkipLayout` (and `SkipUpdatableLayout` for updates),
+   and forward the queries to `skip_algorithms.hpp` as the existing trees do. A new hook is added there, with a row in
+   its table, only when the algorithm really needs the layout to answer a new question.
 1. Put the tree in `core/include/sqt/` as a class template `<int D, class Tracer>` with the public operations of
    `SkipQuadtree`: `contains`, `insert`, `erase`, `approx_range`, `approx_nn`, `size`, `levels`, `node_count`,
    `for_each_node`, `check_invariants`, constructed as `Tree(NodeAllocator&, Tracer&, seed)`. It needs a nested
@@ -134,7 +168,8 @@ such places is known, a single registry may be worth adding.
    line, e.g. `if (cfg.variant == "name") return simulated<NewTree>(cfg, models);`; those functions are templates
    over the tree class template.
 4. Add a copy of the loop in `main` of `tests/test_skip_quadtree.cpp` with the new template in place of
-   `SkipQuadtree`, so it faces the same randomized checks against the brute-force set.
+   `SkipQuadtree`, so it faces the same randomized checks against the brute-force set, and add the variant to
+   `tests/test_trace_fingerprint.cpp` (then `--record` once, for the new cases only).
 5. The Quadtree tab and `/api/build` accept `baseline`, `compact32` and `tower32` (the dump `tree_dump.hpp` reports every
    logical node with its own address and size, so several nodes may share a line); a new variant needs a branch in
    `build_session` in `server/main.cpp` and a line in the sidebar's tree choice. `compact` is not wired in.
