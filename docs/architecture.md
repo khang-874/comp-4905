@@ -19,6 +19,8 @@
 | `core/include/sqt/point.hpp` | integer grid geometry: points, cells, boxes |
 | `core/include/sqt/skip_quadtree.hpp` | the baseline tree |
 | `core/include/sqt/compact_quadtree.hpp`, `compact32_quadtree.hpp` | the compact variants (`compact`; `compact32`, `tower32`, `tombstone32`), see below |
+| `core/include/sqt/tower32_quadtree.hpp` | what tower32 adds to compact32: `TowerOrder` (`relayout`, `bulk_build`), `WholeCellShortcut<D>` (Morton arrays, update overlay) |
+| `core/include/sqt/tombstone32_quadtree.hpp` | what tombstone32 adds: `TombstoneState` (dead count, rebuild threshold and decision) |
 | `core/include/sqt/tracer.hpp` | `NullTracer` (no-op) and `RecordingTracer` (event list) |
 | `core/include/sqt/allocator.hpp` | where nodes go in memory: `malloc`, `arena`, `scatter` |
 | `core/include/sqt/workload.hpp` | point distributions and query generators |
@@ -125,14 +127,21 @@ queries to `algo::`.
 
 Where the variants differ, the shared code calls a hook, resolved at compile time:
 
-| Hook | baseline | compact | compact32, tower32, tombstone32 |
-|---|---|---|---|
-| reference (`Ref`) | 8-byte pointer | 32-bit, tagged | 32-bit, tagged |
-| `leaf_by_tag`, `kLeafTag` | no tag: a leaf is known from its head, a traced read | the tag bit, no read | the tag bit, no read |
-| `peek` / `point` (look at a child) | the head, which holds the point | nothing for a tagged leaf; the point is read only where needed | as compact |
-| `is_dead`, `kHasDead` | none | none | tombstone32: bit 30 of the reference |
-| `kParentLinks`, walk visitor | parent field | parent field | no parent field: the search records its walk |
-| `whole` (report a cell inside the region) | recursive walk | recursive walk | iterative branch-free walk; tower32 2D untraced: the whole-cell shortcut first |
+| Hook | baseline | compact | compact32 | tower32 adds | tombstone32 adds |
+|---|---|---|---|---|---|
+| reference (`Ref`) | 8-byte pointer | 32-bit, tagged | 32-bit, tagged | nothing | nothing |
+| `leaf_by_tag`, `kLeafTag` | no tag: a leaf is known from its head, a traced read | the tag bit, no read | the tag bit, no read | nothing | nothing |
+| `peek` / `point` (look at a child) | the head, which holds the point | nothing for a tagged leaf; the point is read only where needed | as compact | nothing | nothing |
+| `is_dead`, `kHasDead` | none | none | none | nothing | bit 30 of the reference (`kDead`), counted by `TombstoneState` |
+| `kParentLinks`, walk visitor | parent field | parent field | no parent field: the search records its walk | nothing | nothing |
+| `whole` (report a cell inside the region) | recursive walk | recursive walk | iterative branch-free walk | 2D untraced: `WholeCellShortcut` answers a big cell first | nothing |
+| node placement | creation order | creation order | creation order | `TowerOrder`: `relayout()` / `bulk_build()` | as tower32 |
+| erase | unlink | unlink | unlink | nothing | set the dead mark; rebuild past the threshold |
+
+compact32, tower32 and tombstone32 are one class, `Compact32Impl<D, Tracer, RelayoutAfterBuild, Tombstone>`. What
+tower32 adds lives in `tower32_quadtree.hpp` (`TowerOrder`, `WholeCellShortcut<D>`) and what tombstone32 adds in
+`tombstone32_quadtree.hpp` (`TombstoneState`); `compact32_quadtree.hpp` includes both and keeps the node format, `Mem`,
+`insert` / `erase` (with the visible `if constexpr (Tombstone)` branches), the invariant check and the three aliases.
 
 The table at the top of `skip_algorithms.hpp` is the full version. Insert and erase stay in each tree because how a
 tree finds a parent and what erase does (unlink, or set one bit in tombstone32) are real differences.

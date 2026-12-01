@@ -52,9 +52,14 @@
 #include "sqt/compact_quadtree.hpp"
 #include "sqt/point.hpp"
 #include "sqt/skip_algorithms.hpp"
+#include "sqt/tombstone32_quadtree.hpp"
+#include "sqt/tower32_quadtree.hpp"
 #include "sqt/tracer.hpp"
 
 namespace sqt {
+
+// Stands in for a component the variant does not have (held with [[no_unique_address]], so it takes no space).
+struct NoComponent {};
 
 // Nodes are placed in the order they are created, so the copies of a cell made by different inserts end up far apart.
 // relayout() re-places every node so that the copies of a cell follow each other ("tower" order); with
@@ -64,6 +69,7 @@ class Compact32Impl {
  public:
   static constexpr int kFanout = 1 << D;
   static constexpr int kMaxLevels = 32;
+  static constexpr int kDim = D;
 
   // A Ref names a node: bit 31 set means leaf, the low bits are the slot index in that type's pool, kNil (all ones)
   // means none. In a tombstone tree bit 30 of a leaf Ref is the dead mark, so leaf indices stay below 2^30.
@@ -127,13 +133,22 @@ class Compact32Impl {
   // Tombstone trees: dead level-0 leaves still stored, and the rebuild policy. A negative fraction never rebuilds; the
   // tree is rebuilt from its live points after an erase leaves more than `frac` of its level-0 leaves dead (and at
   // least min_dead of them, so a tiny tree is not rebuilt on every erase).
-  std::size_t dead_count() const { return ndead_; }
-  std::size_t auto_rebuilds() const { return auto_rebuilds_; }
-  void set_rebuild_threshold(double frac, std::size_t min_dead = 16) {
-    rebuild_dead_ = frac;
-    min_dead_ = min_dead;
+  // The counting and the decision live in TombstoneState (tombstone32_quadtree.hpp); other trees have none of it.
+  std::size_t dead_count() const {
+    if constexpr (Tombstone) return dead_state_.dead();
+    return 0;
   }
-  double rebuild_threshold() const { return rebuild_dead_; }
+  std::size_t auto_rebuilds() const {
+    if constexpr (Tombstone) return dead_state_.auto_rebuilds();
+    return 0;
+  }
+  void set_rebuild_threshold(double frac, std::size_t min_dead = 16) {
+    if constexpr (Tombstone) dead_state_.set_threshold(frac, min_dead);
+  }
+  double rebuild_threshold() const {
+    if constexpr (Tombstone) return dead_state_.threshold();
+    return TombstoneState{}.threshold();
+  }
   int levels() const { return static_cast<int>(roots_.size()); }
   std::size_t node_count() const { return mem_.nodes(); }
   const std::vector<Ref>& roots() const { return roots_; }
@@ -161,7 +176,7 @@ class Compact32Impl {
       if constexpr (Tombstone) {
         if (is_dead(old)) {  // the leaf is still there: clear the mark. The point keeps the height it had.
           mem_.set_child(path[0], quadrant(p, mem_.known(path[0]).k), old & ~kDead);
-          --ndead_;
+          dead_state_.revive();
           ++size_;
           note_insert(p);
           tr_->end();
@@ -202,7 +217,7 @@ class Compact32Impl {
         return false;
       }
       mem_.set_child(path[0], quadrant(p, mem_.known(path[0]).k), l | kDead);
-      ++ndead_;
+      dead_state_.mark_dead();
       --size_;
       note_erase(p);
       tr_->end();
@@ -294,235 +309,9 @@ class Compact32Impl {
     }
   }
 
-  // Re-places every node in tower order: the level-0 nodes in depth-first order, each directly followed by its copies
-  // on the higher levels (an internal node's copies are found by following `down`; a leaf's by its point). Untraced,
-  // and it changes only where the nodes are, not the tree.
-  void relayout() {
-    std::vector<Ref> base;  // level-0 nodes, depth first, children in slot order
-    std::vector<Ref> stack{roots_[0]};
-    while (!stack.empty()) {
-      Ref r = strip(stack.back());
-      stack.pop_back();
-      base.push_back(r);
-      if (!is_leaf(r))
-        for (int q = kFanout; q-- > 0;)
-          if (Ref c = mem_.node(r).child[static_cast<std::size_t>(q)]; c != kNil) stack.push_back(c);
-    }
-    std::map<Point<D>, Ref> leaf0;
-    for (Ref r : base)
-      if (is_leaf(r)) leaf0[mem_.leaf(r).corner] = r;
-    std::unordered_map<Ref, std::vector<Ref>> tower;  // level-0 node -> its copies, lowest level first
-    for (std::size_t lvl = 1; lvl < roots_.size(); ++lvl) {
-      std::vector<Ref> nodes{roots_[lvl]};
-      for (std::size_t i = 0; i < nodes.size(); ++i) {
-        Ref r = nodes[i];
-        if (is_leaf(r)) {
-          tower[leaf0.at(mem_.leaf(r).corner)].push_back(r);
-          continue;
-        }
-        Ref b = r;
-        while (mem_.node(b).down != kNil) b = mem_.node(b).down;
-        tower[b].push_back(r);
-        for (Ref c : mem_.node(r).child)
-          if (c != kNil) nodes.push_back(c);
-      }
-    }
-    std::vector<Ref> inodes, lnodes;
-    auto emit = [&](Ref r) { (is_leaf(r) ? lnodes : inodes).push_back(r); };
-    for (Ref b : base) {
-      emit(b);
-      if (auto it = tower.find(b); it != tower.end())
-        for (Ref r : it->second) emit(r);
-    }
-    std::vector<Ref> imap, lmap;
-    mem_.adopt(inodes, lnodes, imap, lmap);
-    for (Ref& r : roots_) r = imap[r];
-  }
-
-  // Builds the whole tree from `pts` in one pass, already in tower order, instead of inserting the points one by one
-  // and calling relayout(). The tree must be empty. Points get their heights from the same random sequence as
-  // insert(), in input order, so for distinct points the result is the tree that inserting them in this order and
-  // then calling relayout() gives, node for node (the tests check this); duplicates are dropped. Steps: sort the
-  // points in Morton order; for each level build its compressed quadtree from the sorted points that reach it
-  // (a node is the smallest cell containing a run of points; the run splits into quadrants by binary search); link
-  // each node to its copy one level down by walking the two levels' preorders together; place the nodes in tower
-  // order. Time O(n log n) for the sort, then O(n) expected. Untraced.
-  void bulk_build(const std::vector<Point<D>>& pts) {
-    assert(size_ == 0 && "bulk_build needs an empty tree");
-    const std::size_t total_in = pts.size();
-    if (total_in == 0) return;
-    std::vector<std::uint32_t> order(total_in);
-    for (std::size_t i = 0; i < total_in; ++i) order[i] = static_cast<std::uint32_t>(i);
-    if constexpr (D == 2) {
-      std::vector<std::pair<std::uint64_t, std::uint32_t>> keyed(total_in);
-      for (std::size_t i = 0; i < total_in; ++i) keyed[i] = {morton(pts[i]), order[i]};
-      std::sort(keyed.begin(), keyed.end());
-      for (std::size_t i = 0; i < total_in; ++i) order[i] = keyed[i].second;
-    } else {
-      std::sort(order.begin(), order.end(), [&](std::uint32_t a, std::uint32_t b) {
-        const int k = enclosing_k(pts[a], pts[b]);
-        if (k == 0) return a < b;
-        return quadrant(pts[a], k) < quadrant(pts[b], k);
-      });
-    }
-    // Keep the first of each run of equal points (the ties are ordered by input position), and draw the heights in
-    // input order for the kept points only, as inserting them one by one would.
-    std::vector<char> keep(total_in, 0);
-    for (std::size_t g = 0; g < total_in; ++g) keep[order[g]] = g == 0 || !(pts[order[g - 1]] == pts[order[g]]);
-    std::vector<int> height(total_in, 0);
-    for (std::size_t i = 0; i < total_in; ++i)
-      if (keep[i]) height[i] = algo::random_height<kMaxLevels>(rng_);
-    std::vector<Point<D>> P;  // distinct points in Morton order
-    std::vector<int> H;
-    for (std::uint32_t i : order) {
-      if (!keep[i]) continue;
-      P.push_back(pts[i]);
-      H.push_back(height[i]);
-    }
-    const std::size_t m = P.size();
-    const int nlev = *std::max_element(H.begin(), H.end()) + 1;
-
-    // sel[L]: the points that reach level L, as positions in P, in order.
-    std::vector<std::vector<std::uint32_t>> sel(static_cast<std::size_t>(nlev));
-    sel[0].resize(m);
-    for (std::size_t g = 0; g < m; ++g) sel[0][g] = static_cast<std::uint32_t>(g);
-    for (int L = 1; L < nlev; ++L)
-      for (std::uint32_t g : sel[static_cast<std::size_t>(L - 1)])
-        if (H[g] >= L) sel[static_cast<std::size_t>(L)].push_back(g);
-
-    struct TNode {
-      Point<D> corner;
-      int k;
-      int nchild;
-      std::uint32_t down;
-      std::array<Ref, kFanout> child;
-    };
-    std::vector<std::vector<TNode>> nodes(static_cast<std::size_t>(nlev));
-    // The compressed quadtree of one level; a node's cell is the smallest one containing its run [lo, hi) of points.
-    auto make = [&](auto&& self, std::vector<TNode>& out, const std::vector<std::uint32_t>& sl, std::size_t lo,
-                    std::size_t hi) -> Ref {
-      if (hi - lo == 1) return static_cast<Ref>(lo) | kLeafBit;
-      const int k = enclosing_k(P[sl[lo]], P[sl[hi - 1]]);
-      const std::size_t id = out.size();
-      TNode t{align(P[sl[lo]], k), k, 0, kNil, {}};
-      t.child.fill(kNil);
-      out.push_back(t);
-      for (std::size_t a = lo; a < hi;) {
-        const int q = quadrant(P[sl[a]], k);
-        const auto end = std::partition_point(sl.begin() + static_cast<std::ptrdiff_t>(a),
-                                              sl.begin() + static_cast<std::ptrdiff_t>(hi),
-                                              [&](std::uint32_t g) { return quadrant(P[g], k) == q; });
-        const std::size_t b = static_cast<std::size_t>(end - sl.begin());
-        const Ref c = self(self, out, sl, a, b);
-        out[id].child[static_cast<std::size_t>(q)] = c;
-        ++out[id].nchild;
-        a = b;
-      }
-      return static_cast<Ref>(id);
-    };
-    for (int L = 0; L < nlev; ++L) {
-      auto& out = nodes[static_cast<std::size_t>(L)];
-      const auto& sl = sel[static_cast<std::size_t>(L)];
-      TNode root{Point<D>{}, kCoordBits, 0, kNil, {}};  // the root is the whole domain, whatever it holds
-      root.child.fill(kNil);
-      out.push_back(root);
-      for (std::size_t a = 0; a < sl.size();) {
-        const int q = quadrant(P[sl[a]], kCoordBits);
-        const auto end = std::partition_point(sl.begin() + static_cast<std::ptrdiff_t>(a), sl.end(),
-                                              [&](std::uint32_t g) { return quadrant(P[g], kCoordBits) == q; });
-        const std::size_t b = static_cast<std::size_t>(end - sl.begin());
-        const Ref c = make(make, out, sl, a, b);
-        out[0].child[static_cast<std::size_t>(q)] = c;
-        ++out[0].nchild;
-        a = b;
-      }
-    }
-    // down links: a cell of level L is also a cell of level L - 1, and both levels list their cells in preorder.
-    std::vector<std::vector<std::uint32_t>> up(static_cast<std::size_t>(nlev));
-    for (int L = 0; L + 1 < nlev; ++L)
-      up[static_cast<std::size_t>(L)].assign(nodes[static_cast<std::size_t>(L)].size(), kNil);
-    for (int L = 1; L < nlev; ++L) {
-      auto& hi = nodes[static_cast<std::size_t>(L)];
-      const auto& lo = nodes[static_cast<std::size_t>(L - 1)];
-      std::size_t j = 0;
-      for (std::size_t i = 0; i < hi.size(); ++i) {
-        while (!(lo[j].k == hi[i].k && lo[j].corner == hi[i].corner)) ++j;
-        hi[i].down = static_cast<std::uint32_t>(j);
-        up[static_cast<std::size_t>(L - 1)][j] = static_cast<std::uint32_t>(i);
-      }
-    }
-    // Tower order: each level-0 node, then its copies up the levels; internal nodes and leaves in separate pools.
-    std::vector<std::vector<Ref>> final_i(static_cast<std::size_t>(nlev)), final_l(static_cast<std::size_t>(nlev));
-    for (int L = 0; L < nlev; ++L) {
-      final_i[static_cast<std::size_t>(L)].assign(nodes[static_cast<std::size_t>(L)].size(), kNil);
-      final_l[static_cast<std::size_t>(L)].assign(sel[static_cast<std::size_t>(L)].size(), kNil);
-    }
-    std::vector<std::pair<int, std::uint32_t>> iorder, lorder;  // (level, index in that level)
-    for (std::uint32_t b = 0; b < nodes[0].size(); ++b) {
-      int L = 0;
-      std::uint32_t idx = b;
-      for (;;) {
-        final_i[static_cast<std::size_t>(L)][idx] = static_cast<Ref>(iorder.size());
-        iorder.push_back({L, idx});
-        if (L + 1 >= nlev || up[static_cast<std::size_t>(L)][idx] == kNil) break;
-        idx = up[static_cast<std::size_t>(L)][idx];
-        ++L;
-      }
-    }
-    std::vector<std::uint32_t> cursor(static_cast<std::size_t>(nlev), 0);
-    for (std::uint32_t g = 0; g < m; ++g)
-      for (int L = 0; L <= H[g]; ++L) {
-        const std::uint32_t rank = L == 0 ? g : cursor[static_cast<std::size_t>(L)]++;
-        final_l[static_cast<std::size_t>(L)][rank] = static_cast<Ref>(lorder.size()) | kLeafBit;
-        lorder.push_back({L, rank});
-      }
-    std::vector<Node> ni(iorder.size());
-    std::vector<std::uint8_t> nl(iorder.size());
-    for (std::size_t i = 0; i < iorder.size(); ++i) {
-      const auto [L, idx] = iorder[i];
-      const TNode& t = nodes[static_cast<std::size_t>(L)][idx];
-      Node& x = ni[i];
-      x.corner = t.corner;
-      x.k = static_cast<std::uint8_t>(t.k);
-      x.nchild = static_cast<std::uint8_t>(t.nchild);
-      x.down = L == 0 ? kNil : final_i[static_cast<std::size_t>(L - 1)][t.down];
-      for (std::size_t q = 0; q < kFanout; ++q) {
-        const Ref c = t.child[q];
-        x.child[q] = c == kNil    ? kNil
-                     : is_leaf(c) ? final_l[static_cast<std::size_t>(L)][c & ~kLeafBit]
-                                  : final_i[static_cast<std::size_t>(L)][c];
-      }
-      nl[i] = static_cast<std::uint8_t>(L);
-    }
-    std::vector<Leaf> li(lorder.size());
-    std::vector<std::uint8_t> ll(lorder.size());
-    for (std::size_t i = 0; i < lorder.size(); ++i) {
-      const auto [L, rank] = lorder[i];
-      li[i].corner = P[sel[static_cast<std::size_t>(L)][rank]];
-      ll[i] = static_cast<std::uint8_t>(L);
-    }
-    mem_.load(ni, nl, li, ll);
-    roots_.assign(static_cast<std::size_t>(nlev), kNil);
-    for (int L = 0; L < nlev; ++L) roots_[static_cast<std::size_t>(L)] = final_i[static_cast<std::size_t>(L)][0];
-    size_ = m;
-    if constexpr (kScan) {
-      drop_scan();
-      if (overlay_) {
-        scan_pts_ = P;
-        scan_keys_.resize(m);
-        for (std::size_t g = 0; g < m; ++g) scan_keys_[g] = morton(P[g]);
-        // How many cells of each level hold a point: two neighbouring keys are in different cells of level k exactly
-        // when their xor has more than 2k bits, so one pass over the sorted keys counts them all.
-        std::array<std::size_t, 2 * kCoordBits + 2> longer{};  // longer[b]: neighbours whose xor has at least b bits
-        for (std::size_t g = 1; g < m; ++g)
-          ++longer[static_cast<std::size_t>(std::bit_width(scan_keys_[g - 1] ^ scan_keys_[g]))];
-        for (int b = 2 * kCoordBits - 1; b >= 0; --b)
-          longer[static_cast<std::size_t>(b)] += longer[static_cast<std::size_t>(b) + 1];
-        for (int k = 0; k <= kCoordBits; ++k)
-          scan_occ_[static_cast<std::size_t>(k)] = 1 + longer[static_cast<std::size_t>(2 * k + 1)];
-      }
-    }
-  }
+  // Tower order (TowerOrder, tower32_quadtree.hpp): see there for what these do. Both are untraced.
+  void relayout() { TowerOrder::relayout(*this); }
+  void bulk_build(const std::vector<Point<D>>& pts) { TowerOrder::bulk_build(*this, pts); }
 
   // Turns the whole-cell shortcut (report_all answering a cell from the Morton-sorted arrays) on or off; on by default.
   // Off, bulk_build and rebuild() do not make the arrays, so report_all always walks the nodes, and the tree is the
@@ -532,7 +321,7 @@ class Compact32Impl {
   // This is the same switch as set_overlay(): the whole-cell shortcut and the update overlay both live on the arrays.
   void set_shortcut(bool on) {
     overlay_ = on;
-    if (!on) drop_scan();
+    if (!on) drop_shortcut();
   }
   bool shortcut() const { return overlay_; }
   void set_overlay(bool on) { set_shortcut(on); }
@@ -568,7 +357,7 @@ class Compact32Impl {
     mem_.load({root}, {0}, {}, {});
     roots_.assign(1, 0);
     size_ = 0;
-    ndead_ = 0;
+    if constexpr (Tombstone) dead_state_.clear();
     bulk_build(pts);
   }
 
@@ -622,13 +411,15 @@ class Compact32Impl {
         if (n != r && cnt < 2) return fail("uncompressed node");
       }
     }
-    if (dead0 != ndead_) return fail("dead count mismatch");
-    if (leaves0 != size_ + ndead_) return fail("size mismatch");
+    if (dead0 != dead_count()) return fail("dead count mismatch");
+    if (leaves0 != size_ + dead_count()) return fail("size mismatch");
     if (total != mem_.nodes()) return fail("node count mismatch");
     return true;
   }
 
  private:
+  friend struct TowerOrder;
+
   // The cells locate_all visited at each level, from the one it entered the level at down to path[level]. Only
   // insert and erase ask for it.
   struct Walk {
@@ -923,73 +714,17 @@ class Compact32Impl {
     return
         [this](const Mem&, Ref cell, std::size_t& count, std::vector<Point<D>>* out) { report_all(cell, count, out); };
   }
-  // The whole-cell shortcut (see report_all): a cell holding at least kScanMin points on average is answered from
+  // The whole-cell shortcut (WholeCellShortcut in tower32_quadtree.hpp): a cell holding enough points is answered from
   // the Morton-sorted arrays. Only for D == 2 and untraced trees, because the arrays are not part of the traced model.
-  static constexpr std::size_t kScanMin = 8;
   static constexpr bool kScan = D == 2 && std::is_same_v<Tracer, NullTracer>;
-  // Morton (Z-order) key of a 2D point: the bits of x go to the even positions and those of y to the odd ones.
-  // Each `spread` step doubles the gaps between bits (16-bit halves, then bytes, nibbles, pairs, single bits;
-  // the masks pick the bits that stay), so the key sorts points in quadtree preorder.
-  static std::uint64_t morton(const Point<2>& p) {
-    auto spread = [](std::uint64_t v) {
-      v = (v | (v << 16)) & 0x0000ffff0000ffffULL;
-      v = (v | (v << 8)) & 0x00ff00ff00ff00ffULL;
-      v = (v | (v << 4)) & 0x0f0f0f0f0f0f0f0fULL;
-      v = (v | (v << 2)) & 0x3333333333333333ULL;
-      v = (v | (v << 1)) & 0x5555555555555555ULL;
-      return v;
-    };
-    return spread(p[0]) | spread(p[1]) << 1;
+  void drop_shortcut() {
+    if constexpr (kScan) shortcut_.drop();
   }
-  // Forgets the sorted arrays and the update overlay; report_all then walks the nodes.
-  void drop_scan() {
-    if constexpr (kScan) {
-      scan_keys_.clear();
-      scan_pts_.clear();
-      dead_.clear();
-      add_keys_.clear();
-      add_pts_.clear();
-    }
-  }
-  // Updates after a build are kept beside the sorted arrays instead of dropping them: an erased array point goes into
-  // `dead_` (its index, sorted), an inserted point into `add_keys_`/`add_pts_` (sorted by key). A point erased from
-  // the arrays and inserted again just leaves `dead_`; a point inserted and erased again just leaves the additions.
-  // When they hold more than size/64 entries (at least 256) the arrays are dropped; rebuild() makes them again.
   void note_insert(const Point<D>& p) {
-    if constexpr (kScan) {
-      if (scan_keys_.empty()) return;
-      const std::uint64_t k = morton(p);
-      const auto i =
-          static_cast<std::uint32_t>(std::lower_bound(scan_keys_.begin(), scan_keys_.end(), k) - scan_keys_.begin());
-      if (i < scan_keys_.size() && scan_keys_[i] == k) {
-        dead_.erase(std::lower_bound(dead_.begin(), dead_.end(), i));
-      } else {
-        const auto j = std::lower_bound(add_keys_.begin(), add_keys_.end(), k) - add_keys_.begin();
-        add_keys_.insert(add_keys_.begin() + j, k);
-        add_pts_.insert(add_pts_.begin() + j, p);
-      }
-      check_overlay();
-    }
+    if constexpr (kScan) shortcut_.note_insert(p, size_);
   }
   void note_erase(const Point<D>& p) {
-    if constexpr (kScan) {
-      if (scan_keys_.empty()) return;
-      const std::uint64_t k = morton(p);
-      const auto i =
-          static_cast<std::uint32_t>(std::lower_bound(scan_keys_.begin(), scan_keys_.end(), k) - scan_keys_.begin());
-      if (i < scan_keys_.size() && scan_keys_[i] == k) {
-        dead_.insert(std::lower_bound(dead_.begin(), dead_.end(), i), i);
-      } else {
-        const auto j = std::lower_bound(add_keys_.begin(), add_keys_.end(), k) - add_keys_.begin();
-        add_keys_.erase(add_keys_.begin() + j);
-        add_pts_.erase(add_pts_.begin() + j);
-      }
-      check_overlay();
-    }
-  }
-  // Too many pending updates make the overlay slower than the walk it replaces, so the arrays are dropped.
-  void check_overlay() {
-    if (dead_.size() + add_keys_.size() > std::max<std::size_t>(256, size_ / 64)) drop_scan();
+    if constexpr (kScan) shortcut_.note_erase(p, size_);
   }
   static_assert(kLeafBit == 0x80000000u && kNil == 0xffffffffu, "count_all and report_all test the top bit");
   // Number of live level-0 leaves under root, with no read of the leaves themselves (the tag in the reference says
@@ -1019,42 +754,8 @@ class Compact32Impl {
   // buffer, each written unconditionally and counted only if it is real.
   void report_all(Ref root, std::size_t& count, std::vector<Point<D>>* out) const {
     if constexpr (kScan) {
-      // Two binary searches cost more than walking a small subtree, so only a cell that would hold at least
-      // kScanMin points on average, counting only the cells of its level that hold any point (scan_occ_), is answered
-      // from the arrays. Counting the whole domain instead (an even spread) gave the same rule for uniform points,
-      // but a set in a small corner of the domain, or a clustered one, never qualified: docs/findings.md, "NYC taxi".
       const auto h = mem_.known(root);
-      if (!scan_keys_.empty() &&
-          size_ >= kScanMin * scan_occ_[static_cast<std::size_t>(std::min<int>(h.k, kCoordBits))]) {
-        // The points under a cell are one run of the Morton order: the cell is [corner, corner + 2^k) on each axis.
-        const std::uint64_t lo_key = morton(h.corner);
-        const std::uint64_t hi_key = h.k >= 32 ? ~std::uint64_t{0} : lo_key + ((std::uint64_t{1} << (2 * h.k)) - 1);
-        const auto lo = std::lower_bound(scan_keys_.begin(), scan_keys_.end(), lo_key) - scan_keys_.begin();
-        const auto hi = std::upper_bound(scan_keys_.begin() + lo, scan_keys_.end(), hi_key) - scan_keys_.begin();
-        count += static_cast<std::size_t>(hi - lo);
-        auto d0 = dead_.begin(), d1 = dead_.begin();
-        if (!dead_.empty()) {
-          d0 = std::lower_bound(dead_.begin(), dead_.end(), static_cast<std::uint32_t>(lo));
-          d1 = std::lower_bound(d0, dead_.end(), static_cast<std::uint32_t>(hi));
-          count -= static_cast<std::size_t>(d1 - d0);
-        }
-        std::ptrdiff_t a0 = 0, a1 = 0;
-        if (!add_keys_.empty()) {
-          a0 = std::lower_bound(add_keys_.begin(), add_keys_.end(), lo_key) - add_keys_.begin();
-          a1 = std::upper_bound(add_keys_.begin() + a0, add_keys_.end(), hi_key) - add_keys_.begin();
-          count += static_cast<std::size_t>(a1 - a0);
-        }
-        if (out) {
-          auto from = lo;
-          for (auto t = d0; t != d1; ++t) {
-            out->insert(out->end(), scan_pts_.begin() + from, scan_pts_.begin() + *t);
-            from = *t + 1;
-          }
-          out->insert(out->end(), scan_pts_.begin() + from, scan_pts_.begin() + hi);
-          out->insert(out->end(), add_pts_.begin() + a0, add_pts_.begin() + a1);
-        }
-        return;
-      }
+      if (shortcut_.try_report(h.corner, h.k, size_, count, out)) return;
     }
     if (!out) {
       count_all(root, count);
@@ -1087,10 +788,11 @@ class Compact32Impl {
   // Tombstone trees: rebuilds from the live points once dead leaves exceed the configured fraction (see
   // set_rebuild_threshold). Called after the erase's trace has ended, because the rebuild is untraced.
   void maybe_rebuild() {
-    if (rebuild_dead_ >= 0 && ndead_ >= min_dead_ &&
-        static_cast<double>(ndead_) > rebuild_dead_ * static_cast<double>(ndead_ + size_)) {
-      ++auto_rebuilds_;
-      rebuild();
+    if constexpr (Tombstone) {
+      if (dead_state_.should_rebuild(size_)) {
+        dead_state_.note_rebuild();
+        rebuild();
+      }
     }
   }
 
@@ -1099,27 +801,21 @@ class Compact32Impl {
   std::mt19937_64 rng_;
   std::vector<Ref> roots_;  // roots_[i] is the root of level i
   std::size_t size_ = 0;
-  std::size_t ndead_ = 0;  // dead level-0 leaves still stored (tombstone trees)
-  double rebuild_dead_ = 0.5;
-  std::size_t min_dead_ = 16, auto_rebuilds_ = 0;
-  // The level-0 points in Morton order with their keys, made by bulk_build. They let report_all answer for a whole
-  // cell by two binary searches and a copy (D = 2, untraced trees only). Updates since the build are kept beside them
-  // (see note_insert) until there are too many, when the arrays are dropped.
+  // Dead-leaf count and rebuild policy (tombstone trees only).
+  [[no_unique_address]] std::conditional_t<Tombstone, TombstoneState, NoComponent> dead_state_;
+  // Whether the whole-cell shortcut is wanted (set_shortcut), and its arrays and update overlay (D = 2, untraced only).
   bool overlay_ = true;
-  std::array<std::size_t, kCoordBits + 1>
-      scan_occ_{};  // per level, the cells holding a point of scan_pts_ at the build
-  std::vector<std::uint64_t> scan_keys_;
-  std::vector<Point<D>> scan_pts_;
-  std::vector<std::uint32_t> dead_;      // indices into scan_keys_ of erased points, sorted
-  std::vector<std::uint64_t> add_keys_;  // inserted points, sorted by key
-  std::vector<Point<D>> add_pts_;
+  [[no_unique_address]] std::conditional_t<kScan, WholeCellShortcut<D>, NoComponent> shortcut_;
 };
 
+// compact32: everything in this file.
 template <int D, class Tracer = NullTracer>
 using Compact32SkipQuadtree = Compact32Impl<D, Tracer, false>;
+// tower32: compact32, relaid out in tower order after the build; what it adds is in tower32_quadtree.hpp.
 template <int D, class Tracer = NullTracer>
-using Tower32SkipQuadtree = Compact32Impl<D, Tracer, true>;  // compact32, relaid out in tower order after the build
-// tower32 whose erase marks the leaf dead instead of unlinking it; see the comment at the top of the file.
+using Tower32SkipQuadtree = Compact32Impl<D, Tracer, true>;
+// tombstone32: tower32 whose erase marks the leaf dead instead of unlinking it; what it adds is in
+// tombstone32_quadtree.hpp (the mark itself is `kDead` above).
 template <int D, class Tracer = NullTracer>
 using Tombstone32SkipQuadtree = Compact32Impl<D, Tracer, true, true>;
 

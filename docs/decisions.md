@@ -19,6 +19,28 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-01  tower32 and tombstone32 in their own files, as components of the compact32 class
+
+**Decided:** `compact32_quadtree.hpp` keeps the compact32 layout (node format, `Mem`, walk, insert and erase, query
+forwarders, `check_invariants`; 1,126 to 822 lines). What tower32 adds is in `tower32_quadtree.hpp` (401 lines):
+`TowerOrder` (`relayout`, `bulk_build` in tower order; a friend of the tree) and `WholeCellShortcut<D>` (the Morton
+arrays, the update overlay and `try_report` for a whole cell). What tombstone32 adds is in `tombstone32_quadtree.hpp`
+(49 lines): `TombstoneState` (dead count, rebuild threshold and decision). The tree holds each component only when
+its variant needs it (`[[no_unique_address]] std::conditional_t<..., Component, NoComponent>`). The one-bit erase and
+the revive stay visible in compact32's `insert` / `erase` (`if constexpr (Tombstone)`), and the dead-mark bit stays
+with `Ref`. No name or signature that bench, server or tests call changed. Plan:
+`docs/superpowers/plans/2026-12-01-split-compact32.md`.
+**Why:** the three variants were one 1,126-line class, so a reader could not see what tower32 and tombstone32 add;
+the owner wants one file per variant idea. Rejected: out-of-line member definitions of `Compact32Impl` in the new
+files, which splits the text but not the idea (the state would still live in the class, and every file would need the
+whole class to read).
+**Evidence:** after each of the three moves, 228 trace fingerprints match and `sqt_tests` passes; `make test` 8/8 and
+110 frontend tests; the shortcut still answers (`--mode kd`, clustered 100,000 points, `mismatch 0/50` on every row;
+side 0.1, eps 0.1, aspect 10: 866 ns on against 15,235 ns off). Speed on the PC after the split,
+`scripts/compare_speed.sh main 5 2` (median ns, main against the branch): every row within -3.6 to +2.1 percent
+except baseline range +5.8 (the open point of the entry below) and the faster tombstone32 range -7.7, tombstone32 nn
+-5.1, tower32 range -4.2.
+
 ## 2026-12-01  One algorithm, five layouts: the search code is shared across the variants (branch experiment/shared-algorithms)
 
 **What.** The paper's algorithms moved into `core/include/sqt/skip_algorithms.hpp` as function templates over a
