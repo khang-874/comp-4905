@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -77,6 +78,70 @@ inline Box<D> cell_box(const Point<D>& corner, int k) {
     b.hi[d] = b.lo[d] + (std::int64_t{1} << k) - 1;
   }
   return b;
+}
+
+// The box of quadrant q of the cell {corner, k} (k >= 1): the half-side cell whose index is q, bit d of q choosing
+// the upper half on axis d (the same numbering as `quadrant`).
+template <std::size_t D>
+inline Box<D> quadrant_box(const Point<D>& corner, int k, int q) {
+  const std::int64_t half = std::int64_t{1} << (k - 1);
+  Box<D> b;
+  for (std::size_t d = 0; d < D; ++d) {
+    b.lo[d] = static_cast<std::int64_t>(corner[d]) + ((q >> d) & 1) * half;
+    b.hi[d] = b.lo[d] + half - 1;
+  }
+  return b;
+}
+
+// A query region cut to the grid, as the two corner points a (low) and b (high) that locate_all searches for.
+// `empty` is true if nothing of the region lies on the grid; then a and b mean nothing.
+template <std::size_t D>
+struct Clipped {
+  Point<D> a, b;
+  bool empty;
+};
+
+// The box r cut to the grid [0, 2^32 - 1] on every axis.
+template <std::size_t D>
+inline Clipped<D> clip_box(const Box<D>& r) {
+  Clipped<D> c{};
+  c.empty = false;
+  for (std::size_t d = 0; d < D; ++d) {
+    std::int64_t lo = std::max<std::int64_t>(r.lo[d], 0), hi = std::min(r.hi[d], kCoordMax);
+    if (lo > hi) c.empty = true;
+    c.a[d] = static_cast<Coord>(lo);
+    c.b[d] = static_cast<Coord>(hi);
+  }
+  return c;
+}
+
+// The bounding box of the ball with centre c and radius r (grid points only), cut to the grid. Empty for r < 0.
+template <std::size_t D>
+inline Clipped<D> clip_ball(const Point<D>& c, double r) {
+  Clipped<D> k{};
+  k.empty = !(r >= 0);
+  for (std::size_t d = 0; d < D && !k.empty; ++d) {
+    const double lo = std::ceil(static_cast<double>(c[d]) - r), hi = std::floor(static_cast<double>(c[d]) + r);
+    const double clo = std::max(lo, 0.0), chi = std::min(hi, static_cast<double>(kCoordMax));
+    if (clo > chi) k.empty = true;
+    k.a[d] = static_cast<Coord>(clo);
+    k.b[d] = static_cast<Coord>(chi);
+  }
+  return k;
+}
+
+// The box r grown on every side by eps times its longest side (the paper's margin for reporting a cell whole).
+template <std::size_t D>
+inline Box<D> grown_box(const Box<D>& r, double eps) {
+  std::int64_t side = 0;
+  for (std::size_t d = 0; d < D; ++d) side = std::max(side, r.hi[d] - r.lo[d] + 1);
+  const auto margin = static_cast<std::int64_t>(eps * static_cast<double>(side));
+  Box<D> outer = r;
+  for (std::size_t d = 0; d < D; ++d) {
+    outer.lo[d] -= margin;
+    outer.hi[d] += margin;
+  }
+  return outer;
 }
 
 template <std::size_t D>

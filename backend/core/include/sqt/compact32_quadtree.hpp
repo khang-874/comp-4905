@@ -51,6 +51,7 @@
 #include "sqt/allocator.hpp"
 #include "sqt/compact_quadtree.hpp"
 #include "sqt/point.hpp"
+#include "sqt/skip_algorithms.hpp"
 #include "sqt/tracer.hpp"
 
 namespace sqt {
@@ -141,7 +142,7 @@ class Compact32Impl {
   bool contains(const Point<D>& p) {
     tr_->begin(Op::Locate);
     Ref path[kMaxLevels];
-    locate_all(p, p, path, nullptr);
+    locate_all(p, p, path);
     const Ref l = leaf_of(path[0], p);
     bool found = l != kNil && !is_dead(l);
     tr_->end();
@@ -155,7 +156,7 @@ class Compact32Impl {
     tr_->begin(Op::Insert);
     Ref path[kMaxLevels];
     Walk w;
-    locate_all(p, p, path, &w);
+    locate_all(p, p, path, w);
     if (const Ref old = leaf_of(path[0], p); old != kNil) {
       if constexpr (Tombstone) {
         if (is_dead(old)) {  // the leaf is still there: clear the mark. The point keeps the height it had.
@@ -193,7 +194,7 @@ class Compact32Impl {
     tr_->begin(Op::Erase);
     Ref path[kMaxLevels];
     Walk w;
-    locate_all(p, p, path, &w);
+    locate_all(p, p, path, w);
     if constexpr (Tombstone) {
       const Ref l = leaf_of(path[0], p);
       if (l == kNil || is_dead(l)) {
@@ -236,23 +237,11 @@ class Compact32Impl {
   std::size_t approx_range(const Box<D>& r, double eps, std::vector<Point<D>>* out = nullptr) {
     tr_->begin(Op::Range);
     std::size_t count = 0;
-    std::int64_t side = 0;
-    for (int d = 0; d < D; ++d) side = std::max(side, r.hi[d] - r.lo[d] + 1);
-    auto margin = static_cast<std::int64_t>(eps * static_cast<double>(side));
-    Box<D> outer = r;
-    Point<D> a, b;
-    bool empty = false;
-    for (int d = 0; d < D; ++d) {
-      outer.lo[d] -= margin;
-      outer.hi[d] += margin;
-      std::int64_t lo = std::max<std::int64_t>(r.lo[d], 0), hi = std::min(r.hi[d], kCoordMax);
-      if (lo > hi) empty = true;
-      a[d] = static_cast<Coord>(lo);
-      b[d] = static_cast<Coord>(hi);
-    }
+    const Box<D> outer = grown_box(r, eps);
+    const auto [a, b, empty] = clip_box(r);
     if (!empty) {
       Ref path[kMaxLevels];
-      locate_all(a, b, path, nullptr);
+      locate_all(a, b, path);
       range_visit(path[0], r, outer, count, out);
     }
     tr_->end();
@@ -263,19 +252,11 @@ class Compact32Impl {
   std::size_t approx_range_ball(const Point<D>& c, double r, double eps, std::vector<Point<D>>* out = nullptr) {
     tr_->begin(Op::Range);
     std::size_t count = 0;
-    Point<D> a, b;
-    bool empty = !(r >= 0);
-    for (int d = 0; d < D && !empty; ++d) {
-      const double lo = std::ceil(static_cast<double>(c[d]) - r), hi = std::floor(static_cast<double>(c[d]) + r);
-      const double clo = std::max(lo, 0.0), chi = std::min(hi, static_cast<double>(kCoordMax));
-      if (clo > chi) empty = true;
-      a[d] = static_cast<Coord>(clo);
-      b[d] = static_cast<Coord>(chi);
-    }
+    const auto [a, b, empty] = clip_ball(c, r);
     if (!empty) {
       const double grown = (1 + eps) * r;
       Ref path[kMaxLevels];
-      locate_all(a, b, path, nullptr);
+      locate_all(a, b, path);
       ball_visit(path[0], Ball{c, r * r, grown * grown}, count, out);
     }
     tr_->end();
@@ -330,7 +311,7 @@ class Compact32Impl {
       return std::nullopt;
     }
     Ref path[kMaxLevels];
-    locate_all(q, q, path, nullptr);
+    locate_all(q, q, path);
     Ref s = path[0];
     Point<D> best{};
     double best2 = std::numeric_limits<double>::infinity();
@@ -764,7 +745,16 @@ class Compact32Impl {
       Point<D> corner;
       int k;
       int nchild;
+      bool leaf() const { return k == 0; }
     };
+
+    // The layout's hooks for algo:: (skip_algorithms.hpp). A reference carries a leaf tag, so a leaf is known without
+    // loading it.
+    using Ref = Compact32Impl::Ref;
+    static constexpr bool kLeafTag = true;
+    static constexpr Ref nil() { return kNil; }
+    static constexpr bool is_nil(Ref r) { return r == kNil; }
+    static bool leaf_by_tag(Ref r) { return is_leaf(r); }
 
     explicit Mem(Tracer& tracer) : tr_(&tracer) {}
 
@@ -949,48 +939,23 @@ class Compact32Impl {
     return v;
   }
 
+  static_assert(algo::SkipLayout<Mem>);
+
   // --- search ----------------------------------------------------------------
-  // Deepest node reachable from n (within n's level) whose cell contains both a and b. n's head must already have
-  // been read. A leaf child ends the walk without being loaded: its tag says it has no cell to enter. With a Walk,
-  // every cell visited is recorded at `lvl`.
-  Ref descend(Ref n, const Point<D>& a, const Point<D>& b, Walk* w, int lvl) const {
-    if (w) {
-      w->len[lvl] = 1;
-      w->cell[lvl][0] = n;
-    }
-    for (;;) {
-      const int k = mem_.known(n).k;
-      int q = quadrant(a, k);
-      if (q != quadrant(b, k)) return n;
-      Ref c = mem_.child(n, q);
-      if (c == kNil || is_leaf(c)) return n;
-      const auto h = mem_.head(c);
-      if (!cell_contains(h.corner, h.k, a) || !cell_contains(h.corner, h.k, b)) return n;
-      n = c;
-      if (w) w->cell[lvl][w->len[lvl]++] = n;
-    }
+  // The search is the paper's, shared by every variant (skip_algorithms.hpp); these forward to it with this layout.
+  // path[i] = smallest interesting cell of level i containing both a and b.
+  void locate_all(const Point<D>& a, const Point<D>& b, Ref* path) const {
+    algo::locate_all<D>(mem_, roots_.back(), levels(), a, b, path);
   }
-
-  // path[i] = smallest interesting cell of level i containing both a and b. Follows `down` between levels, as in
-  // SkipQuadtree. With a Walk, also records every cell visited, which insert and erase use instead of parent links.
-  void locate_all(const Point<D>& a, const Point<D>& b, Ref* path, Walk* w) const {
-    Ref n = roots_.back();
-    mem_.head(n);
-    for (int lvl = levels() - 1;; --lvl) {
-      n = descend(n, a, b, w, lvl);
-      path[lvl] = n;
-      if (lvl == 0) break;
-      n = mem_.down(n);
-      mem_.head(n);
-    }
+  // The same, and records every cell visited in w, which insert and erase use instead of parent links.
+  void locate_all(const Point<D>& a, const Point<D>& b, Ref* path, Walk& w) const {
+    algo::locate_all<D>(mem_, roots_.back(), levels(), a, b, path, [&w](int lvl, int depth, Ref cell) {
+      w.cell[lvl][depth] = cell;
+      w.len[lvl] = depth + 1;
+    });
   }
-
   // The leaf holding p directly under n, or kNil.
-  Ref leaf_of(Ref n, const Point<D>& p) const {
-    Ref c = mem_.child(n, quadrant(p, mem_.known(n).k));
-    if (c == kNil || !is_leaf(c)) return kNil;
-    return mem_.corner(c) == p ? c : kNil;
-  }
+  Ref leaf_of(Ref n, const Point<D>& p) const { return algo::leaf_of<D>(mem_, n, p); }
 
   // --- update ----------------------------------------------------------------
   // Heads before the first tails, capped at the top level, as in SkipQuadtree.
@@ -1229,13 +1194,8 @@ class Compact32Impl {
   }
   void range_visit(Ref n, const Box<D>& r, const Box<D>& outer, std::size_t& count, std::vector<Point<D>>* out) const {
     const auto hn = mem_.known(n);
-    const std::int64_t half = std::int64_t{1} << (hn.k - 1);
     for (int q = 0; q < kFanout; ++q) {
-      Box<D> qb;
-      for (int d = 0; d < D; ++d) {
-        qb.lo[d] = static_cast<std::int64_t>(hn.corner[d]) + ((q >> d) & 1) * half;
-        qb.hi[d] = qb.lo[d] + half - 1;
-      }
+      const Box<D> qb = quadrant_box(hn.corner, hn.k, q);
       if (box_disjoint(qb, r)) continue;
       Ref c = mem_.child(n, q);
       if (c == kNil) continue;
@@ -1259,13 +1219,8 @@ class Compact32Impl {
 
   void ball_visit(Ref n, const Ball& b, std::size_t& count, std::vector<Point<D>>* out) const {
     const auto hn = mem_.known(n);
-    const std::int64_t half = std::int64_t{1} << (hn.k - 1);
     for (int q = 0; q < kFanout; ++q) {
-      Box<D> qb;
-      for (int d = 0; d < D; ++d) {
-        qb.lo[d] = static_cast<std::int64_t>(hn.corner[d]) + ((q >> d) & 1) * half;
-        qb.hi[d] = qb.lo[d] + half - 1;
-      }
+      const Box<D> qb = quadrant_box(hn.corner, hn.k, q);
       if (dist2(b.c, qb) > b.r2) continue;
       Ref ch = mem_.child(n, q);
       if (ch == kNil) continue;
@@ -1300,13 +1255,9 @@ class Compact32Impl {
     };
     std::array<Kid, kFanout> kids;
     int nk = 0;
-    const std::int64_t half = std::int64_t{1} << (hp.k - 1);
     for (int q = 0; q < kFanout; ++q) {
-      Box<D> qb;  // a quadrant that misses the ball holds only out-cells; they need no read
-      for (int d = 0; d < D; ++d) {
-        qb.lo[d] = static_cast<std::int64_t>(hp.corner[d]) + ((q >> d) & 1) * half;
-        qb.hi[d] = qb.lo[d] + half - 1;
-      }
+      const Box<D> qb =
+          quadrant_box(hp.corner, hp.k, q);  // a quadrant that misses the ball holds only out-cells; they need no read
       if (dist2(b.c, qb) > b.r2) continue;
       const Ref ch = mem_.child(p, q);
       if (ch == kNil || is_dead(ch)) continue;

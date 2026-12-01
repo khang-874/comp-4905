@@ -31,6 +31,7 @@
 
 #include "sqt/allocator.hpp"
 #include "sqt/point.hpp"
+#include "sqt/skip_algorithms.hpp"
 #include "sqt/tracer.hpp"
 
 namespace sqt {
@@ -168,20 +169,8 @@ class SkipQuadtree {
   std::size_t approx_range(const Box<D>& r, double eps, std::vector<Point<D>>* out = nullptr) {
     tr_->begin(Op::Range);
     std::size_t count = 0;
-    std::int64_t side = 0;
-    for (int d = 0; d < D; ++d) side = std::max(side, r.hi[d] - r.lo[d] + 1);
-    auto margin = static_cast<std::int64_t>(eps * static_cast<double>(side));
-    Box<D> outer = r;
-    Point<D> a, b;
-    bool empty = false;
-    for (int d = 0; d < D; ++d) {
-      outer.lo[d] -= margin;
-      outer.hi[d] += margin;
-      std::int64_t lo = std::max<std::int64_t>(r.lo[d], 0), hi = std::min(r.hi[d], kCoordMax);
-      if (lo > hi) empty = true;
-      a[d] = static_cast<Coord>(lo);
-      b[d] = static_cast<Coord>(hi);
-    }
+    const Box<D> outer = grown_box(r, eps);
+    const auto [a, b, empty] = clip_box(r);
     if (!empty) {
       Node* path[kMaxLevels];
       locate_all(a, b, path);
@@ -202,15 +191,7 @@ class SkipQuadtree {
   std::size_t approx_range_ball(const Point<D>& c, double r, double eps, std::vector<Point<D>>* out = nullptr) {
     tr_->begin(Op::Range);
     std::size_t count = 0;
-    Point<D> a, b;
-    bool empty = !(r >= 0);
-    for (int d = 0; d < D && !empty; ++d) {
-      const double lo = std::ceil(static_cast<double>(c[d]) - r), hi = std::floor(static_cast<double>(c[d]) + r);
-      const double clo = std::max(lo, 0.0), chi = std::min(hi, static_cast<double>(kCoordMax));
-      if (clo > chi) empty = true;
-      a[d] = static_cast<Coord>(clo);
-      b[d] = static_cast<Coord>(chi);
-    }
+    const auto [a, b, empty] = clip_ball(c, r);
     if (!empty) {
       const double grown = (1 + eps) * r;
       Node* path[kMaxLevels];
@@ -387,6 +368,14 @@ class SkipQuadtree {
   // The only code that touches node fields. Each method reports what it reads or writes to the tracer.
   class Mem {
    public:
+    // The layout's hooks for algo:: (skip_algorithms.hpp). A reference is a pointer, with no tag: a node is known to be
+    // a leaf only from the head read.
+    using Ref = Node*;
+    static constexpr bool kLeafTag = false;
+    static constexpr Ref nil() { return nullptr; }
+    static constexpr bool is_nil(Ref r) { return r == nullptr; }
+    static constexpr bool leaf_by_tag(Ref) { return false; }
+
     Mem(NodeAllocator& alloc, Tracer& tracer) : alloc_(&alloc), tr_(&tracer) {}
 
     // Reads corner, k, level, nchild and id: everything before `parent`.
@@ -477,47 +466,18 @@ class SkipQuadtree {
     std::uint32_t next_id_ = 0;
   };
 
+  static_assert(algo::SkipLayout<Mem>);
+
   // --- search ----------------------------------------------------------------
-  // A cell is "interesting" if its points fall in at least two quadrants; only those (and leaves) are stored.
-  // `descend` stops at the last stored cell that still contains the whole query (a and b), so a point query
-  // (a == b) ends at the cell whose child slot for p is the only place p can be.
-  // Deepest node reachable from n (within n's level) whose cell contains both
-  // a and b. n's head must already have been read.
-  Node* descend(Node* n, const Point<D>& a, const Point<D>& b) const {
-    for (;;) {
-      const int k = mem_.known(n).k;
-      int q = quadrant(a, k);
-      if (q != quadrant(b, k)) return n;
-      Node* c = mem_.child(n, q);
-      if (!c) return n;
-      const Head& h = mem_.head(c);
-      if (h.leaf() || !cell_contains(h.corner, h.k, a) || !cell_contains(h.corner, h.k, b)) return n;
-      n = c;
-    }
-  }
-
-  // path[i] = smallest interesting cell of level i containing both a and b.
-  // Starts at the top root and, after each level, follows `down` to the same cell one level lower, so the search
-  // on level i starts next to the answer instead of at the root. path must hold levels() entries.
+  // A cell is "interesting" if its points fall in at least two quadrants; only those (and leaves) are stored. The
+  // search itself is the paper's, shared by every variant (skip_algorithms.hpp); these forward to it with this
+  // layout.
+  // path[i] = smallest interesting cell of level i containing both a and b. path must hold levels() entries.
   void locate_all(const Point<D>& a, const Point<D>& b, Node** path) const {
-    Node* n = roots_.back();
-    mem_.head(n);
-    for (int lvl = levels() - 1;; --lvl) {
-      n = descend(n, a, b);
-      path[lvl] = n;
-      if (lvl == 0) break;
-      n = mem_.down(n);
-      mem_.head(n);
-    }
+    algo::locate_all<D>(mem_, roots_.back(), levels(), a, b, path);
   }
-
   // The leaf holding p directly under n, or null.
-  Node* leaf_of(Node* n, const Point<D>& p) const {
-    Node* c = mem_.child(n, quadrant(p, mem_.known(n).k));
-    if (!c) return nullptr;
-    const Head& h = mem_.head(c);
-    return h.leaf() && h.corner == p ? c : nullptr;
-  }
+  Node* leaf_of(Node* n, const Point<D>& p) const { return algo::leaf_of<D>(mem_, n, p); }
 
   // --- update ----------------------------------------------------------------
   // Number of fair coin flips that come up heads before the first tails (countr_one of random bits), so a point
@@ -604,13 +564,8 @@ class SkipQuadtree {
   void range_visit(Node* n, const Box<D>& r, const Box<D>& outer, std::size_t& count,
                    std::vector<Point<D>>* out) const {
     const Head& hn = mem_.known(n);
-    const std::int64_t half = std::int64_t{1} << (hn.k - 1);
     for (int q = 0; q < kFanout; ++q) {
-      Box<D> qb;
-      for (int d = 0; d < D; ++d) {
-        qb.lo[d] = static_cast<std::int64_t>(hn.corner[d]) + ((q >> d) & 1) * half;
-        qb.hi[d] = qb.lo[d] + half - 1;
-      }
+      const Box<D> qb = quadrant_box(hn.corner, hn.k, q);
       if (box_disjoint(qb, r)) continue;
       Node* c = mem_.child(n, q);
       if (!c) continue;
@@ -632,13 +587,8 @@ class SkipQuadtree {
   void ball_visit(Node* n, const Point<D>& c, double r2, double outer2, std::size_t& count,
                   std::vector<Point<D>>* out) const {
     const Head& hn = mem_.known(n);
-    const std::int64_t half = std::int64_t{1} << (hn.k - 1);
     for (int q = 0; q < kFanout; ++q) {
-      Box<D> qb;
-      for (int d = 0; d < D; ++d) {
-        qb.lo[d] = static_cast<std::int64_t>(hn.corner[d]) + ((q >> d) & 1) * half;
-        qb.hi[d] = qb.lo[d] + half - 1;
-      }
+      const Box<D> qb = quadrant_box(hn.corner, hn.k, q);
       if (dist2(c, qb) > r2) continue;
       Node* ch = mem_.child(n, q);
       if (!ch) continue;
@@ -677,14 +627,9 @@ class SkipQuadtree {
     const Box<D> pb = cell_box(hp.corner, hp.k);
     std::array<Kid, kFanout> kids;
     int nk = 0;
-    const std::int64_t half = std::int64_t{1} << (hp.k - 1);
     for (int q = 0; q < kFanout; ++q) {
       // A quadrant that misses the ball holds only out-cells; they need no read.
-      Box<D> qb;
-      for (int d = 0; d < D; ++d) {
-        qb.lo[d] = static_cast<std::int64_t>(hp.corner[d]) + ((q >> d) & 1) * half;
-        qb.hi[d] = qb.lo[d] + half - 1;
-      }
+      const Box<D> qb = quadrant_box(hp.corner, hp.k, q);
       if (dist2(b.c, qb) > b.r2) continue;
       Node* ch = mem_.child(p, q);
       if (!ch) continue;
