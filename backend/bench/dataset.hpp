@@ -44,9 +44,12 @@ DatasetReport import_csv(std::istream& in, std::ostream& out, std::size_t min_di
 // Describes a file already in the stored form, without converting it. Throws DatasetError when it cannot be read.
 DatasetReport describe_stored(const std::string& path);
 
-// The number of columns (2 or 3) of the first data line of a CSV file: its dimension. Throws DatasetError when the file
+// The number of columns of the first data line of a CSV file (not limited to 2 or 3). Throws DatasetError when the file
 // cannot be read or has no data line.
 int csv_columns(const std::string& path);
+
+// "" when the file has 2 or 3 columns and that equals `dim`; otherwise why a run of it as `dim`D is refused.
+std::string csv_dim_error(const std::string& path, int dim);
 
 std::string sha256_hex(const std::string& bytes);
 
@@ -65,8 +68,8 @@ std::vector<DatasetInfo> list_datasets(const std::string& data_dir);
 DatasetInfo find_dataset(const std::string& data_dir, const std::string& name);
 
 // Checks `name` ([A-Za-z0-9_.-], 1 to 64 characters, not starting with a dot, ".csv" appended when missing, not taken
-// by an upload or a preset), imports `in` into data_dir/uploads/<name> and returns it. Nothing is left behind when the
-// import fails.
+// by an upload or a preset), imports `in` into data_dir/uploads/<name> and returns it, with the import's report (rows
+// read, repeats dropped, the file's own lo/hi). Nothing is left behind when the import fails.
 DatasetInfo store_upload(const std::string& data_dir, const std::string& name, std::istream& in);
 
 }  // namespace sqt

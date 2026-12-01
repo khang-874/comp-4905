@@ -261,9 +261,19 @@ int csv_columns(const std::string& path) {
     const auto v = fields(line);
     double x;
     if (v.empty() || v[0][0] == '#' || !parse_number(v[0], x)) continue;
-    return v.size() >= 3 ? 3 : 2;
+    return static_cast<int>(v.size());
   }
   throw DatasetError(path + " has no data lines");
+}
+
+std::string csv_dim_error(const std::string& path, int dim) {
+  const int cols = csv_columns(path);
+  if (cols != 2 && cols != 3)
+    return "the data set has " + std::to_string(cols) + " columns; a point file has 2 (x, y) or 3 (x, y, z)";
+  if (cols != dim)
+    return "the data set is " + std::to_string(cols) + "D; run it as " + std::to_string(cols) +
+           "D (a 3D file is never projected onto 2D, and a 2D file is not lifted)";
+  return "";
 }
 
 namespace fs = std::filesystem;
@@ -297,7 +307,7 @@ std::vector<DatasetInfo> csv_files(const fs::path& dir, const std::string& sourc
   std::vector<DatasetInfo> out;
   std::error_code ec;
   for (const auto& e : fs::directory_iterator(dir, ec)) {
-    if (!e.is_regular_file() || e.path().extension() != ".csv") continue;
+    if (!e.is_regular_file() || e.path().extension() != ".csv" || e.path().filename().string()[0] == '.') continue;
     try {
       out.push_back({e.path().filename().string(), source, e.path().string(), describe_cached(e.path())});
     } catch (const DatasetError&) {  // not in the stored form: not listed
@@ -334,25 +344,28 @@ DatasetInfo store_upload(const std::string& data_dir, const std::string& name_in
     throw DatasetError("the name must be 1 to 64 letters, digits, '.', '_' or '-', and not start with a dot");
   const std::string name =
       name_in.size() > 4 && name_in.compare(name_in.size() - 4, 4, ".csv") == 0 ? name_in : name_in + ".csv";
-  if (name.size() > 68) throw DatasetError("the name is too long (64 characters at most)");
+  if (name.size() > 64)
+    throw DatasetError("the name is too long: 60 characters at most before \".csv\" (64 with it)");
   for (const auto& d : list_datasets(data_dir))
     if (d.name == name) throw DatasetError("a data set called " + name + " exists already; pick another name");
   const fs::path dir = fs::path(data_dir) / "uploads";
   std::error_code ec;
   fs::create_directories(dir, ec);
   if (ec) throw DatasetError("cannot create " + dir.string());
-  const fs::path tmp = dir / (".tmp-" + name), target = dir / name;
+  const fs::path tmp = dir / (".tmp-" + name + ".part"), target = dir / name;
+  DatasetReport rep;
   try {
     std::ofstream out(tmp, std::ios::binary);
     if (!out) throw DatasetError("cannot write " + tmp.string());
-    import_csv(in, out);
+    rep = import_csv(in, out);
     out.close();
     fs::rename(tmp, target);
   } catch (...) {
     fs::remove(tmp, ec);
     throw;
   }
-  return {name, "upload", target.string(), describe_cached(target)};
+  // The import's own report: repeated rows dropped, rows read and the bounding box in the file's units.
+  return {name, "upload", target.string(), rep};
 }
 
 }  // namespace sqt

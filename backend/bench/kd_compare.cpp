@@ -730,12 +730,9 @@ json run_kd_dim(const RunConfig& cfg, int pin_cpu) {
 
 json run_kd(const RunConfig& cfg, int pin_cpu) {
   if (cfg.dist == "csv") {
-    // A file's dimension is its number of columns. Reading a 3D file as 2D would drop z, which changes the density
-    // of the points and makes the comparison with PCL unfair, so it is refused.
-    const int cols = csv_columns(cfg.csv);
-    if (cols != cfg.dim)
-      throw std::invalid_argument("the data set is " + std::to_string(cols) + "D; run it as " + std::to_string(cols) +
-                                  "D (a 3D file is never projected onto 2D)");
+    // A 3D file read as 2D would drop z and change the density of the points, so a mismatch is refused.
+    const std::string err = csv_dim_error(cfg.csv, cfg.dim);
+    if (!err.empty()) throw std::invalid_argument(err);
   }
   return cfg.dim == 3 ? run_kd_dim<3>(cfg, pin_cpu) : run_kd_dim<2>(cfg, pin_cpu);
 }

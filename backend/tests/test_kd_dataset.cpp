@@ -119,6 +119,10 @@ int main() {
       refused = std::string(e.what()).find("3D") != std::string::npos;
     }
     CHECK(refused);
+    CHECK(!validate(bad).empty());  // every mode refuses it, not only run_kd
+    RunConfig lifted = cfg;         // a 2D file with dim 3
+    lifted.dim = 3;
+    CHECK(!validate(lifted).empty());
 
     // generated 3D points, with PCL
     RunConfig g3;

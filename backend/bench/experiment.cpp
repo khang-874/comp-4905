@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "dataset.hpp"
 #include "perf_counters.hpp"
 #include "sqt/compact32_quadtree.hpp"
 #include "sqt/compact_quadtree.hpp"
@@ -69,6 +70,14 @@ std::string validate(const RunConfig& cfg) {
     return "unknown distribution: " + cfg.dist;
   if (cfg.dist == "csv" && cfg.csv.empty()) return "dist csv needs a file";
   if (cfg.dim != 2 && cfg.dim != 3) return "dim must be 2 or 3";
+  if (cfg.dist == "csv") {
+    try {
+      const std::string err = csv_dim_error(cfg.csv, cfg.dim);
+      if (!err.empty()) return err;
+    } catch (const std::exception& e) {
+      return e.what();
+    }
+  }
   if (!(cfg.warmup_frac >= 0 && cfg.warmup_frac < 1)) return "warmup_frac must be at least 0 and below 1";
   if (cfg.alloc != "malloc" && cfg.alloc != "arena" && cfg.alloc != "scatter") return "unknown allocator: " + cfg.alloc;
   if (cfg.variant != "baseline" && cfg.variant != "compact" && cfg.variant != "compact32" && cfg.variant != "tower32" &&

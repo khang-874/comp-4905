@@ -76,10 +76,20 @@ was no longer inlined into the erase loop, so it is marked `SQT_HOT_INLINE` (`[[
   million). The recursive `report_all` is now out of line where the old member was inlined into `range_visit`. Tried
   and dropped, as they gained nothing measurable: always-inline on `grown_box` / `clip_box`, on the `SubtreeReport`
   functor, and passing the fixed arguments of `range_visit` as one struct (1,255 to 1,242 ns). The compact trees'
-  range is not affected (tower32 range is 3 to 5 percent faster on the branch). Before merging, the owner decides
-  whether a 6 percent slower baseline range is acceptable: the baseline is the reference that speedups are measured
-  against, so a merged branch makes tower32's range speedup over the baseline look about 6 percent larger than on
-  main.
+  range is not affected (tower32 range is 3 to 5 percent faster on the branch). The owner accepted it (2026-12-01):
+  the baseline is the reference that speedups are measured against, so on the merged branch tower32's range speedup
+  over the baseline looks about 6 percent larger than on main; say so wherever a range speedup is quoted.
+- **Why baseline range is slower** (investigation 2026-12-01, `perf stat` and `perf record -e instructions:u` on
+  `sqt_bench --mode hw --n 100000 --dist uniform --alloc arena --variant baseline --op range --queries 100000
+  --repeats 3 --pin 2`, main fbfe5ba against branch f9da319): not the cache (L1d misses 96 against 94, LLC and dTLB
+  equal) and not branch prediction (23.2 against 23.4 million misses), but about 6 percent more instructions (1,609
+  against 1,707 million) and branches. Two mechanical causes, about 100 million instructions together: (1) on main GCC
+  inlined the member `report_all` into `range_visit`; the shared `algo::report_all`, reached through the `SubtreeReport`
+  hook, is a separate call, paid on nearly every whole cell (most hold one to four leaves); (2) the shared walk copies
+  each leaf's point (`const Point<D> pt = m.point(c)`, `skip_algorithms.hpp`) where main read it in place. Removing both
+  in an experiment brought the instructions back to 1,654 million but not the time (still about +8 percent), so the
+  rest is code placement (alignment, instruction fetch) of the changed function structure, not work done; it was not
+  isolated further. Neither change was kept: the copy fix alone gave about 1.5 percent, within noise.
 
 ## 2026-11-30  No van Emde Boas variant; the cache bound of tower32 is proved instead
 

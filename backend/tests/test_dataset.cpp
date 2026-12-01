@@ -231,6 +231,38 @@ int main() {
     // names that must not write anything
     for (const char* bad : {"../x", "a/b", "", "..", ".hidden", "a b", "x\\y"}) CHECK(!store_error(bad, big).empty());
     CHECK(!store_error(std::string(65, 'a'), big).empty());
+    {  // never uploaded but not findable: a 62-character stem is refused, a 60-character one can be found
+      CHECK(!store_error(std::string(62, 'b'), big).empty());
+      CHECK(count_files() == 2);
+      const std::string stem(60, 'c');
+      CHECK(store(stem, big).name.size() == 64);
+      CHECK(find_dataset(d, stem + ".csv").name == stem + ".csv");
+      fs::remove(dir / "uploads" / (stem + ".csv"));
+    }
+    {  // a leftover temporary file or a hidden .csv is not listed
+      std::ofstream(dir / "uploads" / ".tmp-x.csv.part") << "junk";
+      std::ofstream(dir / "uploads" / ".hidden.csv") << "junk";
+      CHECK(list_datasets(d).size() == 2);
+      fs::remove(dir / "uploads" / ".tmp-x.csv.part");
+      fs::remove(dir / "uploads" / ".hidden.csv");
+    }
+    {  // the upload answers with the import's numbers: repeats dropped, the file's own box
+      std::string dup = big + "0,0\n1,1\n";
+      auto r = store("dups", dup).report;
+      CHECK(r.lines == 3002 && r.duplicates == 2 && r.distinct == 3000);
+      CHECK(r.lo[0] == 0 && r.hi[0] == 2999);
+      fs::remove(dir / "uploads" / "dups.csv");
+    }
+    {  // column counts
+      const std::string f4 = (dir / "four.txt").string(), f2 = (dir / "two.txt").string();
+      std::ofstream(f4) << "1,2,3,4\n5,6,7,8\n";
+      std::ofstream(f2) << "1,2\n3,4\n";
+      CHECK(csv_columns(f4) == 4);
+      CHECK(!csv_dim_error(f4, 2).empty() && !csv_dim_error(f4, 3).empty());
+      CHECK(csv_dim_error(f2, 2).empty() && !csv_dim_error(f2, 3).empty());
+      fs::remove(f4);
+      fs::remove(f2);
+    }
     CHECK(!store_error("mine", big).empty());  // already there
     CHECK(count_files() == 2);
     CHECK(!fs::exists(dir / "x") && !fs::exists(dir.parent_path() / "x"));

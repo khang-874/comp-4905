@@ -221,6 +221,7 @@ void report_all(const L& m, typename L::Ref n, std::size_t& count, std::vector<P
 struct SubtreeReport {
   template <class L, std::size_t D>
   void operator()(const L& m, typename L::Ref n, std::size_t& count, std::vector<Point<D>>* out) const {
+    static_assert(!L::kHasDead, "report_all ignores dead marks: a layout with them must pass its own whole()");
     report_all<D>(m, n, count, out);
   }
 };

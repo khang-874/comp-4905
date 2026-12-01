@@ -116,7 +116,7 @@ fields and refused), `name` is the name to keep it under (1 to 64 letters, digit
 `.csv` is added). Accepted: CSV text with comma, space or tab separators, an optional header line, two numeric columns
 (x, y) or three (x, y, z; the first line of data says which, and every line must match), at least 2,000 distinct points, at most 200 MB. The server removes repeated points, shuffles the rows with a fixed
 seed, maps the coordinates onto the 2^32 grid with one scale for all axes, and writes the stored form (`# sqt-grid
-4294967296`, then `x,y` or `x,y,z` per line). Answers with the same object as `GET`, or 400 `{ "error": ... }` naming the first bad
+4294967296`, then `x,y` or `x,y,z` per line). Answers with the same object as `GET`, except that it describes the import: `rows` is the data lines read, `duplicates` the repeated points dropped (`rows - duplicates = distinct`), and `lo`, `hi` are the bounding box in the file's own units (a later `GET` shows grid units). The stored name (with `.csv`) is at most 64 characters, so a stem of at most 60. Or 400 `{ "error": ... }` naming the first bad
 line, or the name taken (a name is never overwritten). A line with another column count than the first is refused, naming the line.
 
 ### `GET /api/results`, `GET /api/results/<name>.json`
