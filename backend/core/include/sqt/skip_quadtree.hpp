@@ -388,11 +388,12 @@ class SkipQuadtree {
   // search itself is the paper's, shared by every variant (skip_algorithms.hpp); these forward to it with this
   // layout.
   // path[i] = smallest interesting cell of level i containing both a and b. path must hold levels() entries.
-  void locate_all(const Point<D>& a, const Point<D>& b, Node** path) const {
+  // Inlined so a point query (a and b the same point) is folded into one quadrant computation per step.
+  SQT_HOT_INLINE void locate_all(const Point<D>& a, const Point<D>& b, Node** path) const {
     algo::locate_all<D>(mem_, roots_.back(), levels(), a, b, path);
   }
   // The leaf holding p directly under n, or null.
-  Node* leaf_of(Node* n, const Point<D>& p) const { return algo::leaf_of<D>(mem_, n, p); }
+  SQT_HOT_INLINE Node* leaf_of(Node* n, const Point<D>& p) const { return algo::leaf_of<D>(mem_, n, p); }
 
   // --- update ----------------------------------------------------------------
   // Inserts p into one level. n is the deepest stored cell of level lvl containing p, found by locate_all.

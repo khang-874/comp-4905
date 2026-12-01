@@ -36,15 +36,28 @@ the parent-versus-walk difference would hide behind hooks). Both rejected for re
 traced access moved and the simulated results stand; ctest 8/8; the whole-cell shortcut still answers large boxes
 (clustered 100,000 points, side 0.1: 3,970 ns on, 13,107 off). Tree files: 716 to 448, 834 to 565 and 1,367 to
 1,126 lines; the shared header is about 545.
-**Speed.** `scripts/compare_speed.sh 0fe27d3 3 3` in the development sandbox (desktop running, 100,000 uniform
-points, five variants, five operations, three alternating rounds): every row within -3.1 to +3.5 percent, which is the
-noise between rounds there. A first run had erase 6 to 9 percent slower in the compact32 family; callgrind showed the
-shared `leaf_of` was no longer inlined into the erase loop (it runs once per skip level), so it is marked
-`SQT_HOT_INLINE` (`[[gnu::always_inline]]`); after that erase is -1 percent and the instructions of an erase run fell
-below the old code's (208.5 against 214.6 million). Two things to confirm on the PC before merging: baseline range
-(+3.5 and +4.4 percent in two runs) and the hardware L1 misses of nearest neighbour, which rose in the compact trees
-(tower32 46.2 to 50.5) while the traced node accesses are identical, so the extra misses are outside the tree (most
-likely the search's priority queue); time did not rise.
+**Speed.** In the sandbox a first run had erase 6 to 9 percent slower in the compact32 family: the shared `leaf_of`
+was no longer inlined into the erase loop, so it is marked `SQT_HOT_INLINE` (`[[gnu::always_inline]]`). On the PC
+(`khang-tran-pc`, i5-10500, `performance` governor, nothing else running), `scripts/compare_speed.sh main 5 2`
+(100,000 uniform points, five alternating rounds, CPU 2; medians, ns per operation, main against the branch):
+- compact, compact32, tower32, tombstone32: every row within -3.2 to +2.3 percent, except tombstone32 range at
+  -6.3 percent (faster). Nearest neighbour L1 misses did not rise on the PC (tower32 48.0 against 47.3); the sandbox
+  rise was noise.
+- baseline: slower on all five operations, with the same L1 misses: locate +8.7, erase +6.6, range +6.0, insert +4.8,
+  nn +3.5 percent. Cause: the shared `descend` / `locate_all` were compiled as a separate function for the baseline
+  (`perf`: 71 percent of locate samples), so a point query (both corners the same point) no longer folded into one
+  quadrant computation per step as the old member did (instructions of a locate run 765 million on main, 1,004
+  million on the branch). Fix: `SQT_HOT_INLINE` on `algo::descend`, `algo::locate_all` and the baseline's member
+  `locate_all` and `leaf_of`. After it (5 alternating rounds): locate 335 against 340 ns (+2 percent), erase 442 against
+  444 (+0.5); traced accesses unchanged (228 fingerprints).
+- **Left:** baseline range is still about 6 percent slower (1,155 against 1,234 ns; instructions 1,597 against 1,689
+  million). The recursive `report_all` is now out of line where the old member was inlined into `range_visit`. Tried
+  and dropped, as they gained nothing measurable: always-inline on `grown_box` / `clip_box`, on the `SubtreeReport`
+  functor, and passing the fixed arguments of `range_visit` as one struct (1,255 to 1,242 ns). The compact trees'
+  range is not affected (tower32 range is 3 to 5 percent faster on the branch). Before merging, the owner decides
+  whether a 6 percent slower baseline range is acceptable: the baseline is the reference that speedups are measured
+  against, so a merged branch makes tower32's range speedup over the baseline look about 6 percent larger than on
+  main.
 
 ## 2026-11-30  No van Emde Boas variant; the cache bound of tower32 is proved instead
 

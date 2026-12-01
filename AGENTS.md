@@ -121,6 +121,33 @@ scripts/                   small checks run by `make test` (`check_results.py`, 
 - Write one result file per command (the file is written at the end), and wait one second between commands so two
   files do not get the same name.
 
+## Delegating to cheaper models (Claude Code)
+
+The owner runs the main session on the most capable (and most expensive) model. Use it to plan, decide, review and
+write findings; hand the routine work to subagents on cheaper models with the Agent tool's `model` option. This
+section is the owner's standing request to spawn them, so it overrides any default of not spawning.
+
+| Work | Who | Model |
+|---|---|---|
+| Plans, design choices, entries in `decisions.md` and `findings.md`, reading a measurement, the final review of a diff | main session | as set |
+| Finding code or facts across many files ("where is X called", "which docs mention Y") | `Explore` agent | `haiku` |
+| A mechanical edit with a precise brief: move code between files, rename, update docs and tables to match code, add a test case to an existing loop, fix lint | `general-purpose` agent | `sonnet` |
+| Running a command and summarising its output (a build, `make test`, one benchmark command) | `general-purpose` agent | `haiku` |
+| An edit that needs judgement about the tree's algorithms, the tracer or a measurement method | main session, or `sonnet` with the main session reviewing every line | |
+
+- **Write a self-contained brief.** A subagent starts cold. Give it the files, what to change, the rules that apply
+  (by section of this file), the checks to run and what "done" means, and ask for a short report: what changed, the
+  checks' output, anything it was unsure of.
+- **Keep for the main session:** anything in `results/`, commits and pushes, answering the owner, and deciding what a
+  number means. A subagent's report is a claim; read the diff (`git diff`) and run the deciding check (for example
+  `make test` or the trace fingerprints) yourself before saying the work is done.
+- **One writer per file.** Agents that edit run one after another, or in parallel only on disjoint files, each with
+  `isolation: "worktree"`.
+- **Not during a speed measurement.** Compiling or testing while `scripts/compare_speed.sh` or a `--mode hw` run is
+  going disturbs the timings; wait for it to finish.
+- Small jobs (one file, a few lines) are cheaper done directly than briefed; delegate when the work is long or the
+  output is large.
+
 ## Adding a tree variant
 
 See `docs/architecture.md`, "Adding a variant". In short: same public operations and tracer calls, a name checked in

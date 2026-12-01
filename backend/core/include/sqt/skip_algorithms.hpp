@@ -137,8 +137,8 @@ struct NoVisit {
 // cell whose child slot for p is the only place p can be. A child that is a leaf, or whose cell does not contain
 // both corners, ends the walk. `visit(level, depth, cell)` is called for n (depth 0) and for each cell entered.
 template <std::size_t D, SkipLayout L, class OnVisit>
-typename L::Ref descend(const L& m, typename L::Ref n, const Point<D>& a, const Point<D>& b, OnVisit&& visit,
-                        int level) {
+SQT_HOT_INLINE typename L::Ref descend(const L& m, typename L::Ref n, const Point<D>& a, const Point<D>& b,
+                                       OnVisit&& visit, int level) {
   int depth = 0;
   visit(level, depth, n);
   for (;;) {
@@ -159,8 +159,8 @@ typename L::Ref descend(const L& m, typename L::Ref n, const Point<D>& a, const 
 // (levels - 1), and after each level follows `down` to the same cell one level lower, so the search on level i starts
 // next to the answer instead of at the root. path must hold `levels` entries.
 template <std::size_t D, SkipLayout L, class OnVisit = NoVisit>
-void locate_all(const L& m, typename L::Ref top, int levels, const Point<D>& a, const Point<D>& b,
-                typename L::Ref* path, OnVisit&& visit = {}) {
+SQT_HOT_INLINE void locate_all(const L& m, typename L::Ref top, int levels, const Point<D>& a, const Point<D>& b,
+                               typename L::Ref* path, OnVisit&& visit = {}) {
   typename L::Ref n = top;
   m.head(n);
   for (int lvl = levels - 1;; --lvl) {
