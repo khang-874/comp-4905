@@ -22,10 +22,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <queue>
 #include <random>
 #include <string>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -117,7 +115,7 @@ class SkipQuadtree {
       tr_->end();
       return false;
     }
-    int h = random_height();
+    int h = algo::random_height<kMaxLevels>(rng_);
     while (levels() <= h) {
       Node* r = mem_.new_node(Point<D>{}, kCoordBits, levels());
       mem_.init_down(r, roots_.back());
@@ -140,20 +138,11 @@ class SkipQuadtree {
       tr_->end();
       return false;
     }
-    // Top down, so no `down` pointer ever refers to a freed node.
-    for (int lvl = levels() - 1; lvl >= 0; --lvl) {
-      Node* n = path[lvl];
-      Node* c = leaf_of(n, p);
-      if (!c) continue;
-      mem_.set_child(n, quadrant(p, mem_.known(n).k), nullptr);
-      mem_.add_nchild(n, -1);
-      mem_.free_node(c);
-      if (mem_.known(n).nchild == 1 && mem_.parent(n)) splice(n);
-    }
-    while (levels() > 1 && mem_.head(roots_.back()).nchild == 0) {
-      mem_.free_node(roots_.back());
-      roots_.pop_back();
-    }
+    // Top down, a cell left with one child is spliced out unless it is a root, which has no parent.
+    algo::unlink_leaf<D>(
+        mem_, levels(), path, p, [this](Node* n, int) { return mem_.parent(n) != nullptr; },
+        [this](Node* n, int) { return mem_.parent(n); });
+    algo::drop_empty_levels(mem_, roots_);
     --size_;
     tr_->end();
     return true;
@@ -168,14 +157,7 @@ class SkipQuadtree {
   // level 0 directly instead of jumping between critical squares.
   std::size_t approx_range(const Box<D>& r, double eps, std::vector<Point<D>>* out = nullptr) {
     tr_->begin(Op::Range);
-    std::size_t count = 0;
-    const Box<D> outer = grown_box(r, eps);
-    const auto [a, b, empty] = clip_box(r);
-    if (!empty) {
-      Node* path[kMaxLevels];
-      locate_all(a, b, path);
-      range_visit(path[0], r, outer, count, out);
-    }
+    const std::size_t count = algo::approx_range<D>(mem_, roots_.back(), levels(), r, eps, out);
     tr_->end();
     return count;
   }
@@ -190,14 +172,7 @@ class SkipQuadtree {
   // critical-square search over the skip levels is not implemented here.
   std::size_t approx_range_ball(const Point<D>& c, double r, double eps, std::vector<Point<D>>* out = nullptr) {
     tr_->begin(Op::Range);
-    std::size_t count = 0;
-    const auto [a, b, empty] = clip_ball(c, r);
-    if (!empty) {
-      const double grown = (1 + eps) * r;
-      Node* path[kMaxLevels];
-      locate_all(a, b, path);
-      ball_visit(path[0], c, r * r, grown * grown, count, out);
-    }
+    const std::size_t count = algo::approx_range_ball<D>(mem_, roots_.back(), levels(), c, r, eps, out);
     tr_->end();
     return count;
   }
@@ -216,37 +191,8 @@ class SkipQuadtree {
   std::size_t approx_range_ball_critical(const Point<D>& c, double r, double eps, std::vector<Point<D>>* out = nullptr,
                                          std::vector<std::pair<Point<D>, int>>* critical = nullptr) {
     tr_->begin(Op::Range);
-    std::size_t count = 0;
-    if (size_ > 0 && r >= 0) {
-      const double grown = (1 + eps) * r;
-      const Ball ball{c, r * r, grown * grown};
-      Node* root = roots_.back();
-      const Head& hr = mem_.head(root);
-      const Box<D> rb = cell_box(hr.corner, hr.k);
-      if (dist2(c, rb) <= ball.r2) {
-        if (far_dist2(c, rb) <= ball.outer2) {
-          report_all(roots_[0], count, out);  // the whole domain lies inside the grown ball
-        } else {
-          std::vector<Node*> green, red, start;
-          std::unordered_set<Node*> init_red, seen;
-          find_critical(root, ball, init_red, seen, green, red, count, out, critical);
-          for (int lvl = levels() - 2; lvl >= 0; --lvl) {
-            start.clear();
-            init_red.clear();
-            seen.clear();
-            for (Node* g : green) {
-              Node* d = mem_.down(g);
-              mem_.head(d);
-              start.push_back(d);
-            }
-            for (Node* x : red) init_red.insert(mem_.down(x));
-            green.clear();
-            red.clear();
-            for (Node* g : start) find_critical(g, ball, init_red, seen, green, red, count, out, critical);
-          }
-        }
-      }
-    }
+    const std::size_t count =
+        algo::approx_range_ball_critical<D>(mem_, roots_.back(), roots_[0], levels(), size_, c, r, eps, out, critical);
     tr_->end();
     return count;
   }
@@ -258,46 +204,7 @@ class SkipQuadtree {
   // with a nearby point, then a best-first search runs over level 0.
   std::optional<Point<D>> approx_nn(const Point<D>& q, double eps) {
     tr_->begin(Op::NN);
-    if (size_ == 0) {
-      tr_->end();
-      return std::nullopt;
-    }
-    Node* path[kMaxLevels];
-    locate_all(q, q, path);
-    Node* s = path[0];
-    while (!mem_.known(s).leaf()) {
-      Node* next = nullptr;
-      for (int i = 0; i < kFanout && !next; ++i) next = mem_.child(s, i);
-      mem_.head(next);
-      s = next;
-    }
-    Point<D> best = mem_.known(s).corner;
-    double best2 = dist2(q, best);
-    const double f = (1 + eps) * (1 + eps);
-
-    using Item = std::pair<double, Node*>;
-    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> pq;
-    pq.push({0.0, roots_[0]});
-    while (!pq.empty()) {
-      auto [d2, n] = pq.top();
-      pq.pop();
-      if (d2 * f >= best2) break;
-      for (int i = 0; i < kFanout; ++i) {
-        Node* c = mem_.child(n, i);
-        if (!c) continue;
-        const Head& h = mem_.head(c);
-        if (h.leaf()) {
-          double dd = dist2(q, h.corner);
-          if (dd < best2) {
-            best2 = dd;
-            best = h.corner;
-          }
-        } else {
-          double dd = dist2(q, cell_box(h.corner, h.k));
-          if (dd * f < best2) pq.push({dd, c});
-        }
-      }
-    }
+    auto best = algo::approx_nn<D>(mem_, roots_.back(), roots_[0], levels(), size_, q, eps);
     tr_->end();
     return best;
   }
@@ -375,6 +282,14 @@ class SkipQuadtree {
     static constexpr Ref nil() { return nullptr; }
     static constexpr bool is_nil(Ref r) { return r == nullptr; }
     static constexpr bool leaf_by_tag(Ref) { return false; }
+    // No dead marks, and nodes store their parent.
+    static constexpr bool kHasDead = false;
+    static constexpr bool kParentLinks = true;
+    static constexpr bool is_dead(Ref) { return false; }
+    // A leaf's head holds its point, so looking at a child reads the head whatever it is, and the point is then known.
+    const Head& peek(Ref c) const { return head(c); }
+    const Point<D>& point(Ref leaf) const { return known(leaf).corner; }
+    bool is_leaf_child(Ref c) const { return head(c).leaf(); }
 
     Mem(NodeAllocator& alloc, Tracer& tracer) : alloc_(&alloc), tr_(&tracer) {}
 
@@ -480,13 +395,6 @@ class SkipQuadtree {
   Node* leaf_of(Node* n, const Point<D>& p) const { return algo::leaf_of<D>(mem_, n, p); }
 
   // --- update ----------------------------------------------------------------
-  // Number of fair coin flips that come up heads before the first tails (countr_one of random bits), so a point
-  // reaches level h with probability 2^-h. Capped at the top allowed level.
-  int random_height() {
-    int h = std::countr_one(rng_());
-    return h < kMaxLevels - 1 ? h : kMaxLevels - 1;
-  }
-
   // Inserts p into one level. n is the deepest stored cell of level lvl containing p, found by locate_all.
   // leaf_below is p's leaf one level down (nullptr at level 0). Returns p's new leaf.
   //
@@ -528,146 +436,6 @@ class SkipQuadtree {
       mem_.init_down(m, d);
     }
     return leaf;
-  }
-
-  // Removes a non-root node left with a single child: the child takes its place under the parent (compression).
-  // Needs `parent` links, which the compact variants avoid storing.
-  void splice(Node* n) {
-    Node* only = nullptr;
-    for (int i = 0; i < kFanout && !only; ++i) only = mem_.child(n, i);
-    Node* par = mem_.parent(n);
-    const Head& hp = mem_.head(par);
-    mem_.set_child(par, quadrant(mem_.known(n).corner, hp.k), only);
-    mem_.set_parent(only, par);
-    mem_.free_node(n);
-  }
-
-  // --- range -------------------------------------------------------------------
-  // Counts a leaf and, if the caller wants them, copies its point. Leaf heads are already read, so no tracing here.
-  void report(Node* leaf, std::size_t& count, std::vector<Point<D>>* out) const {
-    ++count;
-    if (out) out->push_back(mem_.known(leaf).corner);
-  }
-  // Reports every leaf under n with no per-point test (the whole cell is known to be inside the region).
-  void report_all(Node* n, std::size_t& count, std::vector<Point<D>>* out) const {
-    for (int q = 0; q < kFanout; ++q) {
-      Node* c = mem_.child(n, q);
-      if (!c) continue;
-      if (mem_.head(c).leaf())
-        report(c, count, out);
-      else
-        report_all(c, count, out);
-    }
-  }
-  // Walks level 0 below n for a box query. r is the exact box, outer is r grown by the eps margin: a cell inside
-  // `outer` is reported whole, a cell outside r is skipped, anything else is searched. n's head must be read.
-  void range_visit(Node* n, const Box<D>& r, const Box<D>& outer, std::size_t& count,
-                   std::vector<Point<D>>* out) const {
-    const Head& hn = mem_.known(n);
-    for (int q = 0; q < kFanout; ++q) {
-      const Box<D> qb = quadrant_box(hn.corner, hn.k, q);
-      if (box_disjoint(qb, r)) continue;
-      Node* c = mem_.child(n, q);
-      if (!c) continue;
-      const Head& h = mem_.head(c);
-      if (h.leaf()) {
-        if (box_contains(r, h.corner)) report(c, count, out);
-        continue;
-      }
-      Box<D> cb = cell_box(h.corner, h.k);
-      if (box_disjoint(cb, r)) continue;
-      if (box_inside(outer, cb))
-        report_all(c, count, out);
-      else
-        range_visit(c, r, outer, count, out);
-    }
-  }
-
-  // Same walk as range_visit for a ball: r2 is the squared radius, outer2 the squared grown radius.
-  void ball_visit(Node* n, const Point<D>& c, double r2, double outer2, std::size_t& count,
-                  std::vector<Point<D>>* out) const {
-    const Head& hn = mem_.known(n);
-    for (int q = 0; q < kFanout; ++q) {
-      const Box<D> qb = quadrant_box(hn.corner, hn.k, q);
-      if (dist2(c, qb) > r2) continue;
-      Node* ch = mem_.child(n, q);
-      if (!ch) continue;
-      const Head& h = mem_.head(ch);
-      if (h.leaf()) {
-        if (dist2(c, h.corner) <= r2) report(ch, count, out);
-        continue;
-      }
-      Box<D> cb = cell_box(h.corner, h.k);
-      if (dist2(c, cb) > r2) continue;
-      if (far_dist2(c, cb) <= outer2)
-        report_all(ch, count, out);
-      else
-        ball_visit(ch, c, r2, outer2, count, out);
-    }
-  }
-
-  using Ball = sqt::Ball<D>;
-  // A child of a cell seen by find_critical, classified against the query ball.
-  struct Kid {
-    Node* n;
-    Box<D> box;
-    Point<D> corner;
-    int kind;  // 0 leaf, 1 out (misses the ball), 2 in (inside the grown ball), 3 stabbing
-  };
-
-  // p is a stabbing cell whose head has been read. Follows the run of cells that cover the same part of the ball
-  // down to its last cell, a critical square, and starts a new run at each stabbing child of that square. Turns
-  // back at the cells in init_red. On level 0, a critical square reports its leaves inside the ball and the
-  // points under its in-cell children.
-  void find_critical(Node* p, const Ball& b, const std::unordered_set<Node*>& init_red, std::unordered_set<Node*>& seen,
-                     std::vector<Node*>& green, std::vector<Node*>& red, std::size_t& count, std::vector<Point<D>>* out,
-                     std::vector<std::pair<Point<D>, int>>* critical) const {
-    if (!seen.insert(p).second) return;
-    const Head& hp = mem_.known(p);
-    const Box<D> pb = cell_box(hp.corner, hp.k);
-    std::array<Kid, kFanout> kids;
-    int nk = 0;
-    for (int q = 0; q < kFanout; ++q) {
-      // A quadrant that misses the ball holds only out-cells; they need no read.
-      const Box<D> qb = quadrant_box(hp.corner, hp.k, q);
-      if (dist2(b.c, qb) > b.r2) continue;
-      Node* ch = mem_.child(p, q);
-      if (!ch) continue;
-      const Head& h = mem_.head(ch);
-      Kid& k = kids[static_cast<std::size_t>(nk++)];
-      k.n = ch;
-      k.corner = h.corner;
-      if (h.leaf()) {
-        k.kind = 0;
-      } else {
-        k.box = cell_box(h.corner, h.k);
-        k.kind = dist2(b.c, k.box) > b.r2 ? 1 : (far_dist2(b.c, k.box) <= b.outer2 ? 2 : 3);
-      }
-    }
-    for (int i = 0; i < nk; ++i) {
-      Kid& k = kids[static_cast<std::size_t>(i)];
-      if (k.kind == 3 && covers_same_part(pb, k.box, b)) {  // p is not critical: the run goes on
-        if (!init_red.count(k.n)) find_critical(k.n, b, init_red, seen, green, red, count, out, critical);
-        return;
-      }
-    }
-    green.push_back(p);
-    if (hp.level == 0) {
-      if (critical) critical->push_back({hp.corner, hp.k});
-      for (int i = 0; i < nk; ++i) {
-        Kid& k = kids[static_cast<std::size_t>(i)];
-        if (k.kind == 0 && dist2(b.c, k.corner) <= b.r2)
-          report(k.n, count, out);
-        else if (k.kind == 2)
-          report_all(k.n, count, out);
-      }
-    }
-    for (int i = 0; i < nk; ++i) {
-      Kid& k = kids[static_cast<std::size_t>(i)];
-      if (k.kind != 3) continue;
-      red.push_back(k.n);
-      if (!init_red.count(k.n)) find_critical(k.n, b, init_red, seen, green, red, count, out, critical);
-    }
   }
 
   Mem mem_;  // the only path to node fields
