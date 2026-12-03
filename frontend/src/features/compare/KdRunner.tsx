@@ -14,6 +14,7 @@ import { useStore } from "@/state/store";
 import { kdKeyOfDoc } from "./kd";
 import { KdDataStep } from "./KdDataStep";
 import { clampSizes, defaultRunName, estimateSeconds, planRuns } from "./kdPlan";
+import { offered, PAPER_KD_QUICK } from "./paperPresets";
 
 const NONE: string[] = []; // a stable value for the store selector
 const byNumber = (a: string, b: string) => Number(a) - Number(b);
@@ -87,6 +88,22 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
     setSource(s);
     // A data set's points are the queries' natural place, and its extent is often far from the whole space.
     setModes(s === "dataset" ? ["data"] : MODES);
+  };
+
+  // Set the steps to the report's kd comparison (paperPresets.ts). It does not run it: the reader presses Run comparison.
+  const choosePaper = () => {
+    const p = PAPER_KD_QUICK;
+    const ids = (xs: number[]) => xs.map(String);
+    switchSource("generated");
+    setSizeOptions((o) => [...new Set([...o, ...ids(p.sizes)])].sort(byNumber));
+    setSizes(ids(p.sizes));
+    setDists(offered(p.dists, allDists));
+    setDimChoice(p.dim === 3 ? "3" : "2");
+    setModes(p.modes);
+    setSeeds(ids(p.seeds));
+    setLeafOptions((o) => [...new Set([...o, ...ids(p.leaves)])].sort(byNumber));
+    setLeaves(ids(p.leaves));
+    setPcl(p.pcl ? ["PCL octree"] : []);
   };
 
   const go = async () => {
@@ -229,6 +246,9 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
           />
           <Button size="sm" disabled={busy || !combos.length} onClick={go}>
             {busy ? "Running…" : "Run comparison"}
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={choosePaper}>
+            Paper settings (quick)
           </Button>
           <Note className="mt-0">
             {msg ||

@@ -47,6 +47,13 @@ Nothing is specific to one computer: cache sizes and CPU model are detected at s
 3. Open the Compare variants tab. Files in `results/` are listed under Result sets; tick the ones to overlay. Series
    from different hosts are labelled with the host name.
 
+To see the paper's comparisons on a fresh clone without choosing settings, press **Paper settings (quick)** in the
+Compare variants tab (the five variants, locate/insert/erase/range/nn, uniform and clustered, 10,000 to 100,000 points)
+or in the Compare with libraries tab (tower32 against nanoflann and PCL's octree, 100,000 points, leaf size 20, PCL
+depth automatic). It ticks the report's choices on the form, and **Run sweep** / **Run comparison** runs them; the
+values are in `frontend/src/features/compare/paperPresets.ts`. These runs are smaller than the paper's and are not saved
+to `results/`; the full runs are the `scripts/run_*.sh` scripts.
+
 To explore traces on the other machine from this one, run the server there and tunnel to it:
 
 ```

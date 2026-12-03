@@ -7,6 +7,7 @@ import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { fmtN } from "@/lib/format";
 import { AddSize, Chips, OneOf, Row } from "@/components/Chips";
+import { offered, PAPER_SWEEP_QUICK } from "@/features/compare/paperPresets";
 
 const SIZES = ["100", "300", "1000", "3000", "10000", "30000", "100000", "300000", "1000000", "3000000", "10000000"];
 
@@ -75,6 +76,18 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
     }
   };
 
+  // Tick the report's choices (paperPresets.ts) on the form. It does not run them: the reader presses Run sweep.
+  const choosePaper = () => {
+    const p = PAPER_SWEEP_QUICK;
+    setOptions((o) => [...new Set([...o, ...p.sizes])].sort((a, b) => Number(a) - Number(b)));
+    setDim(p.dim);
+    setSizes(p.sizes);
+    setDists(offered(p.dists, m.distributions));
+    setVariants(offered(p.variants, variantNames));
+    setOps(offered(p.ops, m.operations));
+    setSeeds(p.seeds);
+  };
+
   return (
     <div className="rounded-md border bg-card px-3 py-2">
       <div className="flex flex-wrap gap-x-6">
@@ -136,6 +149,9 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
       <div className="mt-2 flex flex-wrap items-center gap-2.5">
         <Button size="sm" disabled={busy || !variants.length || !ops.length || !sizes.length} onClick={go}>
           Run sweep
+        </Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={choosePaper}>
+          Paper settings (quick)
         </Button>
         <Note className="mt-0">{msg}</Note>
       </div>
