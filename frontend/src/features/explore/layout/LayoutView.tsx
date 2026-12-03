@@ -1,21 +1,21 @@
 // Memory as a grid of cache lines, in address order, for one tree. Each line is a cell; the nodes inside it are drawn
-// as stripes at their place in the line, one neutral colour by default, or coloured by skip level or by tower (so the
-// copies of one cell read as a run of one colour). The lines a query reads are outlined in the order it reads them, orange where the first
+// as stripes at their place in the line, coloured by skip level (the default) or by tower (so the copies of one cell
+// read as a run of one colour). The lines a query reads are outlined in the order it reads them, orange where the first
 // cache level missed. Nothing here becomes a React element per node or per line: it is all one canvas.
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { hideTip, showTip } from "@/components/CursorTooltip";
 import { Legend } from "@/components/Legend";
 import { Panel } from "@/components/Panel";
-import { IDLE, INK, INK_2, PATH, SURFACE, levelColor, towerColor } from "@/lib/colors";
+import { IDLE, INK, PATH, SURFACE, levelColor, towerColor } from "@/lib/colors";
 import { bytes, servedLabel } from "@/lib/format";
 import { useElementSize } from "@/lib/useElementSize";
 import type { LayoutSide } from "@/state/layoutCompare";
-import { MAX_SCALE, clampPan, fitScale, rowWidth } from "../memoryMap";
+import { clampPan, fitScale, rowWidth } from "../memoryMap";
 import { cellAt, lineGrid, queryLines, span, towerStats } from "./layoutView";
 
-// "none" paints every node one neutral colour, so the picture stays calm; the others are for comparing.
-export type ColorBy = "none" | "level" | "tower";
+// "level" shows where each skip level lives; "tower" whether the copies of one cell sit together.
+export type ColorBy = "level" | "tower";
 
 interface View {
   grid: object; // a new tree starts from the fitted view again
@@ -25,6 +25,10 @@ interface View {
 }
 
 const WHEEL_STEP = 1.15;
+// The closest zoom, in px per cache line. The fitted view starts at most at memoryMap's 32 px, which is also where a
+// small tree (tower32 at a few hundred points) starts, so the zoom limit must be well above it: at 256 px an 8-byte leaf
+// of the compact trees is 32 px wide.
+const MAX_ZOOM = 256;
 const hex = (n: number) => `0x${n.toString(16)}`;
 
 export function LayoutView({
@@ -59,7 +63,7 @@ export function LayoutView({
   const [picked, setView] = useState<View | null>(null);
   const view = picked && picked.grid === grid ? picked : null;
   const fit = fitScale(W, R, w, h);
-  const scale = Math.min(Math.max(fit, view?.scale ?? fit), Math.max(fit, MAX_SCALE));
+  const scale = Math.min(Math.max(fit, view?.scale ?? fit), Math.max(fit, MAX_ZOOM));
   const panX = clampPan(view?.panX ?? 0, W * scale, w);
   const panY = clampPan(view?.panY ?? 0, R * scale, h);
 
@@ -74,7 +78,7 @@ export function LayoutView({
       ev.preventDefault();
       const c = live.current;
       if (!c.n) return;
-      const next = Math.min(Math.max(c.fit, c.scale * WHEEL_STEP ** (-ev.deltaY / 100)), Math.max(c.fit, MAX_SCALE));
+      const next = Math.min(Math.max(c.fit, c.scale * WHEEL_STEP ** (-ev.deltaY / 100)), Math.max(c.fit, MAX_ZOOM));
       if (next === c.scale) return;
       const r = el.getBoundingClientRect();
       const x = ev.clientX - r.left;
@@ -112,11 +116,7 @@ export function LayoutView({
     const y0 = Math.max(0, Math.floor(panY / scale));
     const y1 = Math.min(R, Math.ceil((panY + h) / scale));
     const colour = (row: number) =>
-      colorBy === "none"
-        ? INK_2
-        : colorBy === "level"
-          ? levelColor(tree.level[row], tree.levels)
-          : towerColor(grid.tower[row]);
+      colorBy === "level" ? levelColor(tree.level[row], tree.levels) : towerColor(grid.tower[row]);
     // Whole-pixel cell edges, so small cells leave no seams.
     const edge = (c: number, pan: number) => Math.round(c * scale - pan);
 
@@ -261,17 +261,15 @@ export function LayoutView({
         tree && (
           <Legend
             items={[
-              ...(colorBy === "none"
-                ? [{ color: INK_2, label: "node" }]
-                : colorBy === "level"
-                  ? [
-                      { color: levelColor(0, tree.levels), label: "skip level 0 (every point)" },
-                      { color: levelColor(tree.levels - 1, tree.levels), label: `level ${tree.levels - 1} (top)` },
-                    ]
-                  : [
-                      { color: towerColor(0), label: "one colour per tower;" },
-                      { color: towerColor(1), label: "neighbours differ" },
-                    ]),
+              ...(colorBy === "level"
+                ? [
+                    { color: levelColor(0, tree.levels), label: "skip level 0 (every point)" },
+                    { color: levelColor(tree.levels - 1, tree.levels), label: `level ${tree.levels - 1} (top)` },
+                  ]
+                : [
+                    { color: towerColor(0), label: "one colour per tower;" },
+                    { color: towerColor(1), label: "neighbours differ" },
+                  ]),
               { color: IDLE, label: "unused bytes" },
               { color: PATH, label: "line read by the query, missed" },
               { color: INK, label: "line read, hit" },

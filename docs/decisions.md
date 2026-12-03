@@ -19,6 +19,16 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-03  The Memory tab colours by skip level by default; the plain colouring is dropped
+
+**Decided:** the Memory tab's "Colour by" offers skip level (the default) and tower (cell). The plain one-colour mode
+of 2026-11-26 is removed.
+**Why:** in use, skip level is the most useful view: it shows where each level lives in memory, and the query's
+outlined lines stay easy to follow on it, which was the reason for the plain default. Tower stays because it shows
+tower32's idea directly (a cell's copies as one run of one colour, the "runs" and "share a line" figures in the header).
+**Evidence:** judgement of the owner from a screenshot of the tab (200 uniform points, locate, baseline against tower32).
+Replaces the "plain by default" part of the 2026-11-26 entry.
+
 ## 2026-12-01  tower32 and tombstone32 in their own files, as components of the compact32 class
 
 **Decided:** `compact32_quadtree.hpp` keeps the compact32 layout (node format, `Mem`, walk, insert and erase, query
@@ -152,7 +162,7 @@ and PCL took 655 s on such a set at 2,000,000 points (`docs/datasets.md`). Prese
 
 **What.** The memory map (every block of the session tree, coloured by misses) and Address over time are removed, and
 the tower-layout view takes the name and place of the Memory tab (`#layout` links open it). The tower-layout view paints every node one neutral colour; skip level and tower colours
-are options for comparing. Its form takes at most 1,000 points (default 200).
+are options for comparing (changed 2026-12-03: skip level is the default and the plain mode is gone). Its form takes at most 1,000 points (default 200).
 
 **Why.** The map and the layout view both show where the nodes sit in memory, so there were two pictures of one thing,
 and neither compared runs. Colouring by skip level made the layout busy. One cell is one cache line, so past about a

@@ -16,7 +16,7 @@ export function LayoutCompare({ className }: { className?: string }) {
   const loading = useLayout((s) => s.loading);
   const error = useLayout((s) => s.error);
   const load = useLayout((s) => s.load);
-  const [colorBy, setColorBy] = useState<ColorBy>("none");
+  const [colorBy, setColorBy] = useState<ColorBy>("level");
 
   // The first time the view opens, show something.
   useEffect(() => {
@@ -80,7 +80,6 @@ export function LayoutCompare({ className }: { className?: string }) {
               value={colorBy}
               onChange={(c) => setColorBy(c as ColorBy)}
               options={[
-                ["none", "none (plain)"],
                 ["level", "skip level"],
                 ["tower", "tower (cell)"],
               ]}

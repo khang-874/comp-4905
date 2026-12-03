@@ -44,3 +44,16 @@ test("hovering a cache line shows a tooltip", async ({ page }) => {
   await expect(page.getByText(/^Line 0x[0-9a-f]+ \(\d+ B\)/)).toBeVisible();
   await page.screenshot({ path: "test-results/layout-hover.png" });
 });
+
+// tower32 at the default 200 points fits in its panel at the old zoom limit, so scrolling did nothing (2026-12-03).
+test("scrolling zooms into the tower32 panel", async ({ page }) => {
+  await openAndLoad(page);
+  const canvas = page.getByTestId("layout-canvas").nth(1);
+  const pixels = () => canvas.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  const before = await pixels();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -300);
+  await expect.poll(pixels).not.toBe(before);
+  await page.screenshot({ path: "test-results/layout-zoomed.png" });
+});
