@@ -19,9 +19,10 @@ original text is in git history (`git log -- docs/plan.md`). Findings stay in `d
 
 ## Open
 
-1. **The report.** `docs/report-draft.md` is an export of the Claude Docs draft; the Doc is the master. Items marked
-   `[YOU]` and `[CHECK]` in it are for the author: the proofs of section 3.4 have been read by nobody else, the taxi
-   licence wording and the Foresight citation are unchecked.
+1. **The report.** `docs/report-draft.md` is an export of the Claude Docs draft; the Doc is the master. The items
+   marked `[YOU]` and `[CHECK]` were taken out of it on 2026-12-03 and are kept in `docs/report-notes.md`; they are
+   still open: the proofs of section 4 have been read by nobody else, the taxi licence wording and the Foresight
+   citation are unchecked.
 2. **3D numbers of the kd comparison are not collected.** The tab and `sqt_bench --mode kd --dim 3` run it; no result
    files or findings exist yet. A run needs a row in `docs/results-index.md` and a section in findings.
 3. **Step 0 of the old plan, never checked:** reproduce one laptop result on the PC (the kd comparison at 100,000 points,
@@ -30,7 +31,7 @@ original text is in git history (`git log -- docs/plan.md`). Findings stay in `d
 4. **Unexplained:** the L1 gap between simulated and measured misses (1.3 to 2.4 times) and the hardware erase time at
    100,000 points (findings, "Step 5, hardware").
 5. **Two early questions** (`docs/open-questions.md`, 1 and 2): whether the skip levels pay for the start of a range
-   query on a 2^32 grid (section 3.5 of the report suggests not, on uniform data), and whether a range query's answer
+   query on a 2^32 grid (section 6.4 of the report suggests not, on uniform data), and whether a range query's answer
    depends on the seed (it should not).
 6. **Not done, by choice:** hardware counters and applications in 3D; 3D in the Quadtree tab's session; `perf mem`;
    vendor events through libpfm. A van Emde Boas or B-skip variant is not planned (decisions 2026-11-30).

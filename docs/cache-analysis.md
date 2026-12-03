@@ -44,7 +44,7 @@ expectation over the heights is `2 s m(v)`.
 ## Result 1: the bound for any layout
 
 `E[D_B(q)] <= E[N(q)] = O(log n)` for every B and every layout: one block per visited node at most. This is the
-bound of the report's section 3.4 and the only one that holds for the baseline.
+bound of the report's section 4 and the only one that holds for the baseline.
 
 ## Result 2: tower32, upper bound (proved)
 
@@ -61,7 +61,7 @@ When `B >= s (L+1)` (about 700 bytes at a million points) the factor is at most 
 is used, which holds with probability at least `1 - 1/n`, and the rest of the probability adds `O(1)` because `D_B` never
 exceeds the number of nodes, `O(n)` in expectation.) Below that, the tower is longer than
 a block and `N(q)` is the better bound; this is why at B = 64 a locate touches about two thirds of the nodes it visits
-(18.5 blocks for 27.8 nodes, report section 3.4) and not fewer.
+(18.5 blocks for 27.8 nodes, report section 4) and not fewer.
 
 **Corollary 2 (expectation over the heights, any point set).** `T_0` and `P` depend on the points only, the heights are
 independent, so by F5 and Markov's inequality `Pr[W(v_j) > B] <= min(1, 2 s m(v_j) / B)` and

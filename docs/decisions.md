@@ -108,7 +108,7 @@ was no longer inlined into the erase loop, so it is marked `SQT_HOT_INLINE` (`[[
 O(log_4(n s / B)) blocks, tight for this layout, and never more than the O(log n) nodes it visits), proves that any
 layout that keeps the skip levels apart (`dfs`, `veb`, `bfs` orders) costs Omega(log n) blocks whatever B is, and
 gives the bound of a vEB order over the towers (it beats the trivial bound only for B of the order of 240 KB).
-The report's section 3.4 carries the statements and proofs.
+The report's section 4 (3.4 until 2026-12-03) carries the statements and proofs.
 **Why.** The what-if runs (`--mode layout`) already show `veb` no better than `dfs`, and `tower-veb` 12 to 17 percent
 better than `tower-dfs` only at B = 4,096, level or worse below (findings, "Van Emde Boas order: what-if at three
 sizes"). A skip quadtree is a stack of O(log n) compressed quadtrees joined by `down`, so a search takes O(1) steps in
