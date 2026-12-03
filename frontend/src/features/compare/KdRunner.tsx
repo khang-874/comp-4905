@@ -2,10 +2,11 @@
 // page, one run at a time so the first bars appear early. Three steps: the data, the trees, the run. One press makes one
 // result set. Not pinned to a CPU, so noisier than `sqt_bench --mode kd`.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { api, type DatasetInfo, type ResultDoc } from "@/api/client";
 import { AddSize, Chips, Row } from "@/components/Chips";
 import { Choice } from "@/components/Field";
+import { Step } from "@/components/Step";
 import { Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,20 +21,6 @@ const NONE: string[] = []; // a stable value for the store selector
 const byNumber = (a: string, b: string) => Number(a) - Number(b);
 const MODES = ["data", "uniform"];
 const modeText = (m: string) => (m === "data" ? "at stored points" : "at random points");
-
-function Step(props: { n: number; title: string; children: ReactNode }) {
-  return (
-    <section className="grid grid-cols-[20px_1fr] gap-x-2">
-      <span className="mt-0.5 flex size-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
-        {props.n}
-      </span>
-      <div>
-        <h3 className="text-xs font-bold">{props.title}</h3>
-        <div className="mt-0.5">{props.children}</div>
-      </div>
-    </section>
-  );
-}
 
 export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: string | undefined): void }) {
   const allDists = useStore((s) => s.machine?.distributions ?? NONE);

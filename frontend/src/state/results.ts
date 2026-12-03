@@ -37,7 +37,7 @@ export const useResults = create<ResultsState>((set, get) => ({
   },
   add(doc) {
     set((st) => ({
-      sources: [{ name: doc.file ?? `sweep ${st.sources.length + 1} (not saved)`, doc, shown: true }, ...st.sources],
+      sources: [{ name: doc.file ?? unsavedName(doc.label, st.sources), doc, shown: true }, ...st.sources],
     }));
   },
   toggle(index, shown) {
@@ -47,3 +47,13 @@ export const useResults = create<ResultsState>((set, get) => ({
     set((st) => ({ sources: st.sources.map((s) => ({ ...s, shown })) }));
   },
 }));
+
+// The name of a result set that came from a Run button and has no file: its label (the name typed above the button),
+// made unique among the sets already listed, since the name is the set's key.
+export function unsavedName(label: string | undefined, sources: { name: string }[]): string {
+  const base = label?.trim() || `sweep ${sources.length + 1}`;
+  const taken = new Set(sources.map((x) => x.name));
+  let name = `${base} (not saved)`;
+  for (let k = 2; taken.has(name); k++) name = `${base} (${k}, not saved)`;
+  return name;
+}

@@ -1,13 +1,24 @@
-// The sweep request: which sizes, distributions and allocators to run.
+// The sweep request, in three steps as in the Compare with libraries tab: the data (sizes, distributions, dimension,
+// seeds), the trees (variants, operations, node placement, ideal cache), and the run (a name, the estimate, the buttons).
 
 import { useState } from "react";
 import { api, type Machine, type ResultDoc } from "@/api/client";
 import { TextInput } from "@/components/Field";
 import { Note } from "@/components/StatTable";
+import { Step } from "@/components/Step";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { fmtN } from "@/lib/format";
 import { AddSize, Chips, OneOf, Row } from "@/components/Chips";
 import { offered, PAPER_SWEEP_QUICK } from "@/features/compare/paperPresets";
+import {
+  defaultSweepName,
+  estimateSweepSeconds,
+  fmtDuration,
+  MAX_RUNS,
+  runsPerSeed,
+  type SweepPlan,
+} from "./sweepPlan";
 
 const SIZES = ["100", "300", "1000", "3000", "10000", "30000", "100000", "300000", "1000000", "3000000", "10000000"];
 
@@ -29,14 +40,26 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
   const [ops, setOps] = useState(m.operations.slice(0, 1));
   const [Bs, setBs] = useState("64,4096");
   const [Ms, setMs] = useState("32768");
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
   // Variants other than the baseline keep their nodes in their own pools: placement is "arena" for the whole sweep.
   const ownMemory = variants.some((v) => v !== "baseline");
+  const plan: SweepPlan = {
+    dim,
+    sizes: sizes.map(Number).sort((a, b) => a - b),
+    dists,
+    allocs: ownMemory ? ["arena"] : allocs,
+    variants,
+    ops,
+    seeds,
+  };
+  const runs = runsPerSeed(plan);
 
   const go = async () => {
     setBusy(true);
+    const label = name.trim() || defaultSweepName(new Date()); // one result set per press
     // One sweep per seed; the runs are put together into one result set, and the charts average them.
     let merged: ResultDoc | undefined;
     try {
@@ -48,11 +71,12 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
         );
         const doc = await api.sweep({
           dim,
-          ns: sizes.map(Number).sort((a, b) => a - b),
+          ns: plan.sizes,
           dists,
-          allocs: ownMemory ? ["arena"] : allocs,
+          allocs: plan.allocs,
           variants,
           ops,
+          label,
           // Always recorded; the update measurement is of locate, so the server refuses it without that operation.
           breakdown: true,
           churn: dim === 2 && ops.includes("locate") ? [0, 0.1, 0.25, 0.5, 1, 2] : [],
@@ -88,10 +112,16 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
     setSeeds(p.seeds);
   };
 
+  const why = !runs
+    ? "Choose at least one of each."
+    : runs > MAX_RUNS
+      ? `${runs} runs per seed; the server takes at most ${MAX_RUNS}. Choose fewer.`
+      : "";
+
   return (
-    <div className="rounded-md border bg-card px-3 py-2">
-      <div className="flex flex-wrap gap-x-6">
-        <div>
+    <div className="flex flex-col gap-2.5 rounded-md border bg-card px-3 py-2.5 text-xs">
+      <Step n={1} title="Data">
+        <div className="flex flex-wrap gap-x-6">
           <Row label="Point counts">
             <div className="flex flex-wrap items-center gap-1">
               <Chips names={options} value={sizes} onChange={setSizes} text={(n) => fmtN(Number(n))} />
@@ -104,57 +134,75 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
               />
             </div>
           </Row>
-        </div>
-        <Row label="Dimension">
-          <div className="flex items-center gap-2">
-            <OneOf options={[2, 3]} value={dim} onChange={setDim} />
-            {dim === 3 && <span className="text-xs text-muted-foreground">simulated misses only, no counters</span>}
-          </div>
-        </Row>
-        <Row label="Variants">
-          <Chips names={variantNames} value={variants} onChange={setVariants} />
-        </Row>
-        <Row label="Operations">
-          <Chips names={m.operations} value={ops} onChange={setOps} />
-        </Row>
-        <Row label="Distributions">
-          <Chips names={m.distributions} value={dists} onChange={setDists} />
-        </Row>
-        {/* The other variants keep their nodes in their own pools, so placement only applies to the baseline. */}
-        {!ownMemory && (
-          <Row label="Node placement">
-            <Chips names={m.allocators} value={allocs} onChange={setAllocs} />
+          <Row label="Distributions">
+            <Chips names={m.distributions} value={dists} onChange={setDists} />
           </Row>
-        )}
-        <Row label="Ideal B (bytes)">
-          <TextInput value={Bs} onChange={setBs} />
-        </Row>
-        <Row label="Ideal M (bytes)">
-          <TextInput value={Ms} onChange={setMs} />
-        </Row>
-        <Row label="Seeds">
-          <div className="flex items-center gap-2">
-            <OneOf options={[1, 3, 5, 10]} value={seeds} onChange={setSeeds} />
-            <span className="text-xs text-muted-foreground">
-              {seeds > 1 ? `runs everything ${seeds} times; charts show mean ± sd` : "1 run per point"}
-            </span>
-          </div>
-        </Row>
-      </div>
-      <Note className="mt-2">
-        A 2D sweep also measures hardware counters, records where the misses come from and, when locate is among the
-        operations, the cost of updates (slow for large n). A 3D sweep records the simulated misses and where they come
-        from.
-      </Note>
-      <div className="mt-2 flex flex-wrap items-center gap-2.5">
-        <Button size="sm" disabled={busy || !variants.length || !ops.length || !sizes.length} onClick={go}>
-          Run sweep
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={choosePaper}>
-          Paper settings (quick)
-        </Button>
-        <Note className="mt-0">{msg}</Note>
-      </div>
+          <Row label="Dimension">
+            <div className="flex items-center gap-2">
+              <OneOf options={[2, 3]} value={dim} onChange={setDim} />
+              {dim === 3 && <span className="text-muted-foreground">simulated misses only, no counters</span>}
+            </div>
+          </Row>
+          <Row label="Seeds">
+            <div className="flex items-center gap-2">
+              <OneOf options={[1, 3, 5, 10]} value={seeds} onChange={setSeeds} />
+              <span className="text-muted-foreground">
+                {seeds > 1 ? `runs everything ${seeds} times; charts show mean ± sd` : "1 run per point"}
+              </span>
+            </div>
+          </Row>
+        </div>
+      </Step>
+      <Step n={2} title="Trees">
+        <div className="flex flex-wrap gap-x-6">
+          <Row label="Variants">
+            <Chips names={variantNames} value={variants} onChange={setVariants} />
+          </Row>
+          <Row label="Operations">
+            <Chips names={m.operations} value={ops} onChange={setOps} />
+          </Row>
+          {/* The other variants keep their nodes in their own pools, so placement only applies to the baseline. */}
+          {!ownMemory && (
+            <Row label="Node placement">
+              <Chips names={m.allocators} value={allocs} onChange={setAllocs} />
+            </Row>
+          )}
+          <Row label="Ideal B (bytes)">
+            <TextInput value={Bs} onChange={setBs} />
+          </Row>
+          <Row label="Ideal M (bytes)">
+            <TextInput value={Ms} onChange={setMs} />
+          </Row>
+        </div>
+      </Step>
+      <Step n={3} title="Run">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={defaultSweepName(new Date())}
+            aria-label="Name of the sweep"
+            className="h-7 w-48 text-xs"
+            disabled={busy}
+          />
+          <Button size="sm" disabled={busy || !!why} onClick={go}>
+            {busy ? "Running…" : "Run sweep"}
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={choosePaper}>
+            Paper settings (quick)
+          </Button>
+          <Note className="mt-0">
+            {msg ||
+              why ||
+              `${runs * seeds} run${runs * seeds > 1 ? "s" : ""}, ${fmtDuration(estimateSweepSeconds(plan))} on the server, which does nothing else meanwhile. The runs make one result set.`}
+          </Note>
+        </div>
+        <Note className="mt-1">
+          A 2D sweep also measures hardware counters, records where the misses come from and, when locate is among the
+          operations, the cost of updates (slow for large n). A 3D sweep records the simulated misses and where they
+          come from.
+        </Note>
+      </Step>
     </div>
   );
 }
