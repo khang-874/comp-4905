@@ -3,6 +3,8 @@ import type { KdRow, MixedRow, ResultDoc, Run } from "@/api/client";
 import type { Source } from "@/features/curves/metrics";
 import {
   countLabel,
+  decadeTicks,
+  fmtNs,
   kdCompare,
   kdEntries,
   kdKeyOfDoc,
@@ -326,5 +328,20 @@ describe("mixed workload", () => {
       [1, 30],
       [10, 90],
     ]);
+  });
+});
+
+describe("kd chart axis", () => {
+  it("writes times with a unit", () => {
+    expect(fmtNs(446)).toBe("446 ns");
+    expect(fmtNs(1903)).toBe("1.9 µs");
+    expect(fmtNs(1245903)).toBe("1.2 ms");
+    expect(fmtNs(1000)).toBe("1 µs");
+  });
+
+  it("covers the times with powers of ten", () => {
+    expect(decadeTicks([446, 236319])).toEqual([100, 1000, 10000, 100000, 1000000]);
+    expect(decadeTicks([1000])).toEqual([1000, 10000]);
+    expect(decadeTicks([])).toEqual([1, 10]);
   });
 });

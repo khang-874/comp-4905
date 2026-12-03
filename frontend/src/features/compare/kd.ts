@@ -314,3 +314,20 @@ export function mixedSeries(sources: Source[], where: MixedWhere): MixedSeries[]
   for (const s of out) s.points.sort((a, b) => a.updatesPerQuery - b.updatesPerQuery);
   return out;
 }
+
+// A time in ns as the chart's axis and labels write it: "450 ns", "1.9 µs", "1.2 ms", "3 s".
+export function fmtNs(ns: number): string {
+  const [v, unit] =
+    ns >= 1e9 ? [ns / 1e9, "s"] : ns >= 1e6 ? [ns / 1e6, "ms"] : ns >= 1e3 ? [ns / 1e3, "µs"] : [ns, "ns"];
+  return `${v >= 100 ? v.toFixed(0) : +v.toPrecision(2)} ${unit}`;
+}
+
+// The powers of ten that cover the times, one below the smallest and one above the largest: the ticks and the domain
+// of the log axis.
+export function decadeTicks(times: number[]): number[] {
+  const t = times.filter((x) => x > 0);
+  if (!t.length) return [1, 10];
+  const lo = Math.floor(Math.log10(Math.min(...t)));
+  const hi = Math.ceil(Math.log10(Math.max(...t)));
+  return Array.from({ length: Math.max(1, hi - lo) + 1 }, (_, i) => 10 ** (lo + i));
+}

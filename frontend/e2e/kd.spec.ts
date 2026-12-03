@@ -52,7 +52,7 @@ test("an uploaded 3D file is checked, kept and run as 3D", async ({ page }) => {
   await chooseOneThousand(page);
   await page.getByRole("button", { name: "Run comparison" }).click();
   await expect(page.getByRole("button", { name: "Run comparison" })).toBeEnabled({ timeout: 90_000 });
-  await expect(page.getByLabel("Time ratio per query")).toBeVisible();
+  await expect(page.getByLabel("Time per operation of each structure, per query")).toBeVisible();
   await expect(
     page
       .getByRole("combobox")

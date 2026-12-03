@@ -1,7 +1,8 @@
-// The skip quadtree against nanoflann's kd-tree: time per operation as a ratio, one bar per query.
+// The skip quadtree against nanoflann's kd-tree and PCL's octree: time per operation of each structure, one group of
+// bars per query, on a log axis (the queries' times span from hundreds of ns to milliseconds).
 
 import { useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Choice } from "@/components/Field";
 import { Legend } from "@/components/Legend";
 import { Note } from "@/components/StatTable";
@@ -10,15 +11,27 @@ import type { Source } from "@/features/curves/metrics";
 import { GRID, INK_2, SERIES } from "@/lib/colors";
 import { fmt, fmtN } from "@/lib/format";
 import { useResults } from "@/state/results";
-import { KD_DIMS, countLabel, kdCompare, kdEntries, kdResolve, kdSets, type KdDim, type KdPick } from "./kd";
+import {
+  KD_DIMS,
+  countLabel,
+  decadeTicks,
+  fmtNs,
+  kdCompare,
+  kdEntries,
+  kdResolve,
+  kdSets,
+  type KdDim,
+  type KdPick,
+} from "./kd";
 import { KdRunner } from "./KdRunner";
 
-const FASTER = SERIES[0];
-const SLOWER = SERIES[1];
-const PCL_COLOR = SERIES[3];
-const clampLog = (r: number) => Math.log2(Math.min(16, Math.max(1 / 16, r)));
-const TICKS = [-4, -3, -2, -1, 0, 1, 2, 3, 4]; // log2 of the ratio
-const tickLabel = (v: number) => (v === 0 ? "1" : v > 0 ? `${2 ** v}×` : `1/${2 ** -v}`);
+// The structures, in the order of the bars within a query. tombstone32 and PCL are drawn only where the file has them.
+const STRUCTURES = [
+  { key: "sqt", label: "skip quadtree (tower32)", color: SERIES[0] },
+  { key: "tomb", label: "skip quadtree, tombstone32", color: SERIES[2] },
+  { key: "kd", label: "kd-tree (nanoflann)", color: SERIES[1] },
+  { key: "pcl", label: "PCL octree", color: SERIES[3] },
+] as const;
 
 const when = (iso: string) => iso.slice(0, 16).replace("T", " ");
 const LABEL: Record<KdDim, string> = { n: "points", dist: "distribution", queryMode: "queries", leaf: "kd leaf size" };
@@ -30,20 +43,14 @@ export function KdPanel({ sources }: { sources: Source[] }) {
   const sets = useMemo(() => kdSets(kdEntries(sources)), [sources]);
   const [wantSet, setWantSet] = useState<string | undefined>();
   const [pick, setPick] = useState<KdPick>({});
-  const [drawn, setDrawn] = useState<"both" | "sqt" | "pcl">("both"); // which structures are drawn against the kd-tree
   const current = sets.find((x) => x.set === wantSet) ?? sets[0]; // the newest unless one was picked
   const resolved = current && kdResolve(current, pick);
   const key = resolved?.entry?.key;
   const cells = useMemo(() => kdCompare(sources, key), [sources, key]);
-  const data = cells.map((c) => ({
-    ...c,
-    x: clampLog(c.ratio),
-    xp: c.pcl === undefined ? undefined : clampLog(c.pcl / c.kd),
-  }));
-  const hasPcl = data.some((c) => c.pcl !== undefined);
-  const showSqt = drawn !== "pcl" || !hasPcl;
-  const showPcl = hasPcl && drawn !== "sqt";
-  const config: ChartConfig = { x: { label: "time ratio" } };
+  const data = cells;
+  const drawn = STRUCTURES.filter((s) => data.some((c) => c[s.key] !== undefined));
+  const ticks = decadeTicks(data.flatMap((c) => drawn.map((s) => c[s.key] ?? 0)));
+  const config: ChartConfig = Object.fromEntries(drawn.map((s) => [s.key, { label: s.label, color: s.color }]));
   const tick = { fontSize: 11, fill: INK_2 };
 
   return (
@@ -95,21 +102,6 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                 />
               </span>
             ))}
-            {hasPcl && (
-              <span className="inline-flex items-center gap-1.5">
-                drawn against the kd-tree
-                <Choice
-                  value={drawn}
-                  onChange={(v) => setDrawn(v as "both" | "sqt" | "pcl")}
-                  options={[
-                    ["both", "skip quadtree and PCL octree"],
-                    ["sqt", "skip quadtree"],
-                    ["pcl", "PCL octree"],
-                  ]}
-                  className="w-auto"
-                />
-              </span>
-            )}
             {resolved.entry && (
               <span>
                 {resolved.entry.seeds.length === 1
@@ -119,31 +111,35 @@ export function KdPanel({ sources }: { sources: Source[] }) {
             )}
           </div>
           <div className="mt-0.5 mb-1 text-xs text-muted-foreground">
-            Time of the skip quadtree (tower32, built in one pass, exact answers) divided by the kd-tree’s, from the
-            same queries on the same points. Box and ball sizes are fractions of the width of the whole space (width ×
-            height, or across), and the area is a fraction of its area. Left of 1 the quadtree is faster. The kd-tree is
-            nanoflann as shipped, only its leaf size is tuned. Bars are cut at 16×. Where the file has PCL’s octree (2D
-            points at z = 0, 3D points as they are), a second bar gives its time over the kd-tree’s. In 3D the quadtree
-            has no whole-cell shortcut, so its large-box times are not those of the 2D runs.
+            Time per operation of each structure, from the same queries on the same points; shorter is faster. The axis
+            is logarithmic: one gridline is ten times. The skip quadtree is tower32, built in one pass, exact answers;
+            the kd-tree is nanoflann as shipped, only its leaf size is tuned; PCL’s octree (2D points at z = 0, 3D
+            points as they are) is drawn where the file has it, and tombstone32 where the run measured it. Box and ball
+            sizes are fractions of the width of the whole space (width × height, or across), and the area is a fraction
+            of its area. In 3D the quadtree has no whole-cell shortcut, so its large-box times are not those of the 2D
+            runs.
           </div>
           <ChartContainer
             config={config}
             className="aspect-auto w-full"
-            style={{ height: 34 + data.length * (showSqt && showPcl ? 44 : 30) }}
-            aria-label="Time ratio per query"
+            style={{ height: 34 + data.length * (8 + drawn.length * 11) }}
+            aria-label="Time per operation of each structure, per query"
           >
             <BarChart
               data={data}
               layout="vertical"
               margin={{ left: 0, right: 16, top: 4, bottom: 4 }}
-              barCategoryGap={3}
+              barCategoryGap={4}
+              barGap={1}
             >
               <CartesianGrid horizontal={false} stroke={GRID} />
               <XAxis
                 type="number"
-                domain={[-4, 4]}
-                ticks={TICKS}
-                tickFormatter={tickLabel}
+                scale="log"
+                domain={[ticks[0], ticks[ticks.length - 1]]}
+                ticks={ticks}
+                allowDataOverflow
+                tickFormatter={fmtNs}
                 tick={tick}
                 tickLine={false}
                 axisLine={false}
@@ -178,7 +174,6 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                 axisLine={false}
                 interval={0}
               />
-              <ReferenceLine x={0} stroke={INK_2} />
               <ChartTooltip
                 isAnimationActive={false}
                 cursor={{ fill: GRID, opacity: 0.4 }}
@@ -186,55 +181,43 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                   <ChartTooltipContent
                     hideIndicator
                     labelFormatter={(_, p) => p?.[0]?.payload?.what}
+                    // Called once per bar under the pointer: each call writes its own structure's line, and the
+                    // last one adds the counts.
                     formatter={(_, __, item) => {
                       const c = item.payload as (typeof data)[number];
+                      const st = drawn.find((x) => x.key === item.dataKey);
+                      const v = st && c[st.key];
+                      if (!st || v === undefined) return null;
+                      const present = drawn.filter((x) => c[x.key] !== undefined);
+                      const last = present[present.length - 1]?.key === st.key;
                       return (
-                        <div className="grid gap-0.5 tabular-nums">
-                          <div>
-                            quadtree <b>{fmt(c.sqt)}</b> ns, kd-tree <b>{fmt(c.kd)}</b> ns
+                        <div className="grid w-full gap-0.5 tabular-nums">
+                          <div className="flex items-center gap-1.5">
+                            <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: st.color }} />
+                            <span>
+                              {st.label} <b>{fmtNs(v)}</b>
+                              {st.key !== "kd" && <> ({(v / c.kd).toFixed(2)}× the kd-tree)</>}
+                            </span>
                           </div>
-                          {c.pcl !== undefined && (
-                            <div>
-                              PCL octree <b>{fmt(c.pcl)}</b> ns (ratio to the kd-tree <b>{(c.pcl / c.kd).toFixed(2)}</b>
-                              )
+                          {last && (
+                            <div className="text-muted-foreground">
+                              {c.queries !== undefined && countLabel(c)}
+                              {c.results !== undefined && <> · {fmt(c.results)} results</>}
+                              {c.runs > 1 && <> · mean of {c.runs} runs</>}
                             </div>
                           )}
-                          {c.tomb !== undefined && (
-                            <div>
-                              tombstone variant <b>{fmt(c.tomb)}</b> ns (ratio to the kd-tree{" "}
-                              <b>{(c.tomb / c.kd).toFixed(2)}</b>)
-                            </div>
-                          )}
-                          <div>
-                            ratio <b>{c.ratio.toFixed(2)}</b>
-                            {c.queries !== undefined && <> · {countLabel(c)}</>}
-                            {c.results !== undefined && <> · {fmt(c.results)} results</>}
-                            {c.runs > 1 && <> · mean of {c.runs} runs</>}
-                          </div>
                         </div>
                       );
                     }}
                   />
                 }
               />
-              {showSqt && (
-                <Bar dataKey="x" isAnimationActive={false} barSize={14}>
-                  {data.map((c) => (
-                    <Cell key={`${c.group}|${c.what}`} fill={c.ratio < 1 ? FASTER : SLOWER} />
-                  ))}
-                </Bar>
-              )}
-              {showPcl && <Bar dataKey="xp" isAnimationActive={false} barSize={14} fill={PCL_COLOR} />}
+              {drawn.map((st) => (
+                <Bar key={st.key} dataKey={st.key} isAnimationActive={false} barSize={9} fill={st.color} />
+              ))}
             </BarChart>
           </ChartContainer>
-          <Legend
-            className="pt-1"
-            items={[
-              { color: FASTER, label: "quadtree faster" },
-              { color: SLOWER, label: "kd-tree faster" },
-              ...(showPcl ? [{ color: PCL_COLOR, label: "PCL octree (second bar, its time over the kd-tree’s)" }] : []),
-            ]}
-          />
+          <Legend className="pt-1" items={drawn.map((st) => ({ color: st.color, label: st.label }))} />
         </>
       )}
     </div>
