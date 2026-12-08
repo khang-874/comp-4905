@@ -12,9 +12,8 @@ import { BreakdownPanel } from "@/features/compare/BreakdownPanel";
 import { ChurnPanel } from "@/features/compare/ChurnPanel";
 import { MixedPanel } from "@/features/compare/MixedPanel";
 import { useOneSize } from "@/features/compare/useOneSize";
-import { CurveFilters } from "@/features/curves/CurveFilters";
+import { ResultSetFilter, SettingFilters } from "@/features/curves/CurveFilters";
 import { MetricChart } from "@/features/curves/MetricChart";
-import { SectionTitle } from "@/features/explore/sidebar/Sidebar";
 import { allMetrics, facets, filterSources, NOTHING_EXCLUDED, type Excluded } from "@/features/curves/metrics";
 import { SweepForm } from "@/features/curves/SweepForm";
 import { useResults } from "@/state/results";
@@ -58,19 +57,16 @@ export function ResultsTab({ active }: { active: boolean }) {
     <div className="flex h-full min-h-0 gap-2">
       <ControlsCard>
         <SweepForm machine={machine} onResult={add} />
-        <SectionTitle>Show</SectionTitle>
-        <CurveFilters
-          sources={sources}
-          values={values}
-          excluded={excluded}
-          onExcluded={setExcluded}
-          onToggleSource={toggle}
-          onAllSources={setAll}
-        />
       </ControlsCard>
       <Panel className="min-h-0 min-w-0 flex-1">
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-2.5 pb-2.5">
-          <Choice value={view} onChange={setView} options={options} className="w-auto max-w-full font-semibold" />
+          <div className="flex flex-wrap items-center gap-2">
+            <ResultSetFilter sources={sources} onToggleSource={toggle} onAllSources={setAll} />
+            <SettingFilters values={values} excluded={excluded} onExcluded={setExcluded} />
+          </div>
+          <div className="mt-1.5">
+            <Choice value={view} onChange={setView} options={options} className="w-auto max-w-full font-semibold" />
+          </div>
           {needsSize && (
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
               {oneSize.bar}
