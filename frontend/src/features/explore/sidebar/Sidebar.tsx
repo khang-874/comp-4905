@@ -8,12 +8,7 @@ import { OperationSection } from "./OperationSection";
 import { QuerySection } from "./QuerySection";
 
 export function SidebarFrame({ children }: { children?: ReactNode }) {
-  return (
-    <aside className="h-full overflow-y-auto rounded-md border bg-card px-3.5 py-3">
-      <h1 className="mb-0.5 text-[15px] font-bold">Skip quadtree cache explorer</h1>
-      {children}
-    </aside>
-  );
+  return <aside className="h-full overflow-y-auto rounded-md border bg-card px-3.5 py-3">{children}</aside>;
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {

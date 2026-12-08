@@ -195,7 +195,7 @@ export function Structure2d({ className }: { className?: string }) {
   return (
     <Panel
       className={className}
-      title="Structure"
+      title="Quadtree"
       description="One skip level at a time, as a quadtree. Pick a level in the strip; drag Step to see the cells the operation reads."
     >
       {body}
