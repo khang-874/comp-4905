@@ -35,6 +35,14 @@ export function pointRows(d: Pick<Tree3Dump, "k" | "level">, level = 0): number[
   return rows;
 }
 
+/** How many internal nodes (cells) and how many points (leaves) skip level `level` holds. */
+export function levelCounts(d: Pick<Tree3Dump, "k" | "level">, level: number): { cells: number; points: number } {
+  let cells = 0;
+  let points = 0;
+  for (let i = 0; i < d.k.length; i++) if (d.level[i] === level) d.k[i] > 0 ? cells++ : points++;
+  return { cells, points };
+}
+
 /** The scene position of a point of the unit cube. */
 export const toScene = (p: Vec3): Vec3 => [p[0] - 0.5, p[1] - 0.5, p[2] - 0.5];
 

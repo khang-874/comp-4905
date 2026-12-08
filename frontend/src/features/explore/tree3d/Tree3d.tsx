@@ -32,6 +32,7 @@ import {
   boxFaces,
   cellOf,
   internalRows,
+  levelCounts,
   pointPositions,
   pointRows,
   rowById,
@@ -197,6 +198,7 @@ export function Tree3d({ className }: { className?: string }) {
 
   const level = data ? Math.min(form.level, data.levels - 1) : 0;
   const total = data?.id.length ?? 0;
+  const counts = useMemo(() => (data ? levelCounts(data, level) : null), [data, level]);
   const q = data?.query;
   return (
     <SelectionProvider value={selection}>
@@ -310,9 +312,12 @@ export function Tree3d({ className }: { className?: string }) {
                     <b>
                       Level {level} of {data.levels - 1}
                     </b>{" "}
-                    <span className="text-muted-foreground">
-                      {level === 0 ? "all points" : "sparse sample"} · {replay.size[level].toLocaleString()} nodes
-                    </span>
+                    {counts && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {counts.cells.toLocaleString()} internal nodes · {counts.points.toLocaleString()} points
+                      </span>
+                    )}
                   </div>
                   <div className="absolute top-2 right-2 bottom-2 flex">
                     <LevelMinimap

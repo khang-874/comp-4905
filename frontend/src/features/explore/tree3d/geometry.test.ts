@@ -5,6 +5,7 @@ import {
   boxFaces,
   cellOf,
   internalRows,
+  levelCounts,
   pointPositions,
   pointRows,
   rowById,
@@ -37,6 +38,11 @@ describe("cells", () => {
     expect(internalRows(d, 0)).toEqual([]);
     expect(pointRows(d)).toEqual([2, 3]);
     expect(pointRows(d, 1)).toEqual([]); // no point reaches level 1 in this tree
+  });
+  it("counts the internal nodes and the points of a level separately", () => {
+    expect(levelCounts(d, 1)).toEqual({ cells: 2, points: 0 });
+    expect(levelCounts(d, 0)).toEqual({ cells: 0, points: 2 });
+    expect(levelCounts(d, 5)).toEqual({ cells: 0, points: 0 });
   });
   it("maps node ids to rows", () => {
     expect(rowById(d).get(12)).toBe(2);
