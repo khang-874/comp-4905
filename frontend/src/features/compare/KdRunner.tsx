@@ -160,10 +160,13 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
         />
         <div className="mt-1 flex flex-col">
           <Row label="Point counts">
-            <div className="flex flex-wrap items-center gap-1">
-              <Chips names={sizeOptions} value={sizes} onChange={setSizes} text={(n) => fmtN(Number(n))} />
-              <AddSize onAdd={addTo(setSizeOptions, setSizes)} />
-            </div>
+            <Chips
+              names={sizeOptions}
+              value={sizes}
+              onChange={setSizes}
+              text={(n) => fmtN(Number(n))}
+              extra={<AddSize onAdd={addTo(setSizeOptions, setSizes)} />}
+            />
           </Row>
           {source === "generated" && (
             <Row label="Dimension">
@@ -186,7 +189,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
           <Row label="Queries">
             <Chips names={MODES} value={modes} onChange={setModes} text={modeText} />
           </Row>
-          <Row label="Seeds">
+          <Row label="Repetitions">
             <Chips names={["1", "2", "3", "4", "5"]} value={seedChoice} onChange={setSeeds} />
           </Row>
         </div>
@@ -194,29 +197,31 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
       <Step n={2} title="Trees">
         <div className="flex flex-col">
           <Row label="kd leaf size">
-            <div className="flex flex-wrap items-center gap-1">
-              <Chips names={leafOptions} value={leaves} onChange={setLeaves} />
-              <AddSize onAdd={addTo(setLeafOptions, setLeaves)} what="a leaf size" example="e.g. 30" />
-            </div>
+            <Chips
+              names={leafOptions}
+              value={leaves}
+              onChange={setLeaves}
+              extra={<AddSize onAdd={addTo(setLeafOptions, setLeaves)} what="a leaf size" example="e.g. 30" />}
+            />
           </Row>
           <Row label="PCL octree">
             <Chips names={["PCL octree"]} value={pcl} onChange={setPcl} text={() => "run it too"} />
           </Row>
           {usePcl && (
             <Row label="PCL depth">
-              <div className="flex flex-wrap items-center gap-1">
-                <Chips
-                  names={depthOptions}
-                  value={depths}
-                  onChange={setDepths}
-                  text={(d) => (d === "0" ? "auto" : d)}
-                />
-                <AddSize
-                  onAdd={addTo(setDepthOptions, setDepths)}
-                  what="a depth"
-                  example="1 to 16 (deeper ones need GBs)"
-                />
-              </div>
+              <Chips
+                names={depthOptions}
+                value={depths}
+                onChange={setDepths}
+                text={(d) => (d === "0" ? "auto" : d)}
+                extra={
+                  <AddSize
+                    onAdd={addTo(setDepthOptions, setDepths)}
+                    what="a depth"
+                    example="1 to 16 (deeper ones need GBs)"
+                  />
+                }
+              />
             </Row>
           )}
         </div>

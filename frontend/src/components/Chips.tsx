@@ -14,6 +14,7 @@ export function Chips(props: {
   value: string[];
   onChange(value: string[]): void;
   text?(name: string): string;
+  extra?: ReactNode; // after the last choice, in the same wrapping row (a "+" button)
 }) {
   return (
     <ToggleGroup
@@ -34,6 +35,7 @@ export function Chips(props: {
           {props.text ? props.text(n) : n}
         </ToggleGroupItem>
       ))}
+      {props.extra}
     </ToggleGroup>
   );
 }

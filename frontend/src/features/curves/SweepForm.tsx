@@ -123,31 +123,38 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
       <Step n={1} title="Data">
         <div className="flex flex-col">
           <Row label="Point counts">
-            <div className="flex flex-wrap items-center gap-1">
-              <Chips names={options} value={sizes} onChange={setSizes} text={(n) => fmtN(Number(n))} />
-              <AddSize
-                onAdd={(n) => {
-                  const id = String(n);
-                  setOptions((o) => (o.includes(id) ? o : [...o, id].sort((a, b) => Number(a) - Number(b))));
-                  setSizes((c) => (c.includes(id) ? c : [...c, id]));
-                }}
-              />
-            </div>
+            <Chips
+              names={options}
+              value={sizes}
+              onChange={setSizes}
+              text={(n) => fmtN(Number(n))}
+              extra={
+                <AddSize
+                  onAdd={(n) => {
+                    const id = String(n);
+                    setOptions((o) => (o.includes(id) ? o : [...o, id].sort((a, b) => Number(a) - Number(b))));
+                    setSizes((c) => (c.includes(id) ? c : [...c, id]));
+                  }}
+                />
+              }
+            />
           </Row>
           <Row label="Distributions">
             <Chips names={m.distributions} value={dists} onChange={setDists} />
           </Row>
           <Row label="Dimension">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col items-start gap-1">
               <OneOf options={[2, 3]} value={dim} onChange={setDim} />
               {dim === 3 && <span className="text-muted-foreground">simulated misses only, no counters</span>}
             </div>
           </Row>
-          <Row label="Seeds">
-            <div className="flex items-center gap-2">
+          <Row label="Repetitions">
+            <div className="flex flex-col items-start gap-1">
               <OneOf options={[1, 3, 5, 10]} value={seeds} onChange={setSeeds} />
               <span className="text-muted-foreground">
-                {seeds > 1 ? `runs everything ${seeds} times; charts show mean ± sd` : "1 run per point"}
+                {seeds > 1
+                  ? `runs everything ${seeds} times, each with new random data; charts show mean ± sd`
+                  : "1 run per point"}
               </span>
             </div>
           </Row>
@@ -167,12 +174,14 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
               <Chips names={m.allocators} value={allocs} onChange={setAllocs} />
             </Row>
           )}
-          <Row label="Ideal B (bytes)">
-            <TextInput value={Bs} onChange={setBs} />
-          </Row>
-          <Row label="Ideal M (bytes)">
-            <TextInput value={Ms} onChange={setMs} />
-          </Row>
+          <div className="grid grid-cols-2 gap-2">
+            <Row label="Ideal B (bytes)">
+              <TextInput value={Bs} onChange={setBs} />
+            </Row>
+            <Row label="Ideal M (bytes)">
+              <TextInput value={Ms} onChange={setMs} />
+            </Row>
+          </div>
         </div>
       </Step>
       <Step n={3} title="Run">
