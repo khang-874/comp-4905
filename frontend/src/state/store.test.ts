@@ -12,6 +12,7 @@ const trace = (tree_version: number, ops = 3, requested = ops) =>
   ({
     tree_version,
     requested,
+    events: { node: new Array(ops * 4).fill(0) },
     ops: Array.from({ length: ops }, (_, i) => ({ first: i * 4, count: 4 })),
   }) as unknown as OpResponse;
 const sim = { accesses: 12 } as unknown as SimResponse;
@@ -90,13 +91,13 @@ describe("store", () => {
     expect(currentEvent(useStore.getState())).toBe(-1);
   });
 
-  it("a build restarts the replay at the top level", async () => {
+  it("a build resets the shown level and the selection", async () => {
     await useStore.getState().buildTree();
-    useStore.getState().setReplay({ replayStep: 5, playing: false, viewLevel: 1 });
+    useStore.getState().setViewLevel(1);
     useStore.getState().setSelectedRow(1);
     await useStore.getState().buildTree();
     const s = useStore.getState();
-    expect([s.replayStep, s.playing, s.viewLevel, s.selectedRow]).toEqual([0, true, null, -1]);
+    expect([s.viewLevel, s.selectedRow]).toEqual([null, -1]);
   });
 
   it("a build keeps the chosen side view", async () => {

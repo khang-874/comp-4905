@@ -1,16 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TreeDump } from "@/api/client";
-import {
-  ancestors,
-  buildChildren,
-  buildReplay,
-  downRow,
-  drawnCount,
-  flattenTree,
-  hitNode,
-  levelAtStep,
-  levelCounts,
-} from "./layout";
+import { ancestors, buildChildren, buildReplay, downRow, flattenTree, hitNode, levelCounts } from "./layout";
 import { edgePositions, fitCamera, inView } from "./treeGeometry";
 import { layoutTree } from "./treeLayout";
 
@@ -47,13 +37,6 @@ describe("structure layout", () => {
       const p = nodeRow.get(t.parent[i]);
       if (p !== undefined) expect(r.rank[p]).toBeLessThan(r.rank[i]);
     }
-  });
-
-  it("counts drawn nodes per level and finds the level being built", () => {
-    const r = buildReplay(t);
-    expect([0, 1, 2, 3, 6].map((s) => drawnCount(r, 1, s))).toEqual([0, 1, 2, 2, 2]);
-    expect([0, 1, 2, 3, 6].map((s) => drawnCount(r, 0, s))).toEqual([0, 0, 0, 1, 4]);
-    expect([0, 2, 3, 6].map((s) => levelAtStep(r, s))).toEqual([1, 1, 0, 0]);
   });
 
   it("derives children, ancestors and the cell one level down", () => {

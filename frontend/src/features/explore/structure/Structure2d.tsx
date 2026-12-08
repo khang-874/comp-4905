@@ -1,17 +1,15 @@
-// The structure of the tree, one skip level at a time as a flat quadtree. A
-// build replays level by level (sparsest first); a strip of level pictures
-// jumps between levels and a list shows the quadtree of the shown level.
+// The structure of the tree, one skip level at a time as a flat quadtree. A strip of level pictures jumps between
+// levels and a list shows the quadtree of the shown level. The selected operation fills the cells it has read up to the
+// Step slider, and outlines the cell of the current step.
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Panel } from "@/components/Panel";
 import { Note } from "@/components/StatTable";
 import { useElementSize } from "@/lib/useElementSize";
 import { currentEvent, useStore } from "@/state/store";
-import { BuildControls } from "./BuildControls";
-import { drawLevel, missColors } from "./draw";
-import { buildChildren, buildReplay, drawnCount, hitNode, levelAtStep, levelCounts, opNodesOnLevel } from "./layout";
+import { drawLevel, LEAF_PX, missColors } from "./draw";
+import { buildChildren, buildReplay, hitNode, levelCounts, opNodesOnLevel } from "./layout";
 import { LevelMinimap } from "./LevelMinimap";
-import { baseRate } from "./replay";
 import { SidePanel } from "./SidePanel";
 import { clampView, HOME, panBy, toUnit, zoomAt, type View } from "./viewport";
 
@@ -25,19 +23,14 @@ export function Structure2d({ className }: { className?: string }) {
   const selectedOp = useStore((s) => s.selectedOp);
   const opStep = useStore((s) => s.step);
   const cur = useStore(currentEvent);
-  const replayStep = useStore((s) => s.replayStep);
-  const playing = useStore((s) => s.playing);
-  const speed = useStore((s) => s.speed);
   const viewLevel = useStore((s) => s.viewLevel);
   const hoverRow = useStore((s) => s.hoverRow);
   const selectedRow = useStore((s) => s.selectedRow);
-  const setReplay = useStore((s) => s.setReplay);
+  const setViewLevel = useStore((s) => s.setViewLevel);
   const setHoverRow = useStore((s) => s.setHoverRow);
   const setSelectedRow = useStore((s) => s.setSelectedRow);
 
   const [box, { w, h }] = useElementSize<HTMLDivElement>();
-  const pointSize = useStore((s) => s.pointSize);
-  const showOpPath = useStore((s) => s.showOpPath);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<View>(HOME);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -48,29 +41,12 @@ export function Structure2d({ className }: { className?: string }) {
   const total = tree?.id.length ?? 0;
   const size = Math.max(0, Math.floor(Math.min(w, h)) - 2 * MARGIN);
 
-  // Advance the replay with the clock; stop at the end.
-  useEffect(() => {
-    if (!playing || !total) return;
-    let last = performance.now();
-    let carry = 0;
-    let raf = requestAnimationFrame(function frame(now) {
-      carry += ((now - last) / 1000) * baseRate(total) * speed;
-      last = now;
-      const whole = Math.floor(carry);
-      if (whole > 0) {
-        carry -= whole;
-        const next = Math.min(total, useStore.getState().replayStep + whole);
-        setReplay(next >= total ? { replayStep: total, playing: false } : { replayStep: next });
-      }
-      raf = requestAnimationFrame(frame);
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [playing, total, speed, setReplay]);
-
-  const level = tree && replay ? (viewLevel ?? levelAtStep(replay, replayStep)) : 0;
+  const level = tree && replay ? Math.min(viewLevel ?? 0, tree.levels - 1) : 0;
   // A new level or tree is a different picture: start from the whole square.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setView(HOME), [level, tree]);
   // Keep the view inside the square when the canvas is resized.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setView((v) => clampView(v, size)), [size]);
 
   // Wheel zooms toward the cursor. A native listener: React's onWheel is passive and cannot preventDefault.
@@ -91,7 +67,7 @@ export function Structure2d({ className }: { className?: string }) {
     () => (replay ? replay.order.slice(replay.start[level], replay.start[level] + replay.size[level]) : []),
     [replay, level],
   );
-  const count = replay ? drawnCount(replay, level, replayStep) : 0;
+  const count = rows.length;
   const counts = useMemo(() => (tree ? levelCounts(tree, level) : null), [tree, level]);
   const op = trace?.ops[selectedOp];
   const opRows = useMemo(
@@ -107,7 +83,6 @@ export function Structure2d({ className }: { className?: string }) {
     cv.width = cv.height = size * dpr;
     cv.style.width = cv.style.height = `${size}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const building = playing && count < rows.length;
     const evRow = cur >= 0 && trace ? (nodeRow.get(trace.events.node[cur]) ?? -1) : -1;
     drawLevel(
       ctx,
@@ -117,45 +92,22 @@ export function Structure2d({ className }: { className?: string }) {
       size,
       {
         hot,
-        plain: playing,
-        fresh: building ? Math.max(1, Math.round(baseRate(total) * speed * 0.15)) : 0,
         hover: hoverRow >= 0 && tree.level[hoverRow] === level ? hoverRow : -1,
         selected: selectedRow >= 0 && tree.level[selectedRow] === level ? selectedRow : -1,
-        opRows: playing || !showOpPath ? [] : opRows,
-        opPoint: op && !playing ? op.point : null,
-        opBox: op?.box && !playing ? op.box : null,
-        currentRow: evRow >= 0 && tree.level[evRow] === level && !playing ? evRow : -1,
-        pointSize,
+        opRows,
+        opPoint: op ? op.point : null,
+        opBox: op?.box ?? null,
+        currentRow: evRow >= 0 && tree.level[evRow] === level ? evRow : -1,
       },
       view,
     );
-  }, [
-    tree,
-    rows,
-    count,
-    size,
-    hot,
-    playing,
-    speed,
-    total,
-    level,
-    hoverRow,
-    selectedRow,
-    op,
-    opRows,
-    showOpPath,
-    cur,
-    trace,
-    nodeRow,
-    view,
-    pointSize,
-  ]);
+  }, [tree, rows, count, size, hot, level, hoverRow, selectedRow, op, opRows, cur, trace, nodeRow, view]);
 
   const hit = (ev: MouseEvent<HTMLCanvasElement>) => {
     if (!tree || !size) return -1;
     const r = ev.currentTarget.getBoundingClientRect();
     const [u, v] = toUnit(view, ev.clientX - r.left, ev.clientY - r.top, size);
-    return hitNode(tree, rows, count, u, v, Math.max(4, pointSize / 2 + 2) / (size * view.k));
+    return hitNode(tree, rows, count, u, v, Math.max(4, LEAF_PX / 2 + 2) / (size * view.k));
   };
 
   const onPointerDown = (ev: PointerEvent<HTMLCanvasElement>) => {
@@ -216,20 +168,13 @@ export function Structure2d({ className }: { className?: string }) {
                 )}
               </div>
               <div className="absolute top-2 right-2 bottom-2 flex">
-                <LevelMinimap
-                  tree={tree}
-                  replay={replay}
-                  shown={level}
-                  step={replayStep}
-                  onPick={(l) => setReplay({ viewLevel: l, playing: false })}
-                />
+                <LevelMinimap tree={tree} replay={replay} shown={level} step={total} onPick={setViewLevel} />
               </div>
             </>
           ) : (
             <Note className="px-2.5">Build a tree to see its structure.</Note>
           )}
         </div>
-        {tree && <BuildControls total={total} stepSize={Math.max(1, Math.round(baseRate(total) / 20))} />}
       </div>
       {tree && replay && (
         <SidePanel
@@ -239,9 +184,9 @@ export function Structure2d({ className }: { className?: string }) {
           kids={kids}
           replay={replay}
           level={level}
-          step={replayStep}
+          step={total}
           hot={hot}
-          onGoDown={(l) => setReplay({ viewLevel: l, playing: false })}
+          onGoDown={setViewLevel}
         />
       )}
     </div>
@@ -251,7 +196,7 @@ export function Structure2d({ className }: { className?: string }) {
     <Panel
       className={className}
       title="Structure"
-      description="One skip level at a time, as a quadtree. Pick a level in the strip or watch the build replay from the sparsest level down."
+      description="One skip level at a time, as a quadtree. Pick a level in the strip; drag Step to see the cells the operation reads."
     >
       {body}
     </Panel>

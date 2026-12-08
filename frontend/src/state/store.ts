@@ -49,13 +49,9 @@ export interface State {
   selectedOp: number;
   // Event shown by the step slider, relative to the selected operation; -1 = whole operation.
   step: number;
-  // Build replay in the Structure view: nodes shown so far, and whether it is running.
-  replayStep: number;
-  playing: boolean;
-  speed: number; // multiplier on the base replay rate
   showOpPath: boolean; // draw the selected operation's visit path in the Structure views
   pointSize: number; // diameter in pixels of the points drawn in the Structure views
-  // Level shown in the Structure view; null follows the replay.
+  // Level shown in the Structure view; null = level 0.
   viewLevel: number | null;
   hoverRow: number;
   selectedRow: number; // -1 = none
@@ -80,7 +76,7 @@ export interface State {
   simulate(): Promise<void>;
   selectOp(index: number): void;
   setStep(step: number): void;
-  setReplay(patch: Partial<Pick<State, "replayStep" | "playing" | "speed" | "viewLevel">>): void;
+  setViewLevel(level: number | null): void;
   setPointSize(size: number): void;
   setShowOpPath(show: boolean): void;
   setHoverRow(row: number): void;
@@ -110,9 +106,6 @@ export const useStore = create<State>()((set, get) => ({
   simRequest: { model: "machine" },
   selectedOp: 0,
   step: -1,
-  replayStep: 0,
-  playing: false,
-  speed: 1,
   pointSize: 5,
   showOpPath: true,
   viewLevel: null,
@@ -126,7 +119,7 @@ export const useStore = create<State>()((set, get) => ({
   building: false,
   running: false,
   buildForm: { n: 5000, dist: "uniform" },
-  opForm: { op: "nn", x: 0.4, y: 0.5, eps: 0.1, range_frac: 0.05 },
+  opForm: { op: "locate", x: 0.4, y: 0.5, eps: 0.1, range_frac: 0.05 },
 
   async init() {
     if (started) return;
@@ -161,8 +154,6 @@ export const useStore = create<State>()((set, get) => ({
       set({
         ...withRows(await api.tree()),
         status: "",
-        replayStep: 0,
-        playing: true,
         viewLevel: null,
         hoverRow: -1,
         selectedRow: -1,
@@ -207,8 +198,14 @@ export const useStore = create<State>()((set, get) => ({
     set({ selectedOp: Math.min(Math.max(0, index || 0), max), step: -1 });
   },
 
-  setStep: (step) => set({ step }),
-  setReplay: (patch) => set(patch),
+  // Dragging Step to a node on another skip level shows that level.
+  setStep(step) {
+    const { trace, tree, nodeRow, selectedOp } = get();
+    const e = currentEvent({ trace, selectedOp, step });
+    const row = trace && e >= 0 ? nodeRow.get(trace.events.node[e]) : undefined;
+    set(row !== undefined && tree ? { step, viewLevel: tree.level[row] } : { step });
+  },
+  setViewLevel: (viewLevel) => set({ viewLevel }),
   setPointSize: (pointSize) => set({ pointSize }),
   setShowOpPath: (showOpPath) => set({ showOpPath }),
   setHoverRow: (hoverRow) => set({ hoverRow }),

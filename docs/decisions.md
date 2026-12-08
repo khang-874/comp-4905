@@ -577,3 +577,16 @@ stateless endpoint leaves the 2D flow untouched.
 simulator's 4 percent run-to-run noise (checked against a build of the commit before it); `make test` and `make e2e`.
 **Not taken.** A 3D Explore session; 3D in the hardware modes (the machine has no counters yet anyway).
 
+
+## 2026-12-08: the Quadtree tab shows an operation as filled cells, with no build replay
+
+**What.** The selected operation is drawn as the cells it has read up to the Step slider, filled in the path colour,
+and the cell of the current step is outlined more strongly; the polyline through the visited cells is gone. The
+controls under the picture (play, step, build-progress slider, replay speed, point size, path toggle) and the animated
+level-by-level build replay are removed; the tab opens on level 0, and dragging Step to a node on another skip level
+switches the picture to that level. The query point and range box stay.
+**Why.** The line was busy and hard to follow, and the Octree tab already shows what a query reads as coloured cells;
+the two tabs now read the same way. The build replay showed how the tree is built, not what an operation does, which is
+what the tab is for.
+**Evidence.** `make test` (frontend types, lint, unit tests); no backend or trace change.
+**Not taken.** Highlighting only the current cell (loses the sense of the whole path).

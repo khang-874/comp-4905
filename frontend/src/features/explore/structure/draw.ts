@@ -7,18 +7,17 @@ import { cellRect } from "./layout";
 import { HOME, type View } from "./viewport";
 
 export interface LevelStyle {
-  // Per node row: colour when the trace touched it. Missing = IDLE, or the plain ink when `plain`.
+  // Per node row: colour when the trace touched it. Missing = IDLE.
   hot: Map<number, string> | null;
-  plain: boolean;
-  fresh: number; // number of newest cells drawn as "just built"
   hover: number;
   selected: number;
-  opRows: number[];
+  opRows: number[]; // nodes of this level the operation has read up to the current step; drawn filled
   opPoint: [number, number] | null;
   opBox: [number, number, number, number] | null;
   currentRow: number;
-  pointSize: number; // diameter in pixels of a leaf
 }
+
+export const LEAF_PX = 5; // diameter in pixels of a leaf
 
 // Log-scaled blue ramp by miss count, as the other views use. Rows the trace never touched are absent.
 export function missColors(sim: { by_node: { id: number[]; misses: number[] } }, nodeRow: Map<number, number>) {
@@ -53,10 +52,9 @@ export function drawLevel(
   ctx.lineWidth = 1;
   ctx.strokeRect(tx + 0.5, ty + 0.5, s - 1, s - 1);
 
-  const colour = (row: number) => st.hot?.get(row) ?? (st.plain || !st.hot ? INK_2 : IDLE);
-  const leafPx = st.pointSize;
+  const colour = (row: number) => st.hot?.get(row) ?? (st.hot ? IDLE : INK_2);
+  const leafPx = LEAF_PX;
   const ring = leafPx / 2 + 3;
-  const fromFresh = count - st.fresh;
   // Unit-space rectangle on screen, to skip what cannot be seen.
   const u0 = -tx / s,
     v0 = -ty / s,
@@ -66,7 +64,7 @@ export function drawLevel(
     const row = rows[i];
     const c = cellRect(t, row);
     if (c.x > u1 || c.y > v1 || c.x + c.size < u0 || c.y + c.size < v0) continue;
-    const col = i >= fromFresh ? PATH : colour(row);
+    const col = colour(row);
     if (c.size === 0) {
       ctx.fillStyle = col;
       ctx.fillRect(c.x * s + tx - leafPx / 2, c.y * s + ty - leafPx / 2, leafPx, leafPx);
@@ -100,18 +98,23 @@ export function drawLevel(
     ctx.lineWidth = 1;
     ctx.strokeRect(x0 * s + tx, y0 * s + ty, (x1 - x0) * s, (y1 - y0) * s);
   }
+  // The cells the operation has read so far, filled; the current one is outlined below.
   if (st.opRows.length) {
+    ctx.fillStyle = PATH;
     ctx.strokeStyle = PATH;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    st.opRows.forEach((row, i) => {
+    ctx.lineWidth = 1;
+    for (const row of new Set(st.opRows)) {
       const c = cellRect(t, row);
-      const x = (c.x + c.size / 2) * s + tx,
-        y = (c.y + c.size / 2) * s + ty;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
+      if (c.size === 0) {
+        ctx.fillRect(c.x * s + tx - leafPx / 2 - 1, c.y * s + ty - leafPx / 2 - 1, leafPx + 2, leafPx + 2);
+      } else {
+        const w = c.size * s;
+        ctx.globalAlpha = 0.15;
+        ctx.fillRect(c.x * s + tx, c.y * s + ty, w, w);
+        ctx.globalAlpha = 1;
+        ctx.strokeRect(c.x * s + tx + 0.5, c.y * s + ty + 0.5, Math.max(w - 1, 1), Math.max(w - 1, 1));
+      }
+    }
   }
   if (st.opPoint) {
     ctx.fillStyle = PATH;

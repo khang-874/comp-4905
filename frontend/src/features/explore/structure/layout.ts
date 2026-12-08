@@ -48,16 +48,6 @@ export function levelCounts(t: Pick<TreeColumns, "k" | "level">, level: number):
   return { cells, points };
 }
 
-// How many nodes of `level` exist after `step` replay steps.
-export const drawnCount = (r: Replay, level: number, step: number) =>
-  Math.min(r.size[level], Math.max(0, step - r.start[level]));
-
-// The level being built at `step` (the last one once the replay is done).
-export function levelAtStep(r: Replay, step: number): number {
-  for (let l = r.size.length - 1; l >= 0; l--) if (step <= r.start[l] + r.size[l]) return l;
-  return 0;
-}
-
 // Children of every node, from the parent column, in reading order.
 export function buildChildren(t: TreeColumns, nodeRow: Map<number, number>): Map<number, number[]> {
   const kids = new Map<number, number[]>();
