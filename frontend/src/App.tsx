@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CursorTooltip } from "@/components/CursorTooltip";
+import { ResizeHandle } from "@/components/ResizeHandle";
 import { ErrorText } from "@/components/StatTable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LayoutCompare } from "@/features/explore/layout/LayoutCompare";
@@ -10,6 +11,7 @@ import { Structure2d } from "@/features/explore/structure/Structure2d";
 import { Tree3d } from "@/features/explore/tree3d/Tree3d";
 import { KdTab } from "@/features/kd/KdTab";
 import { ResultsTab } from "@/features/results/ResultsTab";
+import { useControlsWidth } from "@/state/controlsWidth";
 import { useStore } from "@/state/store";
 
 const TABS = [
@@ -55,6 +57,7 @@ export function App() {
   const machineError = useStore((s) => s.machineError);
   const status = useStore((s) => s.status);
   const init = useStore((s) => s.init);
+  const width = useControlsWidth((s) => s.width);
   const [tab, setTab] = useHashTab();
   useEffect(() => void init(), [init]);
 
@@ -89,8 +92,12 @@ export function App() {
         {/* The controls column serves the Quadtree tab. It is hidden, not unmounted, on the other tabs, so it keeps its
             state. It has the same rounded card as the Octree tab's controls. */}
         <div className="flex min-h-0 flex-1">
-          <div className={SESSION_TABS.includes(tab) ? "h-full w-[342px] shrink-0 pb-3 pl-3" : "hidden"}>
+          <div
+            className={SESSION_TABS.includes(tab) ? "relative h-full shrink-0 pb-3 pl-3" : "hidden"}
+            style={{ width: width + 12 }}
+          >
             <Sidebar />
+            <ResizeHandle className="bottom-3 h-auto" />
           </div>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <TabsContent value="quadtree" forceMount className={content}>

@@ -8,6 +8,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Tree3Dump } from "@/api/client";
+import { ControlsCard } from "@/components/ControlsCard";
 import { Choice, Coordinates, Field } from "@/components/Field";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Panel } from "@/components/Panel";
@@ -202,7 +203,7 @@ export function Tree3d({ className }: { className?: string }) {
   return (
     <SelectionProvider value={selection}>
       <div className={`flex min-h-0 gap-2 ${className ?? ""}`}>
-        <aside className="h-full w-[330px] shrink-0 overflow-y-auto rounded-md border bg-card px-3.5 py-3 text-sm">
+        <ControlsCard>
           <SectionTitle>1 · Tree</SectionTitle>
           <Field label="Points">
             <PointsSlider value={form.n} onChange={(n) => setForm({ n })} />
@@ -264,7 +265,7 @@ export function Tree3d({ className }: { className?: string }) {
               to zoom.
             </p>
           </div>
-        </aside>
+        </ControlsCard>
 
         <Panel
           className="min-h-0 min-w-0 flex-1"
