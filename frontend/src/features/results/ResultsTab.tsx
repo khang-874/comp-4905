@@ -5,6 +5,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Choice } from "@/components/Field";
+import { ControlsCard } from "@/components/ControlsCard";
+import { Panel } from "@/components/Panel";
 import { Note } from "@/components/StatTable";
 import { BreakdownPanel } from "@/features/compare/BreakdownPanel";
 import { ChurnPanel } from "@/features/compare/ChurnPanel";
@@ -12,6 +14,7 @@ import { MixedPanel } from "@/features/compare/MixedPanel";
 import { useOneSize } from "@/features/compare/useOneSize";
 import { CurveFilters } from "@/features/curves/CurveFilters";
 import { MetricChart } from "@/features/curves/MetricChart";
+import { SectionTitle } from "@/features/explore/sidebar/Sidebar";
 import { allMetrics, facets, filterSources, NOTHING_EXCLUDED, type Excluded } from "@/features/curves/metrics";
 import { SweepForm } from "@/features/curves/SweepForm";
 import { useResults } from "@/state/results";
@@ -52,40 +55,45 @@ export function ResultsTab({ active }: { active: boolean }) {
   const needsSize = view === "view:breakdown" || view === "view:churn";
 
   return (
-    <div className="h-full overflow-y-auto">
-      <SweepForm machine={machine} onResult={add} />
-      <CurveFilters
-        sources={sources}
-        values={values}
-        excluded={excluded}
-        onExcluded={setExcluded}
-        onToggleSource={toggle}
-        onAllSources={setAll}
-      />
-      <div className="mt-2.5 rounded-md border bg-card px-3 py-2.5">
-        <Choice value={view} onChange={setView} options={options} className="w-auto max-w-full font-semibold" />
-        {needsSize && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-            {oneSize.bar}
-          </div>
-        )}
-        <div className="mt-1.5">
-          {!active ? null : needsSize && !oneSize.where ? (
-            <Note>
-              No results to show. Run a sweep above, or tick a result set or setting, or put result files from `make
-              bench` into results/.
-            </Note>
-          ) : view === "view:breakdown" ? (
-            <BreakdownPanel sources={visible} where={oneSize.where!} />
-          ) : view === "view:churn" ? (
-            <ChurnPanel sources={visible} where={oneSize.where!} />
-          ) : view === "view:mixed" ? (
-            <MixedPanel sources={sources} />
-          ) : (
-            <MetricChart sources={sources} excluded={excluded} metric={view} />
+    <div className="flex h-full min-h-0 gap-2">
+      <ControlsCard>
+        <SweepForm machine={machine} onResult={add} />
+        <SectionTitle>Show</SectionTitle>
+        <CurveFilters
+          sources={sources}
+          values={values}
+          excluded={excluded}
+          onExcluded={setExcluded}
+          onToggleSource={toggle}
+          onAllSources={setAll}
+        />
+      </ControlsCard>
+      <Panel className="min-h-0 min-w-0 flex-1">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-2.5 pb-2.5">
+          <Choice value={view} onChange={setView} options={options} className="w-auto max-w-full font-semibold" />
+          {needsSize && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+              {oneSize.bar}
+            </div>
           )}
+          <div className="mt-1.5">
+            {!active ? null : needsSize && !oneSize.where ? (
+              <Note>
+                No results to show. Run a sweep on the left, or tick a result set or setting, or put result files from
+                `make bench` into results/.
+              </Note>
+            ) : view === "view:breakdown" ? (
+              <BreakdownPanel sources={visible} where={oneSize.where!} />
+            ) : view === "view:churn" ? (
+              <ChurnPanel sources={visible} where={oneSize.where!} />
+            ) : view === "view:mixed" ? (
+              <MixedPanel sources={sources} />
+            ) : (
+              <MetricChart sources={sources} excluded={excluded} metric={view} />
+            )}
+          </div>
         </div>
-      </div>
+      </Panel>
     </div>
   );
 }

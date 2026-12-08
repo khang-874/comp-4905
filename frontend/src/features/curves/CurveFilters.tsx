@@ -1,4 +1,4 @@
-// The choosers above the charts: which result sets to show (with export), then which settings of their runs.
+// The choosers in the left card: which result sets to show (with export), then which settings of their runs.
 
 import { DownloadIcon } from "lucide-react";
 import { MultiSelect } from "@/components/MultiSelect";
@@ -14,7 +14,6 @@ const TITLES: Record<Dimension, string> = {
   alloc: "Node placement",
 };
 
-// The choosers above the charts: which result sets, then which settings of their runs.
 export function CurveFilters(props: {
   sources: Source[];
   values: Record<Dimension, string[]>;
@@ -26,7 +25,7 @@ export function CurveFilters(props: {
   const { sources, values, excluded } = props;
   const setExcluded = (d: Dimension, list: string[]) => props.onExcluded({ ...excluded, [d]: list });
   return (
-    <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-md border bg-card px-3 py-2">
+    <div className="flex flex-col items-start gap-2">
       <MultiSelect
         title="Result sets"
         options={sources.map((s) => ({
@@ -54,7 +53,7 @@ export function CurveFilters(props: {
         }
         onAll={() => props.onAllSources(true)}
         onNone={() => props.onAllSources(false)}
-        empty="Nothing yet. Run a sweep above, or put result files from `make bench` into results/."
+        empty="Nothing yet. Run a sweep on the left, or put result files from `make bench` into results/."
       />
       {DIMENSIONS.map((d) => (
         <MultiSelect

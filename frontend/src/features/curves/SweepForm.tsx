@@ -1,4 +1,4 @@
-// The sweep request, in three steps as in the Compare with libraries tab: the data (sizes, distributions, dimension,
+// The sweep request (the left card of the Compare variants tab), in three steps as in the Compare with libraries tab: the data (sizes, distributions, dimension,
 // seeds), the trees (variants, operations, node placement, ideal cache), and the run (a name, the estimate, the buttons).
 
 import { useState } from "react";
@@ -119,9 +119,9 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
       : "";
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-md border bg-card px-3 py-2.5 text-xs">
+    <div className="flex flex-col gap-3 text-xs">
       <Step n={1} title="Data">
-        <div className="flex flex-wrap gap-x-6">
+        <div className="flex flex-col">
           <Row label="Point counts">
             <div className="flex flex-wrap items-center gap-1">
               <Chips names={options} value={sizes} onChange={setSizes} text={(n) => fmtN(Number(n))} />
@@ -154,7 +154,7 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
         </div>
       </Step>
       <Step n={2} title="Trees">
-        <div className="flex flex-wrap gap-x-6">
+        <div className="flex flex-col">
           <Row label="Variants">
             <Chips names={variantNames} value={variants} onChange={setVariants} />
           </Row>
@@ -182,7 +182,7 @@ export function SweepForm({ machine: m, onResult }: { machine: Machine; onResult
             onChange={(e) => setName(e.target.value)}
             placeholder={defaultSweepName(new Date())}
             aria-label="Name of the sweep"
-            className="h-7 w-48 text-xs"
+            className="h-7 w-full text-xs"
             disabled={busy}
           />
           <Button size="sm" disabled={busy || !!why} onClick={go}>

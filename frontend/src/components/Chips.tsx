@@ -115,8 +115,8 @@ export function OneOf(props: { options: number[]; value: number; onChange(value:
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="my-0.5 grid grid-cols-[110px_1fr] items-start gap-1.5">
-      <span className="pt-0.5 text-muted-foreground">{label}</span>
+    <div className="my-1 flex flex-col gap-1">
+      <span className="text-muted-foreground">{label}</span>
       {children}
     </div>
   );

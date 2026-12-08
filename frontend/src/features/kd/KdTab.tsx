@@ -11,5 +11,5 @@ export function KdTab({ active }: { active: boolean }) {
   const sources = useResults((s) => s.sources);
   const load = useResults((s) => s.load);
   useEffect(() => void load(), [load]);
-  return <div className="h-full overflow-y-auto">{active && <KdPanel sources={sources} />}</div>;
+  return <div className="h-full">{active && <KdPanel sources={sources} />}</div>;
 }

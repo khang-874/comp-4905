@@ -144,7 +144,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
     : "";
 
   return (
-    <div className="mb-2 flex flex-col gap-2.5 border-b pb-2.5 text-xs">
+    <div className="flex flex-col gap-3 text-xs">
       <Step n={1} title="Data">
         <KdDataStep
           source={source}
@@ -158,7 +158,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
           }}
           disabled={busy}
         />
-        <div className="mt-1 flex flex-wrap gap-x-6">
+        <div className="mt-1 flex flex-col">
           <Row label="Point counts">
             <div className="flex flex-wrap items-center gap-1">
               <Chips names={sizeOptions} value={sizes} onChange={setSizes} text={(n) => fmtN(Number(n))} />
@@ -192,7 +192,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
         </div>
       </Step>
       <Step n={2} title="Trees">
-        <div className="flex flex-wrap gap-x-6">
+        <div className="flex flex-col">
           <Row label="kd leaf size">
             <div className="flex flex-wrap items-center gap-1">
               <Chips names={leafOptions} value={leaves} onChange={setLeaves} />
@@ -228,7 +228,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
             onChange={(e) => setName(e.target.value)}
             placeholder={defaultRunName(new Date())}
             aria-label="Name of the run"
-            className="h-7 w-48 text-xs"
+            className="h-7 w-full text-xs"
             disabled={busy}
           />
           <Button size="sm" disabled={busy || !combos.length} onClick={go}>

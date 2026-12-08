@@ -29,8 +29,8 @@ export function BreakdownPanel({ sources, where }: { sources: Source[]; where: W
       <h2 className="sr-only">Where the misses are</h2>
       {!rows.length ? (
         <Note>
-          No breakdown at this size. Run a sweep at this size above; older result files from `make bench` do not have
-          one.
+          No breakdown at this size. Run a sweep at this size on the left; older result files from `make bench` do not
+          have one.
         </Note>
       ) : (
         <>

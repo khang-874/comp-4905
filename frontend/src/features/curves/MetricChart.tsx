@@ -48,7 +48,7 @@ export function MetricChart(props: { sources: Source[]; excluded: Excluded; metr
         On the log x-axis, a straight line means growth proportional to log n.
       </div>
       {!series.length ? (
-        <Note>No data for this metric yet. Run a sweep, or tick a result set or setting above.</Note>
+        <Note>No data for this metric yet. Run a sweep, or tick a result set or setting on the left.</Note>
       ) : (
         <>
           <ChartContainer
@@ -128,8 +128,8 @@ export function MetricChart(props: { sources: Source[]; excluded: Excluded; metr
           )}
           {all.length > MAX_SERIES && (
             <Note>
-              Showing the first {MAX_SERIES} of {all.length} series. Narrow the result sets or settings above to see the
-              rest.
+              Showing the first {MAX_SERIES} of {all.length} series. Narrow the result sets or settings on the left to
+              see the rest.
             </Note>
           )}
           <Collapsible className="mt-1.5 text-xs">
