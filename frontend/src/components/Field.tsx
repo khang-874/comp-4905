@@ -73,6 +73,33 @@ export function NumberInput(props: {
   );
 }
 
+// The coordinates of a point on one row: a small letter and an input per axis, the inputs sharing the width evenly.
+export function Coordinates(props: {
+  axes: readonly string[];
+  values: readonly number[];
+  onChange(axis: number, value: number): void;
+}) {
+  return (
+    <div
+      className="my-1.5 grid gap-1.5"
+      style={{ gridTemplateColumns: `repeat(${props.axes.length}, minmax(0, 1fr))` }}
+    >
+      {props.axes.map((axis, i) => (
+        <label key={axis} className="flex min-w-0 items-center gap-1 text-muted-foreground">
+          {axis}
+          <NumberInput
+            value={props.values[i]}
+            min={0}
+            max={0.999999}
+            step={0.05}
+            onChange={(v) => props.onChange(i, v)}
+          />
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export function TextInput(props: { value: string; onChange(value: string): void }) {
   return <Input type="text" className={control} value={props.value} onChange={(e) => props.onChange(e.target.value)} />;
 }

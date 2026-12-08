@@ -9,6 +9,7 @@ import {
   flattenTree,
   hitNode,
   levelAtStep,
+  levelCounts,
 } from "./layout";
 import { edgePositions, fitCamera, inView } from "./treeGeometry";
 import { layoutTree } from "./treeLayout";
@@ -28,6 +29,14 @@ const t = {
   down: [20, 22, -1, -1, -1, -1],
 } as unknown as TreeDump;
 const nodeRow = new Map(t.id.map((id, r) => [id, r]));
+
+describe("level counts", () => {
+  it("counts the internal nodes and the points of a level separately", () => {
+    expect(levelCounts(t, 1)).toEqual({ cells: 1, points: 1 });
+    expect(levelCounts(t, 0)).toEqual({ cells: 2, points: 2 });
+    expect(levelCounts(t, 5)).toEqual({ cells: 0, points: 0 });
+  });
+});
 
 describe("structure layout", () => {
   it("replays the top level first, big cells before small, parents before children", () => {

@@ -1,7 +1,7 @@
 // The tower-layout view: the same tree and the same query as two variants, one above the other. See layoutView.ts.
 
 import { useEffect, useMemo, type ReactNode } from "react";
-import { Choice, Field, NumberInput } from "@/components/Field";
+import { Choice, Coordinates, Field, NumberInput } from "@/components/Field";
 import { ErrorText } from "@/components/StatTable";
 import { SectionTitle } from "@/features/explore/sidebar/Sidebar";
 import { Button } from "@/components/ui/button";
@@ -102,12 +102,11 @@ export function LayoutCompare({ className }: { className?: string }) {
             ]}
           />
         </Field>
-        <Field label="At x">
-          <NumberInput value={form.x} min={0} max={0.999999} step={0.01} onChange={(x) => setForm({ x })} />
-        </Field>
-        <Field label="At y">
-          <NumberInput value={form.y} min={0} max={0.999999} step={0.01} onChange={(y) => setForm({ y })} />
-        </Field>
+        <Coordinates
+          axes={["x", "y"]}
+          values={[form.x, form.y]}
+          onChange={(i, v) => setForm(i === 0 ? { x: v } : { y: v })}
+        />
         <Button size="sm" className="mt-1" disabled={loading} onClick={load}>
           {loading ? "Loading…" : "Load"}
         </Button>

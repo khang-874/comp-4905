@@ -38,7 +38,7 @@ describe("store", () => {
     await useStore.getState().init();
     const s = useStore.getState();
     expect(s.buildForm.dist).toBe("clustered");
-    expect(mock.build).toHaveBeenCalledWith(s.buildForm);
+    expect(mock.build).toHaveBeenCalledWith({ ...s.buildForm, variant: "tower32", alloc: "arena", seed: 1 });
     expect(mock.op).toHaveBeenCalledWith({
       op: s.opForm.op,
       point: [s.opForm.x, s.opForm.y],
@@ -52,12 +52,12 @@ describe("store", () => {
     expect([s.status, s.error, s.building, s.running]).toEqual(["", "", false, false]);
   });
 
-  it("a compact variant is built on arena memory", async () => {
-    useStore.getState().setBuildForm({ alloc: "scatter" });
-    useStore.getState().setBuildForm({ variant: "tower32" });
-    expect(useStore.getState().buildForm).toMatchObject({ variant: "tower32", alloc: "arena" });
+  it("always builds tower32 on arena memory with seed 1, whatever the form holds", async () => {
+    useStore.getState().setBuildForm({ n: 1500, dist: "clustered" });
     await useStore.getState().buildTree();
-    expect(mock.build).toHaveBeenCalledWith(expect.objectContaining({ variant: "tower32", alloc: "arena" }));
+    expect(mock.build).toHaveBeenCalledWith(
+      expect.objectContaining({ n: 1500, dist: "clustered", variant: "tower32", alloc: "arena", seed: 1 }),
+    );
   });
 
   it("init runs once, and reports an unreachable backend", async () => {

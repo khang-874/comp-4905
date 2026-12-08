@@ -1,6 +1,6 @@
 // Quadtree tab sidebar, section 2: the one operation to run and trace on the built tree, and where it happens.
 
-import { Choice, Field, NumberInput } from "@/components/Field";
+import { Choice, Coordinates, Field, NumberInput } from "@/components/Field";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/state/store";
 import { SectionTitle } from "./Sidebar";
@@ -29,12 +29,11 @@ export function QuerySection() {
           ]}
         />
       </Field>
-      <Field label="At x">
-        <NumberInput value={form.x} min={0} max={0.999999} step={0.05} onChange={(x) => set({ x })} />
-      </Field>
-      <Field label="At y">
-        <NumberInput value={form.y} min={0} max={0.999999} step={0.05} onChange={(y) => set({ y })} />
-      </Field>
+      <Coordinates
+        axes={["x", "y"]}
+        values={[form.x, form.y]}
+        onChange={(i, v) => set(i === 0 ? { x: v } : { y: v })}
+      />
       {(op.startsWith("range") || op === "nn") && (
         <Field label="Epsilon">
           <NumberInput value={form.eps} min={0} max={10} step={0.05} onChange={(eps) => set({ eps })} />

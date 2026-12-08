@@ -8,14 +8,14 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Tree3Dump } from "@/api/client";
-import { Choice, Field, NumberInput } from "@/components/Field";
+import { Choice, Coordinates, Field } from "@/components/Field";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Panel } from "@/components/Panel";
 import { PointsSlider } from "@/components/PointsSlider";
 import { ErrorText, Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { SectionTitle } from "@/features/explore/sidebar/Sidebar";
-import { buildChildren, buildReplay } from "@/features/explore/structure/layout";
+import { buildChildren, buildReplay, levelCounts } from "@/features/explore/structure/layout";
 import { LevelMinimap } from "@/features/explore/structure/LevelMinimap";
 import { SelectionProvider, type Selection } from "@/features/explore/structure/selection";
 import { SidePanel } from "@/features/explore/structure/SidePanel";
@@ -32,7 +32,6 @@ import {
   boxFaces,
   cellOf,
   internalRows,
-  levelCounts,
   pointPositions,
   pointRows,
   rowById,
@@ -224,20 +223,11 @@ export function Tree3d({ className }: { className?: string }) {
               ]}
             />
           </Field>
-          <div className="my-1.5 grid grid-cols-3 gap-1.5">
-            {(["x", "y", "z"] as const).map((axis) => (
-              <label key={axis} className="flex min-w-0 items-center gap-1 text-muted-foreground">
-                {axis}
-                <NumberInput
-                  value={form[axis]}
-                  min={0}
-                  max={0.999999}
-                  step={0.05}
-                  onChange={(v) => setForm({ [axis]: v })}
-                />
-              </label>
-            ))}
-          </div>
+          <Coordinates
+            axes={["x", "y", "z"]}
+            values={[form.x, form.y, form.z]}
+            onChange={(i, v) => setForm({ [["x", "y", "z"][i]]: v })}
+          />
           <Button size="sm" className="mt-1 w-full" disabled={loading} onClick={load}>
             {loading ? "Loading…" : "Load"}
           </Button>

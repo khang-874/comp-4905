@@ -9,7 +9,7 @@ import { useElementSize } from "@/lib/useElementSize";
 import { currentEvent, useStore } from "@/state/store";
 import { BuildControls } from "./BuildControls";
 import { drawLevel, missColors } from "./draw";
-import { buildChildren, buildReplay, drawnCount, hitNode, levelAtStep, opNodesOnLevel } from "./layout";
+import { buildChildren, buildReplay, drawnCount, hitNode, levelAtStep, levelCounts, opNodesOnLevel } from "./layout";
 import { LevelMinimap } from "./LevelMinimap";
 import { baseRate } from "./replay";
 import { SidePanel } from "./SidePanel";
@@ -92,6 +92,7 @@ export function Structure2d({ className }: { className?: string }) {
     [replay, level],
   );
   const count = replay ? drawnCount(replay, level, replayStep) : 0;
+  const counts = useMemo(() => (tree ? levelCounts(tree, level) : null), [tree, level]);
   const op = trace?.ops[selectedOp];
   const opRows = useMemo(
     () => (tree && trace && op ? opNodesOnLevel(tree, nodeRow, trace.events, op, opStep, level) : []),
@@ -207,10 +208,12 @@ export function Structure2d({ className }: { className?: string }) {
                 <b>
                   Level {level} of {tree.levels - 1}
                 </b>{" "}
-                <span className="text-muted-foreground">
-                  {level === 0 ? "all points" : "sparse sample"} · {count.toLocaleString()} /{" "}
-                  {replay.size[level].toLocaleString()} nodes
-                </span>
+                {counts && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {counts.cells.toLocaleString()} internal nodes · {counts.points.toLocaleString()} points
+                  </span>
+                )}
               </div>
               <div className="absolute top-2 right-2 bottom-2 flex">
                 <LevelMinimap

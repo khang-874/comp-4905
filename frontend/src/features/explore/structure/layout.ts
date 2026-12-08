@@ -40,6 +40,14 @@ export function buildReplay(t: TreeColumns): Replay {
   return { order, start, size, rank };
 }
 
+// How many internal nodes (cells) and how many points (leaves) skip level `level` holds.
+export function levelCounts(t: Pick<TreeColumns, "k" | "level">, level: number): { cells: number; points: number } {
+  let cells = 0;
+  let points = 0;
+  for (let i = 0; i < t.k.length; i++) if (t.level[i] === level) t.k[i] > 0 ? cells++ : points++;
+  return { cells, points };
+}
+
 // How many nodes of `level` exist after `step` replay steps.
 export const drawnCount = (r: Replay, level: number, step: number) =>
   Math.min(r.size[level], Math.max(0, step - r.start[level]));

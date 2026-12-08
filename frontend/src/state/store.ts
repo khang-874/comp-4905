@@ -21,10 +21,11 @@ export type SideView = "diagram" | "list";
 export interface BuildForm {
   n: number;
   dist: string;
-  alloc: string;
-  variant: string; // baseline | compact32 | tower32; the last two keep their nodes in arena memory
-  seed: number;
 }
+
+// The tab shows the structure of the tree, which is the same in every variant and placement; only the memory layout
+// differs, and the Memory and comparison tabs show that. So the tree is always tower32 on arena memory, seed 1.
+const FIXED_BUILD = { variant: "tower32", alloc: "arena", seed: 1 };
 
 // One operation at one point: the tab is for looking at a single operation, one at a time.
 export interface OpForm {
@@ -124,7 +125,7 @@ export const useStore = create<State>()((set, get) => ({
   error: "",
   building: false,
   running: false,
-  buildForm: { n: 5000, dist: "uniform", alloc: "malloc", variant: "baseline", seed: 1 },
+  buildForm: { n: 5000, dist: "uniform" },
   opForm: { op: "nn", x: 0.4, y: 0.5, eps: 0.1, range_frac: 0.05 },
 
   async init() {
@@ -140,12 +141,7 @@ export const useStore = create<State>()((set, get) => ({
     await get().buildTree();
   },
 
-  setBuildForm: (patch) =>
-    set((s) => {
-      const form = { ...s.buildForm, ...patch };
-      // The compact trees manage their own memory, so the server accepts only arena for them.
-      return { buildForm: form.variant === "baseline" ? form : { ...form, alloc: "arena" } };
-    }),
+  setBuildForm: (patch) => set((s) => ({ buildForm: { ...s.buildForm, ...patch } })),
   setOpForm: (patch) => set((s) => ({ opForm: { ...s.opForm, ...patch } })),
 
   async setSimRequest(req) {
@@ -160,7 +156,7 @@ export const useStore = create<State>()((set, get) => ({
   async buildTree() {
     set({ error: "", status: "Building…", building: true });
     try {
-      const build = await api.build(get().buildForm);
+      const build = await api.build({ ...get().buildForm, ...FIXED_BUILD });
       set({ build, trace: null, sim: null, selectedOp: 0, step: -1 });
       set({
         ...withRows(await api.tree()),
