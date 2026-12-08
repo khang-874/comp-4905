@@ -409,7 +409,22 @@ Our insert beats nanoflann's. PCL beats both at insert, because it only appends 
 
 **When a rebuild pays.** A `relayout()` takes 130 ms at 100,000 points and 2.3 s at 1,000,000, and it slows down as the tree outgrows the cache, because it chases pointers itself. `rebuild()` gives the same layout 5 to 8 times cheaper; its longest pause is 28 against 157 ms at 100,000 points and 0.31 against 2.5 s at 1,000,000. Whether to rebuild depends on how many searches follow each update. With no searches, never rebuilding is cheapest. From about one locate per update a rare rebuild (every 4n updates) pays, and the best period shortens as searches become more frequent: 2n at 10 locates per update and n/4 at 100, where the cost per update is 36 percent below never rebuilding (1,000,000 points, laptop). (Findings, "What `relayout()` costs", "How often to relayout" and "Rebuilding with `bulk_build` instead of `relayout()`".)
 
-The tombstone variant makes the erase 30 to 35 percent cheaper (319 ns at 100,000 points), which is the bound the analysis gave. With no rebuild it ties the kd-tree on an erase-and-insert pair at 100,000 points (337 against 337 ns) and is within 16 percent at 1,000,000. The price: twice the nodes after n pairs, large boxes 1.5 to 1.6 times slower, and every rebuild policy tried (thresholds 0.5, 0.25, 0.1) costs about what plain tower32 costs or more.
+**The tombstone variant (tombstone32).** The measurements above show that the erase is the slow half, and that it is slow because of the unlinking, not the search: locating the victim is about 55 percent of our erase and unlinking the other 45. tombstone32 skips the unlinking. An erase locates the leaf and sets one bit in the parent's child slot to mark it dead; the leaf and its copies stay in the tree and queries step over them. When the dead leaves exceed a fraction f of all leaves (default 0.5), the tree is rebuilt with `bulk_build`. A locate is the floor of this erase, so the analysis predicted at best a pair level with the kd-tree, not a clear win.
+
+**What it gains.**
+
+- The erase is 30 to 35 percent cheaper without a rebuild: 319 against 488 ns at 100,000 points and 660 against 940 at 1,000,000, which is 72 and 203 ns above a plain locate, the bound the analysis gave. The simulated misses agree: an erase touches the same lines as a locate (10.7 L1 misses at 100,000 points against 15.2 for tower32's erase).
+- With no rebuild an erase-and-insert pair ties the kd-tree at 100,000 points (337 against 337 ns) and is within 16 percent at 1,000,000 (647 against 558).
+- Mixed with box queries (side 0.01, 100,000 points) it is 9 to 19 percent faster than tower32 without a rebuild, and nearest neighbour pays no tax: 567 to 590 ns after n pairs against 719 for tower32.
+
+**What it costs.**
+
+- Memory: after n pairs the tree holds 650,000 nodes against 325,000 (100,000 points), because dead leaves and their copies stay.
+- Large boxes (side 0.1, listing) are 1.5 to 1.6 times slower after n pairs: 28,001 against 17,071 ns at 100,000 points and 625,217 against 403,903 at 1,000,000. Locates also grow from 14.7 to 16.7 L1 misses after n updates (1,000,000 points). Both go away after a rebuild. Dead leaves are the likely cause; we did not isolate it from the loss of the whole-cell shortcut that any update causes.
+- Rebuilding bounds the memory but gives the saving back: a rebuild costs about 220 ns per live point and is paid inside the erase that triggers it. With f = 0.5 a pair costs about what tower32 costs (462 against 419 ns at 100,000 points, 767 against 797 at 1,000,000), and f = 0.25 and 0.1 cost more (495 and 990 ns at 100,000). No threshold tried is both cheaper than tower32 and bounded in memory.
+- The kd-tree's erase stays much cheaper (76 and 194 ns), because nanoflann only marks the point removed.
+
+**What it shows.** A lazy erase can reach the cost of a locate, no lower, and the tree pays for it in size and in slower large boxes unless it rebuilds, which costs what the erase saved. So tombstone32 is a measured trade-off and not an improvement over tower32 in general: the numbers suggest it suits many erases between few large queries, and not a workload that must keep its memory bounded (not tested as such). The default f = 0.5 is provisional, since no value dominates. Not shown: the timed erase at 100,000 points on the hardware (439 against 409 ns for tower32) points the other way from the simulated 30 percent fewer misses and is not explained; the timed erases include rebuilds, which we did not separate. Two seeds, no counters, no mixed runs at 1,000,000 points. (Findings, "The tombstone variant: erase cost, query tax and the rebuild threshold".)
 
 ### 6.7 3D
 
