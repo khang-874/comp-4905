@@ -19,6 +19,15 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-07  The Memory tab always colours by skip level; the "Colour by" choice is dropped
+
+**Decided:** the Memory tab has no "Colour by" choice; cells are coloured by skip level only. The tower colouring and
+`towerColor` are removed. The Load button sits on the same row as the other fields, and its hint moved into the note
+under the form.
+**Why:** skip level is the view the owner uses (entry of 2026-12-03); tower colouring was never the one in use, and the
+"runs" and "share a line" figures in the header already say whether a cell's copies sit together.
+**Evidence:** judgement of the owner. Replaces the "tower stays" part of the 2026-12-03 entry.
+
 ## 2026-12-03  The Memory tab colours by skip level by default; the plain colouring is dropped
 
 **Decided:** the Memory tab's "Colour by" offers skip level (the default) and tower (cell). The plain one-colour mode

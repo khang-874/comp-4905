@@ -7,15 +7,12 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { hideTip, showTip } from "@/components/CursorTooltip";
 import { Legend } from "@/components/Legend";
 import { Panel } from "@/components/Panel";
-import { IDLE, INK, PATH, SURFACE, levelColor, towerColor } from "@/lib/colors";
+import { IDLE, INK, PATH, SURFACE, levelColor } from "@/lib/colors";
 import { bytes, servedLabel } from "@/lib/format";
 import { useElementSize } from "@/lib/useElementSize";
 import type { LayoutSide } from "@/state/layoutCompare";
 import { clampPan, fitScale, rowWidth } from "../memoryMap";
 import { cellAt, lineGrid, queryLines, span, towerStats } from "./layoutView";
-
-// "level" shows where each skip level lives; "tower" whether the copies of one cell sit together.
-export type ColorBy = "level" | "tower";
 
 interface View {
   grid: object; // a new tree starts from the fitted view again
@@ -34,12 +31,10 @@ const hex = (n: number) => `0x${n.toString(16)}`;
 export function LayoutView({
   side,
   title,
-  colorBy,
   className,
 }: {
   side: LayoutSide | undefined;
   title: string;
-  colorBy: ColorBy;
   className?: string;
 }) {
   const tree = side?.tree ?? null;
@@ -115,8 +110,7 @@ export function LayoutView({
     const x1 = Math.min(W, Math.ceil((panX + w) / scale));
     const y0 = Math.max(0, Math.floor(panY / scale));
     const y1 = Math.min(R, Math.ceil((panY + h) / scale));
-    const colour = (row: number) =>
-      colorBy === "level" ? levelColor(tree.level[row], tree.levels) : towerColor(grid.tower[row]);
+    const colour = (row: number) => levelColor(tree.level[row], tree.levels);
     // Whole-pixel cell edges, so small cells leave no seams.
     const edge = (c: number, pan: number) => Math.round(c * scale - pan);
 
@@ -183,7 +177,7 @@ export function LayoutView({
         }
       });
     }
-  }, [w, h, n, tree, grid, query, colorBy, W, R, scale, panX, panY]);
+  }, [w, h, n, tree, grid, query, W, R, scale, panX, panY]);
 
   const onMove = (ev: MouseEvent<HTMLCanvasElement>) => {
     if (drag.current) {
@@ -261,15 +255,8 @@ export function LayoutView({
         tree && (
           <Legend
             items={[
-              ...(colorBy === "level"
-                ? [
-                    { color: levelColor(0, tree.levels), label: "skip level 0 (every point)" },
-                    { color: levelColor(tree.levels - 1, tree.levels), label: `level ${tree.levels - 1} (top)` },
-                  ]
-                : [
-                    { color: towerColor(0), label: "one colour per tower;" },
-                    { color: towerColor(1), label: "neighbours differ" },
-                  ]),
+              { color: levelColor(0, tree.levels), label: "skip level 0 (every point)" },
+              { color: levelColor(tree.levels - 1, tree.levels), label: `level ${tree.levels - 1} (top)` },
               { color: IDLE, label: "unused bytes" },
               { color: PATH, label: "line read by the query, missed" },
               { color: INK, label: "line read, hit" },

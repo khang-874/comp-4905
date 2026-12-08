@@ -50,4 +50,3 @@ export function levelColor(level: number, levels: number): string {
 }
 
 // Tower number (consecutive towers in memory) -> a categorical colour; neighbours always differ.
-export const towerColor = (tower: number) => SERIES[tower % SERIES.length];
