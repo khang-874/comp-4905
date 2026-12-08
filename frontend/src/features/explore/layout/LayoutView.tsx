@@ -5,7 +5,6 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { hideTip, showTip } from "@/components/CursorTooltip";
-import { Legend } from "@/components/Legend";
 import { Panel } from "@/components/Panel";
 import { IDLE, INK, PATH, SURFACE, levelColor } from "@/lib/colors";
 import { bytes, servedLabel } from "@/lib/format";
@@ -236,36 +235,25 @@ export function LayoutView({
         side &&
         tree && (
           <>
-            {tree.id.length.toLocaleString()} nodes of {nodeBytes} in {n.toLocaleString()} lines of {bytes(lineSize)}
-            {side.variant === "baseline" ? ` (${side.alloc} placement)` : ""}. A cell's copies in{" "}
-            {stats.towers.toLocaleString()} towers sit in runs of {stats.meanRun.toFixed(2)} nodes on average (longest{" "}
-            {stats.longestRun}); {Math.round(100 * stats.sharedLines)}% of nodes share a line with a copy of their own
-            cell.
+            <span className="block">
+              <b>Layout.</b> {tree.id.length.toLocaleString()} nodes of {nodeBytes} in {n.toLocaleString()} lines of{" "}
+              {bytes(lineSize)}
+              {side.variant === "baseline" ? ` (${side.alloc} placement)` : ""}. A cell's copies on the skip levels (
+              {stats.towers.toLocaleString()} towers) sit in runs of {stats.meanRun.toFixed(2)} nodes on average,
+              longest {stats.longestRun}; {Math.round(100 * stats.sharedLines)}% of nodes share a line with another copy
+              of their own cell.
+            </span>
             {sim && (
-              <>
-                {" "}
-                The query reads <b>{query.visits.length}</b> lines; {query.missed} missed {sim.levels[0].name}{" "}
-                (simulator: {sim.op_misses[0]} misses in {sim.op_accesses[0]} accesses).{" "}
+              <span className="block">
+                <b>Query.</b> It reads {query.visits.length} lines; {query.missed} missed {sim.levels[0].name} (the
+                simulator counts {sim.op_misses[0]} misses in {sim.op_accesses[0]} accesses).{" "}
                 <b>
                   {jumps.far} of its {jumps.moves}
                 </b>{" "}
-                moves between lines land more than one 4 KiB page away.
-              </>
+                moves from one line to the next jump more than one 4 KiB page.
+              </span>
             )}
           </>
-        )
-      }
-      legend={
-        tree && (
-          <Legend
-            items={[
-              { color: levelColor(0, tree.levels), label: "skip level 0 (every point)" },
-              { color: levelColor(tree.levels - 1, tree.levels), label: `level ${tree.levels - 1} (top)` },
-              { color: IDLE, label: "unused bytes" },
-              { color: PATH, label: "line read by the query, missed" },
-              { color: INK, label: "line read, hit" },
-            ]}
-          />
         )
       }
     >
