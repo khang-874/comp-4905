@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tree3Dump } from "@/api/client";
 import {
   boxEdges,
+  boxFaces,
   cellOf,
   internalRows,
   pointPositions,
@@ -35,6 +36,7 @@ describe("cells", () => {
     expect(internalRows(d, 1)).toEqual([0, 1]);
     expect(internalRows(d, 0)).toEqual([]);
     expect(pointRows(d)).toEqual([2, 3]);
+    expect(pointRows(d, 1)).toEqual([]); // no point reaches level 1 in this tree
   });
   it("maps node ids to rows", () => {
     expect(rowById(d).get(12)).toBe(2);
@@ -58,11 +60,27 @@ describe("scene coordinates", () => {
   });
 });
 
+describe("filled boxes", () => {
+  it("gives 12 triangles per box, with every vertex on a corner of the cell", () => {
+    const f = boxFaces([{ min: [0.5, 0, 0], side: 0.5 }]);
+    expect(f.length).toBe(12 * 9);
+    for (let i = 0; i < f.length; i += 3) {
+      expect([0, 0.5]).toContain(f[i]); // x in scene coordinates: 0 or 0.5
+      expect([-0.5, 0]).toContain(f[i + 1]);
+      expect([-0.5, 0]).toContain(f[i + 2]);
+    }
+  });
+});
+
 describe("touched nodes", () => {
   it("splits a query's nodes into cells and points, skipping unknown ids", () => {
     const t = touchedCells(d);
     expect(t.internal).toEqual([cellOf(d, 0), cellOf(d, 1)]);
     expect(t.leaves).toEqual([[0.75, 0.125, 0.625]]);
+  });
+  it("keeps only the nodes of the shown level when given one", () => {
+    expect(touchedCells(d, 1)).toEqual({ internal: [cellOf(d, 0), cellOf(d, 1)], leaves: [] });
+    expect(touchedCells(d, 0)).toEqual({ internal: [], leaves: [[0.75, 0.125, 0.625]] });
   });
 });
 

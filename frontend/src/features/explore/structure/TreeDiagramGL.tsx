@@ -36,12 +36,23 @@ export function TreeDiagramGL(props: {
   const selection = useSelection();
   const hovering = selection.hoverRow >= 0;
   return (
-    <div className={`relative min-h-0 flex-1 overflow-hidden ${hovering ? "cursor-pointer" : ""}`}>
+    <div
+      className={`relative min-h-0 flex-1 overflow-hidden ${hovering ? "cursor-pointer" : ""}`}
+      // The pointer left the diagram: no node is under it, whatever the canvas managed to report.
+      onPointerLeave={() => selection.setHoverRow(-1)}
+    >
       <ErrorBoundary
         fallback={<Note className="px-2.5">The node diagram needs WebGL, which this browser could not start.</Note>}
       >
         {/* `flat`: no tone mapping, so colours match lib/colors.ts. */}
-        <Canvas orthographic frameloop="demand" flat camera={{ position: [0, 0, 10], zoom: 1, near: 0.1, far: 100 }}>
+        <Canvas
+          orthographic
+          frameloop="demand"
+          flat
+          camera={{ position: [0, 0, 10], zoom: 1, near: 0.1, far: 100 }}
+          // A click on the empty background (not a pan) clears the selection.
+          onPointerMissed={() => selection.setSelectedRow(-1)}
+        >
           <color attach="background" args={[SURFACE]} />
           <MapControls makeDefault enableRotate={false} screenSpacePanning zoomToCursor />
           <Scene tree={tree} layout={layout} level={level} hot={hot} toggle={toggle} selection={selection} />
@@ -148,9 +159,15 @@ function Scene(props: {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+    // three.js works out the bounding sphere that a ray is first tested against once, on the first ray; a new layout of
+    // the same number of nodes would keep the old one.
+    a.computeBoundingSphere();
     invalidate();
   }, [layout, tree, hot, selectedRow, hoverRow, invalidate]);
 
+  // The node the pointer is over. Moving from one node to the next, three.js reports "over" the new node and then "out"
+  // of the old one, so an "out" only clears the hover when it is for the node that is still hovered.
+  const hovered = useRef(-1);
   const row = (e: ThreeEvent<PointerEvent | MouseEvent>) =>
     e.instanceId === undefined ? undefined : layout.nodes[e.instanceId];
 
@@ -169,9 +186,15 @@ function Scene(props: {
         onPointerMove={(e) => {
           e.stopPropagation();
           const nd = row(e);
-          if (nd) setHoverRow(nd.row);
+          if (!nd) return;
+          if (hovered.current === nd.row) return; // the pointer moves many times over one node
+          hovered.current = nd.row;
+          setHoverRow(nd.row);
         }}
-        onPointerOut={() => {
+        onPointerOut={(e) => {
+          const nd = row(e);
+          if (nd && nd.row !== hovered.current) return;
+          hovered.current = -1;
           setHoverRow(-1);
         }}
         onClick={(e) => {

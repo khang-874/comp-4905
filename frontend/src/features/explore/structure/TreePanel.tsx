@@ -2,7 +2,7 @@
 // quadrants. Hovering a line lights its cell; selecting one expands to it.
 
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import type { TreeColumns } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { flattenTree, type Replay } from "./layout";
@@ -27,44 +27,75 @@ export function TreePanel(props: {
 }) {
   const { tree, kids, replay, step, roots, open, toggle } = props;
   const { selectedRow, hoverRow, setHoverRow, setSelectedRow } = useSelection();
-  const selectedEl = useRef<HTMLDivElement>(null);
 
   const lines = useMemo(
     () => flattenTree(roots, kids, open, (r) => replay.rank[r] < step),
     [roots, kids, open, replay, step],
   );
-  useEffect(() => {
-    selectedEl.current?.scrollIntoView({ block: "nearest" });
-  }, [selectedRow, lines]);
 
   return (
     <div className="min-h-0 flex-1 overflow-auto px-1 pb-1 text-xs" role="tree">
       {lines.map(({ row, depth, hasKids }) => (
-        <div
+        <Line
           key={row}
-          ref={row === selectedRow ? selectedEl : undefined}
-          role="treeitem"
-          aria-selected={row === selectedRow}
-          aria-expanded={hasKids ? open.has(row) : undefined}
-          className={cn(
-            "flex cursor-pointer items-center gap-0.5 rounded px-0.5 py-px whitespace-nowrap",
-            row === hoverRow && "bg-accent",
-            row === selectedRow && "bg-accent font-semibold",
-          )}
-          style={{ paddingLeft: depth * 12 + 2 }}
-          onMouseEnter={() => setHoverRow(row)}
-          onMouseLeave={() => setHoverRow(-1)}
-          onClick={() => setSelectedRow(row === selectedRow ? -1 : row)}
-        >
-          <span
-            className="flex size-4 items-center justify-center"
-            onClick={(e) => (e.stopPropagation(), hasKids && toggle(row))}
-          >
-            {hasKids ? open.has(row) ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" /> : null}
-          </span>
-          {label(tree, row)}
-        </div>
+          tree={tree}
+          row={row}
+          depth={depth}
+          hasKids={hasKids}
+          isOpen={open.has(row)}
+          isSelected={row === selectedRow}
+          isHover={row === hoverRow}
+          toggle={toggle}
+          setHoverRow={setHoverRow}
+          setSelectedRow={setSelectedRow}
+        />
       ))}
     </div>
   );
 }
+
+// One line of the list. It is memoised so that hovering or selecting a node re-renders the two lines that change, not
+// every line of a list that may hold thousands.
+const Line = memo(function Line(p: {
+  tree: TreeColumns & { z?: number[] };
+  row: number;
+  depth: number;
+  hasKids: boolean;
+  isOpen: boolean;
+  isSelected: boolean;
+  isHover: boolean;
+  toggle: (row: number) => void;
+  setHoverRow: (row: number) => void;
+  setSelectedRow: (row: number) => void;
+}) {
+  const { tree, row, depth, hasKids, isOpen, isSelected, isHover } = p;
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isSelected) el.current?.scrollIntoView({ block: "nearest" });
+  }, [isSelected]);
+  return (
+    <div
+      ref={el}
+      role="treeitem"
+      aria-selected={isSelected}
+      aria-expanded={hasKids ? isOpen : undefined}
+      className={cn(
+        "flex cursor-pointer items-center gap-0.5 rounded px-0.5 py-px whitespace-nowrap",
+        isHover && "bg-accent",
+        isSelected && "bg-accent font-semibold",
+      )}
+      style={{ paddingLeft: depth * 12 + 2 }}
+      onMouseEnter={() => p.setHoverRow(row)}
+      onMouseLeave={() => p.setHoverRow(-1)}
+      onClick={() => p.setSelectedRow(isSelected ? -1 : row)}
+    >
+      <span
+        className="flex size-4 items-center justify-center"
+        onClick={(e) => (e.stopPropagation(), hasKids && p.toggle(row))}
+      >
+        {hasKids ? isOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" /> : null}
+      </span>
+      {label(tree, row)}
+    </div>
+  );
+});

@@ -4,7 +4,7 @@
 // reads in orange. See geometry.ts. Rendered on demand, as Structure3d.
 
 import { OrbitControls } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Tree3Dump } from "@/api/client";
@@ -19,11 +19,17 @@ import { buildChildren, buildReplay } from "@/features/explore/structure/layout"
 import { LevelMinimap } from "@/features/explore/structure/LevelMinimap";
 import { SelectionProvider, type Selection } from "@/features/explore/structure/selection";
 import { SidePanel } from "@/features/explore/structure/SidePanel";
-import { GRID, IDLE, INK, INK_2, PATH, SURFACE, levelColor } from "@/lib/colors";
+import { GRID, INK, INK_2, PATH, SERIES, SURFACE } from "@/lib/colors";
+
+// Every cell is drawn in one colour, whatever its skip level: the level is the one being shown.
+const CELL = SERIES[2];
+// The query point has a colour of its own (the selected node is black), so it stands out from the points and cells.
+const QUERY = SERIES[0];
 import { useStore } from "@/state/store";
 import { useTree3 } from "@/state/tree3d";
 import {
   boxEdges,
+  boxFaces,
   cellOf,
   internalRows,
   pointPositions,
@@ -63,15 +69,17 @@ function Scene({ selectedRow, hoverRow }: { selectedRow: number; hoverRow: numbe
   const level = useTree3((s) => s.form.level);
   const built = useMemo(() => {
     if (!data) return null;
-    const touched = touchedCells(data);
+    const touched = touchedCells(data, level);
     return {
       frame: lines([{ min: [0, 0, 0], side: 1 }], GRID),
       cells: lines(
         internalRows(data, level).map((r) => cellOf(data, r)),
-        levelColor(level, data.levels),
+        CELL,
       ),
       path: lines(touched.internal, PATH),
-      points: dots(pointPositions(data, pointRows(data))),
+      // The cells the query reads on this level, filled, so that a single one (often the whole cube) cannot be missed.
+      read: dots(boxFaces(touched.internal)),
+      points: dots(pointPositions(data, pointRows(data, level))),
       touchedPoints: dots(Float32Array.from(touched.leaves.flatMap(toScene))),
       query: dots(Float32Array.from(toScene(data.query.point))),
       box: data.query.box
@@ -107,6 +115,10 @@ function Scene({ selectedRow, hoverRow }: { selectedRow: number; hoverRow: numbe
       }),
     [marks],
   );
+  // The canvas draws only on demand. Removing the marks of a node that is no longer hovered does not ask for a frame
+  // by itself, so the old highlight would stay on screen until something else redraws; ask for one explicitly.
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => invalidate(), [marks, built, invalidate]);
   if (!built) return null;
   return (
     <>
@@ -117,13 +129,16 @@ function Scene({ selectedRow, hoverRow }: { selectedRow: number; hoverRow: numbe
         <lineBasicMaterial color={built.cells.color} transparent opacity={0.6} />
       </lineSegments>
       <points geometry={built.points}>
-        <pointsMaterial color={IDLE} size={3} sizeAttenuation={false} />
+        <pointsMaterial color={INK_2} size={3} sizeAttenuation={false} />
       </points>
+      <mesh geometry={built.read}>
+        <meshBasicMaterial color={PATH} transparent opacity={0.1} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
       <lineSegments geometry={built.path.g}>
         <lineBasicMaterial color={built.path.color} />
       </lineSegments>
       <points geometry={built.touchedPoints}>
-        <pointsMaterial color={PATH} size={7} sizeAttenuation={false} />
+        <pointsMaterial color={PATH} size={5} sizeAttenuation={false} />
       </points>
       {built.box && (
         <lineSegments geometry={built.box.g}>
@@ -131,7 +146,7 @@ function Scene({ selectedRow, hoverRow }: { selectedRow: number; hoverRow: numbe
         </lineSegments>
       )}
       <points geometry={built.query}>
-        <pointsMaterial color={INK} size={9} sizeAttenuation={false} />
+        <pointsMaterial color={QUERY} size={9} sizeAttenuation={false} />
       </points>
       {marks.map((m, i) => (
         <group key={i}>
@@ -243,10 +258,9 @@ export function Tree3d({ className }: { className?: string }) {
 
           <SectionTitle>Key</SectionTitle>
           <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-            <Swatch color={IDLE} label="a stored point" />
-            <Swatch color={data ? levelColor(level, data.levels) : IDLE} label={`a cell of skip level ${level}`} />
             <Swatch color={PATH} label="a node the query reads" />
-            <Swatch color={INK} label="the query point, or the node you select" />
+            <Swatch color={QUERY} label="the query point" />
+            <Swatch color={INK} label="the node you select" />
           </div>
 
           <SectionTitle>How to read it</SectionTitle>
@@ -266,7 +280,7 @@ export function Tree3d({ className }: { className?: string }) {
         <Panel
           className="min-h-0 min-w-0 flex-1"
           title="Octree"
-          description="Grey dots are the stored points; boxes are the cells of the shown skip level; orange is what the query reads; the black dot is the query."
+          description="Grey dots are the points of the shown skip level; boxes are its cells; orange is what the query reads on that level; the blue dot is the query."
         >
           <div className="flex min-h-0 flex-1">
             <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">

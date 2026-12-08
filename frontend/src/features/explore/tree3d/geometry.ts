@@ -28,10 +28,10 @@ export function internalRows(d: Pick<Tree3Dump, "k" | "level">, level: number): 
   return rows;
 }
 
-/** Rows of the stored points: the leaves of skip level 0. */
-export function pointRows(d: Pick<Tree3Dump, "k" | "level">): number[] {
+/** Rows of the points (the leaves) of one skip level; level 0 holds every stored point, each level above a sample. */
+export function pointRows(d: Pick<Tree3Dump, "k" | "level">, level = 0): number[] {
   const rows: number[] = [];
-  for (let i = 0; i < d.k.length; i++) if (d.k[i] === 0 && d.level[i] === 0) rows.push(i);
+  for (let i = 0; i < d.k.length; i++) if (d.k[i] === 0 && d.level[i] === level) rows.push(i);
   return rows;
 }
 
@@ -77,14 +77,33 @@ export function boxEdges(cells: Cell[]): Float32Array {
   return out;
 }
 
-/** The cells of the rows a query touched, given as node ids; ids not in the dump are skipped. */
-export function touchedCells(d: Tree3Dump): { internal: Cell[]; leaves: Vec3[] } {
+// The 6 faces of a box as 12 triangles, by corner number (bit 0 = x, bit 1 = y, bit 2 = z).
+const TRIANGLES = [
+  0, 1, 3, 0, 3, 2, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 3, 7, 1, 7, 5,
+];
+
+/** Triangles (three vertices of three floats each, 12 per box) that fill boxes given as cells, scene coordinates. */
+export function boxFaces(cells: Cell[]): Float32Array {
+  const out = new Float32Array(cells.length * TRIANGLES.length * 3);
+  let o = 0;
+  for (const { min, side } of cells) {
+    for (const c of TRIANGLES) {
+      out.set(toScene([min[0] + (c & 1 ? side : 0), min[1] + (c & 2 ? side : 0), min[2] + (c & 4 ? side : 0)]), o);
+      o += 3;
+    }
+  }
+  return out;
+}
+
+/** The cells of the rows a query touched, given as node ids; ids not in the dump are skipped. With `level`, only the
+ * nodes of that skip level. */
+export function touchedCells(d: Tree3Dump, level?: number): { internal: Cell[]; leaves: Vec3[] } {
   const rows = rowById(d);
   const internal: Cell[] = [];
   const leaves: Vec3[] = [];
   for (const id of d.query.touched) {
     const r = rows.get(id);
-    if (r === undefined) continue;
+    if (r === undefined || (level !== undefined && d.level[r] !== level)) continue;
     if (d.k[r] > 0) internal.push(cellOf(d, r));
     else leaves.push([d.x[r], d.y[r], d.z[r]]);
   }
