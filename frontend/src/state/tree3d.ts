@@ -8,7 +8,6 @@ export interface Tree3Form {
   n: number;
   dist: string;
   seed: number;
-  variant: string; // baseline | compact32 | tower32
   op: string; // locate | nn | range
   x: number;
   y: number;
@@ -34,7 +33,7 @@ interface Tree3State {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const useTree3 = create<Tree3State>()((set, get) => ({
-  form: { n: 2000, dist: "zipf", seed: 1, variant: "tower32", op: "nn", x: 0.4, y: 0.5, z: 0.6, level: 1 },
+  form: { n: 2000, dist: "zipf", seed: 1, op: "nn", x: 0.4, y: 0.5, z: 0.6, level: 1 },
   data: null,
   version: 0,
   loading: false,
@@ -54,7 +53,7 @@ export const useTree3 = create<Tree3State>()((set, get) => ({
         n: form.n,
         dist: form.dist,
         seed: form.seed,
-        variant: form.variant,
+        variant: "tower32", // the tree is the same in every variant; only its memory layout differs (the Memory tab shows that)
         alloc: "arena",
         op: form.op,
         point: [form.x, form.y, form.z],

@@ -211,13 +211,6 @@ export function Tree3d({ className }: { className?: string }) {
           <Field label="Distribution">
             <Choice value={form.dist} onChange={(dist) => setForm({ dist })} options={machine?.distributions ?? []} />
           </Field>
-          <Field label="Variant">
-            <Choice
-              value={form.variant}
-              onChange={(variant) => setForm({ variant })}
-              options={["baseline", "compact32", "tower32"]}
-            />
-          </Field>
 
           <SectionTitle>2 · Query</SectionTitle>
           <Field label="Query">
@@ -254,9 +247,8 @@ export function Tree3d({ className }: { className?: string }) {
             <>
               <SectionTitle>3 · The query</SectionTitle>
               <p className="text-xs text-muted-foreground" data-testid="tree3-summary">
-                {data.variant}: {data.id.length} nodes of {data.node_bytes} bytes ({data.leaf_bytes} for a leaf),{" "}
-                {data.levels} skip levels. The query read {q.touched.length} nodes ({q.reads.length} reads) in {q.lines}{" "}
-                cache lines
+                {data.id.length.toLocaleString()} nodes on {data.levels} skip levels. The query read {q.touched.length}{" "}
+                nodes ({q.reads.length} reads)
                 {q.found !== undefined ? (q.found ? ", found" : ", not stored") : ""}
                 {q.reported !== undefined ? `, reported ${q.reported}` : ""}.
               </p>
