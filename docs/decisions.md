@@ -19,6 +19,17 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-08  The Quadtree tab traces one operation at a time
+
+**Decided:** the Quadtree tab's "Operations to trace" (an operation, how many, uniform or stored query points, a seed)
+becomes "Query": one operation at a point (x, y), as in the Octree tab; "Run query" sends `POST /api/op` with `point`.
+"Inspect one operation" becomes "The operation": what the operation does in words (`explain.ts`, from
+`docs/paper-notes.md`), this run's numbers, and the step slider; the operation number is gone. The default is a nearest
+neighbour at (0.4, 0.5). All seven operations stay available.
+**Why:** the tab is for looking at the structure, and one operation can be followed on the picture, where 200 of them
+at random points cannot. Batches of operations are what the Compare variants tab and `sqt_bench` are for.
+**Evidence:** judgement of the owner. The API already took `point`; nothing on the server changed.
+
 ## 2026-12-08  The Quadtree tab's controls drop the cache model and the machine details
 
 **Decided:** the Quadtree tab's left column no longer shows the machine line (CPU, host, cache sizes) or the "Cache

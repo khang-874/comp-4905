@@ -1,12 +1,11 @@
-// Controls of the Quadtree tab (shown only there): build a tree, run operations, pick the operation and access to
-// inspect.
+// Controls of the Quadtree tab (shown only there): build a tree, run one operation, and read it step by step.
 
 import type { ReactNode } from "react";
 import { ErrorText } from "@/components/StatTable";
 import { useStore } from "@/state/store";
 import { BuildSection } from "./BuildSection";
-import { InspectSection } from "./InspectSection";
-import { OperationsSection } from "./OperationsSection";
+import { OperationSection } from "./OperationSection";
+import { QuerySection } from "./QuerySection";
 
 export function SidebarFrame({ children }: { children?: ReactNode }) {
   return (
@@ -26,8 +25,8 @@ export function Sidebar() {
   return (
     <SidebarFrame>
       <BuildSection />
-      <OperationsSection />
-      <InspectSection />
+      <QuerySection />
+      <OperationSection />
       <ErrorText>{error}</ErrorText>
     </SidebarFrame>
   );

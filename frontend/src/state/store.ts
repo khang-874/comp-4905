@@ -12,6 +12,10 @@ import {
   type TreeDump,
 } from "@/api/client";
 
+// The Quadtree tab builds from a slider, so the size cannot be something the picture cannot show.
+export const MAX_POINTS = 10000;
+export const POINTS_STEP = 500;
+
 export type SideView = "diagram" | "list";
 
 export interface BuildForm {
@@ -22,13 +26,13 @@ export interface BuildForm {
   seed: number;
 }
 
+// One operation at one point: the tab is for looking at a single operation, one at a time.
 export interface OpForm {
   op: string;
-  query_mode: string;
-  count: number;
+  x: number;
+  y: number;
   eps: number;
   range_frac: number;
-  op_seed: number;
 }
 
 export interface State {
@@ -120,8 +124,8 @@ export const useStore = create<State>()((set, get) => ({
   error: "",
   building: false,
   running: false,
-  buildForm: { n: 20000, dist: "uniform", alloc: "malloc", variant: "baseline", seed: 1 },
-  opForm: { op: "locate", query_mode: "uniform", count: 200, eps: 0.1, range_frac: 0.05, op_seed: 1 },
+  buildForm: { n: 5000, dist: "uniform", alloc: "malloc", variant: "baseline", seed: 1 },
+  opForm: { op: "nn", x: 0.4, y: 0.5, eps: 0.1, range_frac: 0.05 },
 
   async init() {
     if (started) return;
@@ -178,7 +182,8 @@ export const useStore = create<State>()((set, get) => ({
   async run() {
     set({ error: "", status: "Tracing…", running: true });
     try {
-      const trace = await api.op(get().opForm);
+      const { op, x, y, eps, range_frac } = get().opForm;
+      const trace = await api.op({ op, point: [x, y], eps, range_frac });
       const tree = trace.tree_version !== get().tree?.tree_version ? withRows(await api.tree()) : {};
       // The old simulation describes the old trace, so it goes with it.
       set({ ...tree, trace, sim: null, selectedOp: 0, step: -1 });

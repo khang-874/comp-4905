@@ -11,6 +11,7 @@ import type { Tree3Dump } from "@/api/client";
 import { Choice, Field, NumberInput } from "@/components/Field";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Panel } from "@/components/Panel";
+import { PointsSlider } from "@/components/PointsSlider";
 import { ErrorText, Note } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { SectionTitle } from "@/features/explore/sidebar/Sidebar";
@@ -188,7 +189,7 @@ export function Tree3d({ className }: { className?: string }) {
         <aside className="h-full w-[330px] shrink-0 overflow-y-auto rounded-md border bg-card px-3.5 py-3 text-sm">
           <SectionTitle>1 · Tree</SectionTitle>
           <Field label="Points">
-            <NumberInput value={form.n} min={10} max={20000} onChange={(n) => setForm({ n })} />
+            <PointsSlider value={form.n} onChange={(n) => setForm({ n })} />
           </Field>
           <Field label="Distribution">
             <Choice value={form.dist} onChange={(dist) => setForm({ dist })} options={machine?.distributions ?? []} />

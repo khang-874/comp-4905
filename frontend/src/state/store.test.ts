@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type BuildInfo, type Machine, type OpResponse, type SimResponse, type TreeDump } from "@/api/client";
-import { currentEvent, resetStore, useStore } from "./store";
+import { currentEvent, MAX_POINTS, POINTS_STEP, resetStore, useStore } from "./store";
 
 vi.mock("@/api/client", () => ({
   api: { machine: vi.fn(), build: vi.fn(), tree: vi.fn(), op: vi.fn(), simulate: vi.fn() },
@@ -27,12 +27,24 @@ beforeEach(() => {
 });
 
 describe("store", () => {
+  it("starts from a point count the slider can show", () => {
+    const n = useStore.getState().buildForm.n;
+    expect(n % POINTS_STEP).toBe(0);
+    expect(n).toBeGreaterThanOrEqual(POINTS_STEP);
+    expect(n).toBeLessThanOrEqual(MAX_POINTS);
+  });
+
   it("init loads the machine, then builds, traces and simulates", async () => {
     await useStore.getState().init();
     const s = useStore.getState();
     expect(s.buildForm.dist).toBe("clustered");
     expect(mock.build).toHaveBeenCalledWith(s.buildForm);
-    expect(mock.op).toHaveBeenCalledWith(s.opForm);
+    expect(mock.op).toHaveBeenCalledWith({
+      op: s.opForm.op,
+      point: [s.opForm.x, s.opForm.y],
+      eps: s.opForm.eps,
+      range_frac: s.opForm.range_frac,
+    });
     expect(mock.simulate).toHaveBeenCalledWith({ model: "machine" });
     expect(s.nodeRow.get(9)).toBe(1);
     expect(s.trace?.ops.length).toBe(3);

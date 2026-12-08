@@ -1,6 +1,7 @@
 // Quadtree tab sidebar, section 1: build the tree.
 
 import { Choice, Field, NumberInput } from "@/components/Field";
+import { PointsSlider } from "@/components/PointsSlider";
 import { StatTable } from "@/components/StatTable";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/state/store";
@@ -18,7 +19,7 @@ export function BuildSection() {
     <>
       <SectionTitle>1 · Tree</SectionTitle>
       <Field label="Points">
-        <NumberInput value={form.n} min={1} max={500000} onChange={(n) => set({ n })} />
+        <PointsSlider value={form.n} onChange={(n) => set({ n })} />
       </Field>
       <Field label="Distribution">
         <Choice value={form.dist} onChange={(dist) => set({ dist })} options={m.distributions} />

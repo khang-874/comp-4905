@@ -1,11 +1,13 @@
-// Quadtree tab sidebar, section 3: pick one traced operation and a step in it to inspect.
+// Quadtree tab sidebar, section 3: what the operation does, what this run of it did, and a step-by-step walk through its
+// accesses.
 
 import type { OpInfo } from "@/api/client";
-import { Field, NumberInput } from "@/components/Field";
+import { Field } from "@/components/Field";
 import { Note, StatTable } from "@/components/StatTable";
 import { Slider } from "@/components/ui/slider";
 import { fieldName, servedLabel } from "@/lib/format";
 import { useStore } from "@/state/store";
+import { describe, levelsVisited } from "./explain";
 import { SectionTitle } from "./Sidebar";
 
 const KINDS = ["read", "write", "allocate", "free"];
@@ -18,25 +20,23 @@ function outcome(o: OpInfo): string {
   return o.changed ? "tree changed" : "no change";
 }
 
-export function InspectSection() {
+export function OperationSection() {
   const t = useStore((s) => s.trace);
   const s = useStore((s) => s.sim);
   const tree = useStore((s) => s.tree);
   const nodeRow = useStore((s) => s.nodeRow);
   const selectedOp = useStore((s) => s.selectedOp);
   const step = useStore((s) => s.step);
-  const selectOp = useStore((s) => s.selectOp);
   const setStep = useStore((s) => s.setStep);
   const o = t?.ops[selectedOp];
   const e = o && step >= 0 ? o.first + step : -1;
   const row = t && e >= 0 ? nodeRow.get(t.events.node[e]) : undefined;
+  const levels = t && o ? levelsVisited(t.events, o) : null;
   const offset = t && tree && row !== undefined ? t.events.addr[e] - tree.addr[row] : 0;
   return (
     <>
-      <SectionTitle>3 · Inspect one operation</SectionTitle>
-      <Field label="Operation #">
-        <NumberInput value={selectedOp} min={0} max={Math.max(0, (t?.ops.length ?? 1) - 1)} onChange={selectOp} />
-      </Field>
+      <SectionTitle>3 · The operation</SectionTitle>
+      {o && <p className="text-xs text-muted-foreground">{describe(o.type)}</p>}
       <Field label="Step">
         <Slider
           min={-1}
@@ -53,6 +53,7 @@ export function InspectSection() {
               ["Query point", point(o.point)],
               ["Result", outcome(o)],
               ["Accesses", o.count],
+              ...(levels ? [["Skip levels read", `${levels.top} down to ${levels.bottom}`] as [string, string]] : []),
               ...(s ? [[`${s.levels[0].name} misses`, s.op_misses[selectedOp]] as [string, number]] : []),
             ]}
           />
