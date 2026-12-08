@@ -1,5 +1,6 @@
 // The tower-layout view: the same tree and the same query as two variants, one above the other. See layoutView.ts.
 
+import { ControlsCard } from "@/components/ControlsCard";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { Choice, Coordinates, Field, NumberInput } from "@/components/Field";
 import { ErrorText } from "@/components/StatTable";
@@ -57,7 +58,7 @@ export function LayoutCompare({ className }: { className?: string }) {
 
   return (
     <div className={`flex min-h-0 gap-2 ${className ?? ""}`}>
-      <aside className="h-full w-[330px] shrink-0 overflow-y-auto rounded-md border bg-card px-3.5 py-3 text-sm">
+      <ControlsCard>
         <SectionTitle>1 · Tree</SectionTitle>
         <Field label="Points (≤ 1,000)">
           <NumberInput value={form.n} min={10} max={MAX_POINTS} onChange={(n) => setForm({ n })} />
@@ -173,7 +174,7 @@ export function LayoutCompare({ className }: { className?: string }) {
             to pan, double-click to fit.
           </p>
         </div>
-      </aside>
+      </ControlsCard>
       <div className="grid min-h-0 min-w-0 flex-1 grid-rows-2 gap-2">
         <LayoutView side={sides[0]} title="Baseline" className="min-h-0" />
         <LayoutView side={sides[1]} title={sides[1]?.variant ?? form.variant} className="min-h-0" />
