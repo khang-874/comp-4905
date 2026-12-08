@@ -4,6 +4,8 @@
 import type { OpInfo } from "@/api/client";
 import { Field } from "@/components/Field";
 import { Note, StatTable } from "@/components/StatTable";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { fieldName, servedLabel } from "@/lib/format";
 import { useStore } from "@/state/store";
@@ -29,6 +31,7 @@ export function OperationSection() {
   const step = useStore((s) => s.step);
   const setStep = useStore((s) => s.setStep);
   const o = t?.ops[selectedOp];
+  const last = Math.max(0, (o?.count ?? 1) - 1);
   const e = o && step >= 0 ? o.first + step : -1;
   const row = t && e >= 0 ? nodeRow.get(t.events.node[e]) : undefined;
   const levels = t && o ? levelsVisited(t.events, o) : null;
@@ -38,13 +41,27 @@ export function OperationSection() {
       <SectionTitle>3 · The operation</SectionTitle>
       {o && <p className="text-xs text-muted-foreground">{describe(o.type)}</p>}
       <Field label="Step">
-        <Slider
-          min={-1}
-          max={Math.max(0, (o?.count ?? 1) - 1)}
-          step={1}
-          value={[step]}
-          onValueChange={([v]) => setStep(v)}
-        />
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="icon-xs"
+            aria-label="Previous step"
+            disabled={step < 0}
+            onClick={() => setStep(step - 1)}
+          >
+            <ChevronLeft />
+          </Button>
+          <Slider min={-1} max={last} step={1} value={[step]} onValueChange={([v]) => setStep(v)} />
+          <Button
+            variant="outline"
+            size="icon-xs"
+            aria-label="Next step"
+            disabled={step >= last}
+            onClick={() => setStep(step + 1)}
+          >
+            <ChevronRight />
+          </Button>
+        </div>
       </Field>
       {t && o && (
         <>
