@@ -11,7 +11,7 @@ import { bytes, servedLabel } from "@/lib/format";
 import { useElementSize } from "@/lib/useElementSize";
 import type { LayoutSide } from "@/state/layoutCompare";
 import { clampPan } from "../memoryMap";
-import { cellAt, fillGrid, jumpStats, lineGrid, queryLines, span, towerStats } from "./layoutView";
+import { cellAt, fillGrid, lineGrid, queryLines, span, towerStats } from "./layoutView";
 
 interface View {
   grid: object; // a new tree starts from the fitted view again
@@ -49,7 +49,6 @@ export function LayoutView({
     () => queryLines(grid, side?.trace ?? null, side?.sim ?? null, op),
     [grid, side?.trace, side?.sim, op],
   );
-  const jumps = useMemo(() => jumpStats(query.visits, lineSize), [query, lineSize]);
   const visitOf = useMemo(() => new Map(query.visits.map((v, i) => [v.cell, i])), [query]);
   const n = grid.lines.length;
 
@@ -221,7 +220,6 @@ export function LayoutView({
     );
   };
 
-  const sim = side?.sim;
   const nodeBytes = tree
     ? tree.node_bytes === tree.leaf_bytes
       ? `${tree.node_bytes} B`
@@ -243,16 +241,6 @@ export function LayoutView({
               longest {stats.longestRun}; {Math.round(100 * stats.sharedLines)}% of nodes share a line with another copy
               of their own cell.
             </span>
-            {sim && (
-              <span className="block">
-                <b>Query.</b> It reads {query.visits.length} lines; {query.missed} missed {sim.levels[0].name} (the
-                simulator counts {sim.op_misses[0]} misses in {sim.op_accesses[0]} accesses).{" "}
-                <b>
-                  {jumps.far} of its {jumps.moves}
-                </b>{" "}
-                moves from one line to the next jump more than one 4 KiB page.
-              </span>
-            )}
           </>
         )
       }
