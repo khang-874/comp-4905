@@ -229,16 +229,21 @@ export function Tree3d({ className }: { className?: string }) {
               ]}
             />
           </Field>
-          <Field label="At x">
-            <NumberInput value={form.x} min={0} max={0.999999} step={0.05} onChange={(x) => setForm({ x })} />
-          </Field>
-          <Field label="At y">
-            <NumberInput value={form.y} min={0} max={0.999999} step={0.05} onChange={(y) => setForm({ y })} />
-          </Field>
-          <Field label="At z">
-            <NumberInput value={form.z} min={0} max={0.999999} step={0.05} onChange={(z) => setForm({ z })} />
-          </Field>
-          <Button size="sm" className="mt-1" disabled={loading} onClick={load}>
+          <div className="my-1.5 grid grid-cols-3 gap-1.5">
+            {(["x", "y", "z"] as const).map((axis) => (
+              <label key={axis} className="flex min-w-0 items-center gap-1 text-muted-foreground">
+                {axis}
+                <NumberInput
+                  value={form[axis]}
+                  min={0}
+                  max={0.999999}
+                  step={0.05}
+                  onChange={(v) => setForm({ [axis]: v })}
+                />
+              </label>
+            ))}
+          </div>
+          <Button size="sm" className="mt-1 w-full" disabled={loading} onClick={load}>
             {loading ? "Loading…" : "Load"}
           </Button>
           <ErrorText>{error}</ErrorText>
