@@ -19,6 +19,24 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-08  The Quadtree and Octree tabs show the structure only: the build is fixed, the points come from a slider
+
+**Decided:** the Quadtree tab's "1 Tree" has the points and the distribution only; the tree is always `tower32` on
+arena memory with seed 1 (`FIXED_BUILD` in `state/store.ts`), and the node size is no longer shown. The Octree tab loses
+its variant selector (always `tower32`) and no longer reports cache lines or node bytes. The points are a slider from 500
+to 10,000 in steps of 500 in both tabs (`MAX_POINTS`, `POINTS_STEP`, `PointsSlider`); the Quadtree default is 5,000 (it was
+20,000). The Memory tab keeps its number field (at most 1,000). The level labels give the internal nodes and the points of
+the shown level separately (`levelCounts`), and the Octree picture shows only the points and the query's reads of the
+shown skip level. The query position is one row of inputs (`Coordinates`) in the three tabs.
+**Why:** the tree is the same in every variant and placement; only its memory layout differs
+(checked 2026-12-08: 6,322 nodes in all three variants at 2,000 points, and 75 to 76 nodes read by the same query).
+These tabs are for seeing the structure, so those fields only invited a search for a difference the picture does not
+show; the cache numbers are in the Memory tab and the comparison tabs. A slider cannot give a size the picture cannot
+draw. Without a seed field a tree of one size and distribution is always the same.
+**Evidence:** judgement of the owner; `POST /api/tree3` for the three variants. The API is unchanged, so `sqt_bench` and
+the other tabs still reach larger sizes and the other variants.
+**Revisit if:** the structure tabs should show a layout again, or a second random tree of the same size is wanted.
+
 ## 2026-12-08  The Quadtree tab traces one operation at a time
 
 **Decided:** the Quadtree tab's "Operations to trace" (an operation, how many, uniform or stored query points, a seed)
