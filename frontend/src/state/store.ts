@@ -205,7 +205,18 @@ export const useStore = create<State>()((set, get) => ({
     const row = trace && e >= 0 ? nodeRow.get(trace.events.node[e]) : undefined;
     set(row !== undefined && tree ? { step, viewLevel: tree.level[row] } : { step });
   },
-  setViewLevel: (viewLevel) => set({ viewLevel }),
+  // Showing a level moves Step to the first access of the selected operation on it; a level the operation never reads
+  // leaves Step where it is.
+  setViewLevel(viewLevel) {
+    const { trace, selectedOp } = get();
+    const op = trace?.ops[selectedOp];
+    if (trace && op && viewLevel !== null) {
+      for (let e = op.first; e < op.first + op.count; e++) {
+        if (trace.events.level[e] === viewLevel) return set({ viewLevel, step: e - op.first });
+      }
+    }
+    set({ viewLevel });
+  },
   setPointSize: (pointSize) => set({ pointSize }),
   setShowOpPath: (showOpPath) => set({ showOpPath }),
   setHoverRow: (hoverRow) => set({ hoverRow }),

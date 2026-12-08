@@ -12,7 +12,7 @@ const trace = (tree_version: number, ops = 3, requested = ops) =>
   ({
     tree_version,
     requested,
-    events: { node: new Array(ops * 4).fill(0) },
+    events: { node: new Array(ops * 4).fill(0), level: Array.from({ length: ops * 4 }, (_, e) => 2 - (e % 4)) },
     ops: Array.from({ length: ops }, (_, i) => ({ first: i * 4, count: 4 })),
   }) as unknown as OpResponse;
 const sim = { accesses: 12 } as unknown as SimResponse;
@@ -98,6 +98,15 @@ describe("store", () => {
     await useStore.getState().buildTree();
     const s = useStore.getState();
     expect([s.viewLevel, s.selectedRow]).toEqual([null, -1]);
+  });
+
+  it("showing a level moves Step to the operation's first access on it", async () => {
+    await useStore.getState().buildTree();
+    useStore.getState().selectOp(1); // levels 2, 1, 0, -1 over its four accesses
+    useStore.getState().setViewLevel(0);
+    expect([useStore.getState().viewLevel, useStore.getState().step]).toEqual([0, 2]);
+    useStore.getState().setViewLevel(5); // never read: Step stays
+    expect([useStore.getState().viewLevel, useStore.getState().step]).toEqual([5, 2]);
   });
 
   it("a build keeps the chosen side view", async () => {
