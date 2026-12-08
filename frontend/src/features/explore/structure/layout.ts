@@ -2,7 +2,7 @@
 // build is replayed in, parent/child links, hit testing and the operation's
 // nodes on one level. No React and no drawing here, so it can be unit tested.
 
-import type { Events, OpInfo, TreeDump } from "@/api/client";
+import type { Events, OpInfo, TreeColumns } from "@/api/client";
 
 export interface Rect {
   x: number;
@@ -11,7 +11,7 @@ export interface Rect {
 }
 
 // Cell of a node in unit space ([0, 1) on both axes). A leaf is a point, so its size is 0.
-export function cellRect(t: TreeDump, row: number): Rect {
+export function cellRect(t: TreeColumns, row: number): Rect {
   return { x: t.x[row], y: t.y[row], size: t.k[row] === 0 ? 0 : 2 ** (t.k[row] - t.coord_bits) };
 }
 
@@ -24,7 +24,7 @@ export interface Replay {
   rank: Int32Array; // per node row: index in `order`
 }
 
-export function buildReplay(t: TreeDump): Replay {
+export function buildReplay(t: TreeColumns): Replay {
   const byLevel: number[][] = Array.from({ length: t.levels }, () => []);
   for (let i = 0; i < t.id.length; i++) byLevel[t.level[i]].push(i);
   const order: number[] = [];
@@ -51,7 +51,7 @@ export function levelAtStep(r: Replay, step: number): number {
 }
 
 // Children of every node, from the parent column, in reading order.
-export function buildChildren(t: TreeDump, nodeRow: Map<number, number>): Map<number, number[]> {
+export function buildChildren(t: TreeColumns, nodeRow: Map<number, number>): Map<number, number[]> {
   const kids = new Map<number, number[]>();
   for (let i = 0; i < t.id.length; i++) {
     const p = nodeRow.get(t.parent[i]);
@@ -65,10 +65,10 @@ export function buildChildren(t: TreeDump, nodeRow: Map<number, number>): Map<nu
 }
 
 // The same cell one skip level lower, or undefined.
-export const downRow = (t: TreeDump, nodeRow: Map<number, number>, row: number) => nodeRow.get(t.down[row]);
+export const downRow = (t: TreeColumns, nodeRow: Map<number, number>, row: number) => nodeRow.get(t.down[row]);
 
 // The node, then its parent, and so on up to the root of its level.
-export function ancestors(t: TreeDump, nodeRow: Map<number, number>, row: number): number[] {
+export function ancestors(t: TreeColumns, nodeRow: Map<number, number>, row: number): number[] {
   const out: number[] = [];
   for (let r: number | undefined = nodeRow.get(t.parent[row]); r !== undefined; r = nodeRow.get(t.parent[r]))
     out.push(r);
@@ -101,7 +101,7 @@ export function flattenTree(
 
 // The node under a point (unit space) among the first `count` replayed nodes of
 // a level: a leaf within `radius`, else the smallest cell containing the point.
-export function hitNode(t: TreeDump, rows: number[], count: number, px: number, py: number, radius: number): number {
+export function hitNode(t: TreeColumns, rows: number[], count: number, px: number, py: number, radius: number): number {
   let best = -1;
   let bestSize = Infinity;
   for (let i = 0; i < count; i++) {
@@ -119,7 +119,7 @@ export function hitNode(t: TreeDump, rows: number[], count: number, px: number, 
 
 // Nodes of `level` the operation touches, in visit order. With a step selected, stop there.
 export function opNodesOnLevel(
-  t: TreeDump,
+  t: TreeColumns,
   nodeRow: Map<number, number>,
   ev: Events,
   op: OpInfo,

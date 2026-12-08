@@ -91,7 +91,11 @@ export interface Tree3Query {
   box?: [number, number, number, number, number, number]; // lo x, y, z, then hi x, y, z
 }
 
-export type Tree3Dump = Omit<TreeDump, "tree_version"> & {
+// The node columns of a tree dump, without the session's version: what POST /api/tree3 returns and what the
+// structure components read.
+export type TreeColumns = Omit<TreeDump, "tree_version">;
+
+export type Tree3Dump = TreeColumns & {
   z: number[];
   variant: string;
   config: RunConfig;

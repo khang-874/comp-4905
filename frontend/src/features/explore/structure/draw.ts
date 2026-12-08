@@ -1,7 +1,7 @@
 // Canvas drawing for one skip level. Unit space ([0, 1) on both axes) maps to a
 // square of `size` pixels; nothing here touches React.
 
-import type { TreeDump } from "@/api/client";
+import type { TreeColumns } from "@/api/client";
 import { GRID, IDLE, INK_2, PATH, ramp } from "@/lib/colors";
 import { cellRect } from "./layout";
 import { HOME, type View } from "./viewport";
@@ -34,7 +34,7 @@ export function missColors(sim: { by_node: { id: number[]; misses: number[] } },
 
 export function drawLevel(
   ctx: CanvasRenderingContext2D,
-  t: TreeDump,
+  t: TreeColumns,
   rows: number[], // the level's nodes in replay order
   count: number, // how many of them exist yet
   size: number,
@@ -124,7 +124,7 @@ export function drawLevel(
 }
 
 // A small, cached picture of a whole level for the minimap: large cells and a sample of the leaves.
-export function drawThumbnail(ctx: CanvasRenderingContext2D, t: TreeDump, rows: number[], size: number): void {
+export function drawThumbnail(ctx: CanvasRenderingContext2D, t: TreeColumns, rows: number[], size: number): void {
   ctx.clearRect(0, 0, size, size);
   ctx.strokeStyle = INK_2;
   ctx.fillStyle = INK_2;

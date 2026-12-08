@@ -3,18 +3,21 @@
 
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
-import type { TreeDump } from "@/api/client";
+import type { TreeColumns } from "@/api/client";
 import { cn } from "@/lib/utils";
-import { useStore } from "@/state/store";
 import { flattenTree, type Replay } from "./layout";
+import { useSelection } from "./selection";
 
-export const label = (t: TreeDump, row: number) => {
-  const at = `(${t.x[row].toFixed(3)}, ${t.y[row].toFixed(3)})`;
+export const label = (t: TreeColumns & { z?: number[] }, row: number) => {
+  const at = `(${[t.x[row], t.y[row], t.z?.[row]]
+    .filter((v) => v !== undefined)
+    .map((v) => v!.toFixed(3))
+    .join(", ")})`;
   return t.k[row] === 0 ? `point ${at}` : `cell k=${t.k[row]} ${at}`;
 };
 
 export function TreePanel(props: {
-  tree: TreeDump;
+  tree: TreeColumns & { z?: number[] };
   kids: Map<number, number[]>;
   replay: Replay;
   step: number;
@@ -23,10 +26,7 @@ export function TreePanel(props: {
   toggle: (row: number) => void;
 }) {
   const { tree, kids, replay, step, roots, open, toggle } = props;
-  const selectedRow = useStore((s) => s.selectedRow);
-  const hoverRow = useStore((s) => s.hoverRow);
-  const setHoverRow = useStore((s) => s.setHoverRow);
-  const setSelectedRow = useStore((s) => s.setSelectedRow);
+  const { selectedRow, hoverRow, setHoverRow, setSelectedRow } = useSelection();
   const selectedEl = useRef<HTMLDivElement>(null);
 
   const lines = useMemo(

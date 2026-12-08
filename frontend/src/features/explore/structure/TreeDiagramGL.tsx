@@ -6,19 +6,19 @@ import { MapControls } from "@react-three/drei";
 import { Canvas, type ThreeEvent, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import type { TreeDump } from "@/api/client";
+import type { TreeColumns } from "@/api/client";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Note } from "@/components/StatTable";
 import { GRID, INK_2, PATH, SURFACE } from "@/lib/colors";
-import { useStore } from "@/state/store";
 import type { Replay } from "./layout";
+import { useSelection, type Selection } from "./selection";
 import { R, edgePositions, fitCamera, inView, worldX, worldY } from "./treeGeometry";
 import { layoutTree, type TreeLayout } from "./treeLayout";
 
 const CLICK_SLOP = 3; // pixels of drag that still count as a click
 
 export function TreeDiagramGL(props: {
-  tree: TreeDump;
+  tree: TreeColumns;
   kids: Map<number, number[]>;
   replay: Replay;
   step: number;
@@ -33,7 +33,8 @@ export function TreeDiagramGL(props: {
     () => layoutTree(roots, kids, open, (r) => replay.rank[r] < step),
     [roots, kids, open, replay, step],
   );
-  const hovering = useStore((s) => s.hoverRow >= 0);
+  const selection = useSelection();
+  const hovering = selection.hoverRow >= 0;
   return (
     <div className={`relative min-h-0 flex-1 overflow-hidden ${hovering ? "cursor-pointer" : ""}`}>
       <ErrorBoundary
@@ -43,7 +44,7 @@ export function TreeDiagramGL(props: {
         <Canvas orthographic frameloop="demand" flat camera={{ position: [0, 0, 10], zoom: 1, near: 0.1, far: 100 }}>
           <color attach="background" args={[SURFACE]} />
           <MapControls makeDefault enableRotate={false} screenSpacePanning zoomToCursor />
-          <Scene tree={tree} layout={layout} level={level} hot={hot} toggle={toggle} />
+          <Scene tree={tree} layout={layout} level={level} hot={hot} toggle={toggle} selection={selection} />
         </Canvas>
       </ErrorBoundary>
     </div>
@@ -51,17 +52,15 @@ export function TreeDiagramGL(props: {
 }
 
 function Scene(props: {
-  tree: TreeDump;
+  tree: TreeColumns;
   layout: TreeLayout;
+  selection: Selection;
   level: number;
   hot: Map<number, string> | null;
   toggle: (row: number) => void;
 }) {
-  const { tree, layout, level, hot, toggle } = props;
-  const selectedRow = useStore((s) => s.selectedRow);
-  const hoverRow = useStore((s) => s.hoverRow);
-  const setHoverRow = useStore((s) => s.setHoverRow);
-  const setSelectedRow = useStore((s) => s.setSelectedRow);
+  const { tree, layout, level, hot, toggle, selection } = props;
+  const { selectedRow, hoverRow, setHoverRow, setSelectedRow } = selection;
   const { camera, size, invalidate, controls } = useThree();
   const get = useThree((s) => s.get);
   const n = layout.nodes.length;

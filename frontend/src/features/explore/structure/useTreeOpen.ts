@@ -3,12 +3,12 @@
 // closed; the ancestors of the selected cell are forced open so it can be seen.
 
 import { useCallback, useMemo, useState } from "react";
-import type { TreeDump } from "@/api/client";
-import { useStore } from "@/state/store";
+import type { TreeColumns } from "@/api/client";
 import { ancestors, type Replay } from "./layout";
+import { useSelection } from "./selection";
 
-export function useTreeOpen(tree: TreeDump, nodeRow: Map<number, number>, replay: Replay, level: number) {
-  const selectedRow = useStore((s) => s.selectedRow);
+export function useTreeOpen(tree: TreeColumns, nodeRow: Map<number, number>, replay: Replay, level: number) {
+  const { selectedRow } = useSelection();
   const [flipped, setFlipped] = useState<Set<number>>(new Set());
 
   const roots = useMemo(() => {

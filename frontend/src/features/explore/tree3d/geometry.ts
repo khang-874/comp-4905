@@ -90,3 +90,23 @@ export function touchedCells(d: Tree3Dump): { internal: Cell[]; leaves: Vec3[] }
   }
   return { internal, leaves };
 }
+
+/** What a node looks like in the scene: its cell (an internal node) or its point (a leaf). */
+export function shapeOf(
+  d: Pick<Tree3Dump, "x" | "y" | "z" | "k" | "coord_bits">,
+  row: number,
+): { cell?: Cell; point?: Vec3 } {
+  if (row < 0 || row >= d.k.length) return {};
+  return d.k[row] > 0 ? { cell: cellOf(d, row) } : { point: [d.x[row], d.y[row], d.z[row]] };
+}
+
+/** Node ids to rows, for the ids a query touched that the dump holds (the query path, as rows). */
+export function touchedRows(d: Tree3Dump): number[] {
+  const rows = rowById(d);
+  const out: number[] = [];
+  for (const id of d.query.touched) {
+    const r = rows.get(id);
+    if (r !== undefined) out.push(r);
+  }
+  return out;
+}

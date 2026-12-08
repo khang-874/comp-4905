@@ -3,10 +3,11 @@
 // whole width.
 
 import { ArrowDown, PanelRightClose, PanelRightOpen } from "lucide-react";
-import type { TreeDump } from "@/api/client";
+import type { TreeColumns } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useStore, type SideView } from "@/state/store";
+import { useSelection } from "./selection";
 import { downRow, type Replay } from "./layout";
 import { TreeDiagramGL } from "./TreeDiagramGL";
 import { label, TreePanel } from "./TreePanel";
@@ -18,7 +19,7 @@ const VIEWS: { value: SideView; text: string }[] = [
 ];
 
 export function SidePanel(props: {
-  tree: TreeDump;
+  tree: TreeColumns & { z?: number[] };
   nodeRow: Map<number, number>;
   kids: Map<number, number[]>;
   replay: Replay;
@@ -32,8 +33,7 @@ export function SidePanel(props: {
   const setSideView = useStore((s) => s.setSideView);
   const sideOpen = useStore((s) => s.sideOpen);
   const setSideOpen = useStore((s) => s.setSideOpen);
-  const selectedRow = useStore((s) => s.selectedRow);
-  const setSelectedRow = useStore((s) => s.setSelectedRow);
+  const { selectedRow, setSelectedRow } = useSelection();
   const { roots, open, toggle } = useTreeOpen(tree, nodeRow, replay, level);
   const below = selectedRow >= 0 ? downRow(tree, nodeRow, selectedRow) : undefined;
 

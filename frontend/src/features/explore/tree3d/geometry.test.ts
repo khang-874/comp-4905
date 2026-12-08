@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { Tree3Dump } from "@/api/client";
-import { boxEdges, cellOf, internalRows, pointPositions, pointRows, rowById, toScene, touchedCells } from "./geometry";
+import {
+  boxEdges,
+  cellOf,
+  internalRows,
+  pointPositions,
+  pointRows,
+  rowById,
+  shapeOf,
+  toScene,
+  touchedCells,
+  touchedRows,
+} from "./geometry";
 
 // A root (the whole cube), one cell of side 1/2 at (0.5, 0, 0.5) on level 1, and two leaves on level 0.
 const d = {
@@ -52,5 +63,17 @@ describe("touched nodes", () => {
     const t = touchedCells(d);
     expect(t.internal).toEqual([cellOf(d, 0), cellOf(d, 1)]);
     expect(t.leaves).toEqual([[0.75, 0.125, 0.625]]);
+  });
+});
+
+describe("shapes and the query path as rows", () => {
+  it("shows an internal node as its cell and a leaf as its point", () => {
+    expect(shapeOf(d, 1)).toEqual({ cell: cellOf(d, 1) });
+    expect(shapeOf(d, 3)).toEqual({ point: [0.75, 0.125, 0.625] });
+    expect(shapeOf(d, -1)).toEqual({});
+    expect(shapeOf(d, 9)).toEqual({});
+  });
+  it("lists the rows of the touched nodes in reading order", () => {
+    expect(touchedRows(d)).toEqual([0, 1, 3]);
   });
 });

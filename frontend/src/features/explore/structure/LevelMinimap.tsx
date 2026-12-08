@@ -2,7 +2,7 @@
 // level is outlined and levels the replay has not reached yet are dimmed.
 
 import { useEffect, useRef } from "react";
-import type { TreeDump } from "@/api/client";
+import type { TreeColumns } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { drawThumbnail } from "./draw";
 import type { Replay } from "./layout";
@@ -39,7 +39,7 @@ function Thumb({ tree, rows, level, shown, built, onPick }: ThumbProps) {
 }
 
 interface ThumbProps {
-  tree: TreeDump;
+  tree: TreeColumns;
   rows: number[];
   level: number;
   shown: boolean;
@@ -48,7 +48,7 @@ interface ThumbProps {
 }
 
 export function LevelMinimap(props: {
-  tree: TreeDump;
+  tree: TreeColumns;
   replay: Replay;
   shown: number;
   step: number;
