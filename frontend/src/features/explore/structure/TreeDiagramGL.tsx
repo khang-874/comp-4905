@@ -87,11 +87,15 @@ function Scene(props: {
   useEffect(() => () => pluses.dispose(), [pluses]);
 
   // Fit the whole diagram when the level (or the panel size) changes; keep the user's view when nodes open or close.
-  const fitted = useRef("");
+  // The controls are created after the first render. Until they exist the camera cannot be aimed (their target stays at
+  // the origin, and their first update would point the camera there from the fitted position, which squeezes the
+  // diagram into a sliver), so "no controls yet" is part of the key: the fit runs again once they are there. A new
+  // tree is a new picture too.
+  const fitted = useRef<{ key: string; tree: unknown }>({ key: "", tree: null });
   useLayoutEffect(() => {
-    const key = `${level}:${size.width}x${size.height}`;
-    if (fitted.current === key) return;
-    fitted.current = key;
+    const key = `${level}:${size.width}x${size.height}:${controls ? "controls" : "none"}`;
+    if (fitted.current.key === key && fitted.current.tree === tree) return;
+    fitted.current = { key, tree };
     const c = fitCamera(layout, size.width, size.height);
     const cam = get().camera as THREE.OrthographicCamera;
     cam.zoom = c.zoom;
@@ -101,7 +105,7 @@ function Scene(props: {
     ctl?.target.set(c.cx, c.cy, 0);
     ctl?.update();
     invalidate();
-  }, [layout, level, size.width, size.height, camera, controls, get, invalidate]);
+  }, [layout, tree, level, size.width, size.height, camera, controls, get, invalidate]);
 
   // Bring a selected node back into view when it is off screen.
   useEffect(() => {
