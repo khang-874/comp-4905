@@ -32,7 +32,7 @@
 
 ## Abstract (draft)
 
-Three layout changes, built as tree variants next to the paper's structure, cut the cache misses of a skip quadtree: references that say whether they point to a leaf (16-byte leaves), 32-byte nodes, and a relayout that puts the copies of a cell (its tower) side by side. Together they remove 53 to 56 percent of the simulated L1 misses of a point location and 45 to 49 percent of the measured ones, and make a location 21 to 27 percent faster at 100,000 points and 38 to 41 percent faster at 1,000,000. Against a kd-tree (nanoflann) the quadtree is still 2.6 to 3.8 times slower at nearest neighbour and 5 to 6.5 times slower at erase, but a whole-cell shortcut makes large range queries about 3 to 25 times faster on clustered and real data. PCL's octree, tried as a second baseline, is slower than the quadtree on every query at 1,000,000 points and faster only at updates. In 3D the compaction gives the whole gain and the tower order adds almost nothing. We also prove that the tower layout touches O(log(n/B)) blocks of B bytes per point location on evenly spread points, tight for that layout, and that no order inside the skip levels reaches O(log\_B n).
+Three layout changes, built as tree variants next to the paper's structure, cut the cache misses of a skip quadtree: references that say whether they point to a leaf (16-byte leaves), 32-byte nodes, and a relayout that puts the copies of a cell (its tower) side by side. Together they remove 53 to 56 percent of the simulated L1 misses of a point location and 45 to 49 percent of the measured ones, and make a location 21 to 27 percent faster at 100,000 points and 38 to 41 percent faster at 1,000,000. Against a kd-tree (nanoflann) the quadtree is still 2.6 to 3.8 times slower at nearest neighbour and 5 to 6.5 times slower at erase, but a whole-cell shortcut makes large range queries about 3 to 25 times faster on clustered and real data. PCL's octree, tried as a second baseline, is slower than the quadtree on every query at 1,000,000 points and faster only at updates. In 3D the compaction gives the whole gain and the tower order adds almost nothing. We also prove that the tower layout touches O(log(n/B)) blocks of B bytes per point location on evenly spread points, tight for that layout.
 
 ## 1. Introduction
 
@@ -50,7 +50,7 @@ Contributions: a baseline implementation with an access tracer, a cache simulato
 | # | Question | What we tried | What we found | Findings section |
 | --- | --- | --- | --- | --- |
 | 1 | Where do the misses of a search come from? | the baseline with an access tracer and a cache simulator; nodes placed by `malloc`, in allocation order (`arena`) and at random (`scatter`) | about two misses per skip level until a level fits in the cache; the hop through `down` is the main cost; leaves cause 6.2 of 20.75 L1 misses | Baseline: where the misses of one point location come from; Head reads of nodes the search does not enter |
-| 2 | What would another order or node size gain, before building it? | the what-if tool: `bfs`, `dfs`, `veb`, `tower-dfs`, `tower-veb`, several node sizes | smaller nodes and keeping a cell's copies together pay; the order inside a level matters little | What-if layouts: ordering and node size |
+| 2 | What would another order or node size gain, before building it? | the what-if tool: `bfs`, `dfs`, `tower-dfs`, several node sizes | smaller nodes and keeping a cell's copies together pay; the order inside a level matters little | What-if layouts: ordering and node size |
 | 3 | Smaller references and leaves | `compact` (tagged 32-bit references, 16-byte leaves) | 20.75 to 14.33 L1 misses per locate | Compact tree, stage 1 |
 | 4 | Smaller nodes, then tower order | `compact32` (32-byte nodes), `tower32` (`relayout()`) | 11.49, then 9.10 | Compact32 and tower32 |
 | 5 | Does the order survive updates? | placing a new cell next to its copy at insert time (no gain, removed); a relayout every X·n updates; a one-pass `bulk_build` | the order wears slowly; a rebuild pays only when searches are frequent; `bulk_build` gives the same tree 5 to 8 times cheaper | How fast the tower layout degrades under updates; How often to relayout; Building the tower layout in one pass; Rebuilding with `bulk_build` |
@@ -63,7 +63,7 @@ Contributions: a baseline implementation with an access tracer, a cache simulato
 | 12 | More distributions, 3D, real counters | simulated sweeps on five more distributions and in 3D; hardware counters on four layouts | the layout gain holds and shows on the hardware; in 3D the tower order adds nothing | Step 5: miss sweeps on five distributions, and 3D; Step 5, hardware |
 | 13 | A second library | PCL's octree in the kd comparison | slower on every query at 1,000,000 points, faster at updates | The skip quadtree against PCL's octree |
 | 14 | Why are fewer misses not faster? | counters per query (`--mode profile`); the 2026-11-11 binary rerun on the PC | the quadtree runs more instructions; the machine, not the code, changed the earlier result | Why fewer misses did not make the quadtree faster; The advantage of 2026-11-11 on the PC |
-| 15 | Can the cache cost be O(log\_B n)? | van Emde Boas orders in the what-if tool at three sizes; a proof of the tower layout's bound | not for this structure at the block sizes we measure; the variant was not built | Van Emde Boas order: what-if at three sizes; `docs/cache-analysis.md` |
+| 15 | Can the cache cost be O(log\_B n)? | a proof of the tower layout's bound | not with the tower layout: it touches O(log(n/B)) blocks, tight for that layout; other layouts are future work | `docs/cache-analysis.md` |
 
 ## 2. Background
 
@@ -111,7 +111,7 @@ A search is a chain of dependent loads: it cannot know the next node before the 
 | tower32 | as compact32 | `relayout()` or `bulk_build` stores each cell's copies on all levels next to each other; also the Morton-order arrays of the whole-cell shortcut (3.3) | tower order | 9.10; the tree of every comparison |
 | tombstone32 | as tower32 | an erase sets one bit in the parent's slot instead of unlinking; a rebuild when half the leaves are dead | a cheaper erase | erase 30 to 35 percent cheaper; later queries pay (6.6) |
 
-**Layouts that were estimated, not built.** The what-if tool (`sqt_bench --mode layout`) rewrites the recorded trace of the baseline to the addresses another order would give, with chosen node and leaf sizes, and replays it through the cache model. Its orders are `built` (allocation order; it reproduces the baseline), `bfs`, `dfs` and `veb` (one skip level after another, each level in breadth-first, depth-first or van Emde Boas order) and `tower-dfs` and `tower-veb` (level 0 in depth-first or van Emde Boas order, each cell followed by its copies). These are not trees: the access pattern stays the baseline's. The tool is how the tower order was chosen before tower32 was written, and how the van Emde Boas idea was tested and dropped (section 4).
+**Layouts that were estimated, not built.** The what-if tool (`sqt_bench --mode layout`) rewrites the recorded trace of the baseline to the addresses another order would give, with chosen node and leaf sizes, and replays it through the cache model. Its orders are `built` (allocation order; it reproduces the baseline), `bfs` and `dfs` (one skip level after another, each level in breadth-first or depth-first order) and `tower-dfs` (level 0 in depth-first order, each cell followed by its copies). These are not trees: the access pattern stays the baseline's. The tool is how the tower order was chosen before tower32 was written.
 
 All variants pass the same randomized tests: a brute-force comparison of every operation and the invariants, in 2D and 3D, under ASan and UBSan.
 
@@ -192,7 +192,7 @@ A likely reading of the 2 misses per level in the baseline, which we did not tes
 
 **What this does and does not establish.**
 
-- Layout changes the constant, not the growth. Misses still grow with the number of levels that do not fit in the cache, about one more per doubling of n. A bound like O(log\_B n) would need the nodes of several levels along a path to share a block. Our layout does not try that, and we know of no result for skip quadtrees. For static balanced binary trees van Emde Boas layouts reach O(log\_B n) (Prokop 1999; Bender, Demaine and Farach-Colton 2000). Whether a layout across levels can do the same here is the natural next question.
+- Layout changes the constant, not the growth. Misses still grow with the number of levels that do not fit in the cache, about one more per doubling of n. A bound like O(log\_B n) would need the nodes of several levels along a path to share a block. Our layout does not try that, and we know of no result for skip quadtrees.
 - The model is read off one distribution, one size and the simulator. It is an explanation that fits, not a derivation. The simulator is a set-associative model of the machine; real counters report 1.3 to 2.4 times its misses (section 6.2, unexplained).
 - The shortcut is not in these numbers, because a traced tree never uses it. It has a cache argument of its own: the points under a whole cell are one contiguous run, so reading k points costs about k \* 8 / 64 blocks, and a walk costs at least one miss per cold node. Measured on 1,000,000 uniform points, a box of side 0.1 (about 10,000 results) takes 5,951 L1 misses on the quadtree, 17,279 on nanoflann and 24,274 on PCL (section 6.5).
 
@@ -202,9 +202,9 @@ A likely reading of the 2 misses per level in the baseline, which we did not tes
 - *Tower order depends on the tree alone.* The copies of a cell are stored next to each other whatever the block size. The what-if runs show that the gain holds across block sizes (a trace of the baseline rewritten in another order, 100,000 uniform points, 16-byte leaves and 32-byte nodes, M = 1 MiB): ideal-cache misses of a locate at B = 64, 256, 1,024 and 4,096 bytes fall from 6.68, 6.56, 7.83 and 9.59 in allocation order to 4.79, 3.62, 3.21 and 2.98 in tower order.
 - *The node size is the one choice that looks at the line.* An internal node is 32 bytes, so two fill a 64-byte line and none straddles two. It is a power of two that divides the line of the mainstream processors, as an allocator would choose, and it is a constant of the layout, not a parameter of the algorithm. On a machine whose line 32 does not divide, the tree would still be correct and would only lose the sharing.
 
-**Oblivious, but not optimal.** The number of misses of a locate is still O(log n): it grows by about one per doubling of n (above), where a cache-oblivious B-tree reaches O(log\_B n). So the accurate description is "cache-oblivious in form, tuned to 64-byte lines, without the optimal bound". Whether a van Emde Boas order could close the gap was tried with the what-if tool and is answered by the proofs that follow: for this structure it cannot, at the block sizes we measure. A different structure, the points in Morton order in a cache-oblivious B-tree, would give O(log\_B n) point location, but it would no longer be a skip quadtree.
+**Oblivious, but not optimal.** The number of misses of a locate is still O(log n): it grows by about one per doubling of n (above), where a cache-oblivious B-tree reaches O(log\_B n). So the accurate description is "cache-oblivious in form, tuned to 64-byte lines, without the optimal bound". A different structure, the points in Morton order in a cache-oblivious B-tree, would give O(log\_B n) point location, but it would no longer be a skip quadtree.
 
-**A proof for tower32, and why a van Emde Boas order does not help.** The cache cost above was measured. This part proves what the tower layout achieves, and why the van Emde Boas order tried in the what-if runs cannot do better than a constant factor. The full text is `docs/cache-analysis.md`; the numbers are in findings, "Van Emde Boas order: what-if at three sizes".
+**A proof for tower32.** The cache cost above was measured. This part proves what the tower layout achieves. The full text is `docs/cache-analysis.md`.
 
 **Model.** The cost of a search is the number of distinct blocks of B bytes it touches, from a cold cache (a warm cache can only lower it). An internal node has s = 32 bytes. The tower of a level-0 node is that node and its copies on the higher levels; it has at most s(L+1) bytes, about 700 at a million points. The tower32 layout is a depth-first order of level 0 with each tower directly after its node. P is the path of level 0 from the root to the cell of the query, and W(v) is the number of bytes of all the towers in the subtree of v.
 
@@ -235,41 +235,7 @@ The cost falls by about one level, one or two blocks, each time B is multiplied 
 
 **Proposition 3 (the bound is tight for this layout; proved).** Take a complete quadtree (n = 4^k points on a grid, the query uniform among them). In depth-first order, the child in slot c of at least 1 starts at least W(child 0), which is at least s(m-1)/3 bytes, after its parent. When that is more than B the two cells are in different blocks, and since addresses along P increase each such step adds a block. A step goes to a slot of at least 1 with probability 3/4, so E\[D\_B\] is at least 1 + (3/4) times the number of depths j with m(v\_{j+1}) more than 3B/s + 1, which is Omega(log\_4(ns/B)).
 
-**Theorem 4 (layouts that keep the levels apart; proved).** Call a layout level-separated when no block holds nodes of two levels, except at most one block at each boundary between two levels. The `bfs`, `dfs` and `veb` orders of the what-if tool are level-separated, because they lay out one level after the other. For every B, every order inside the levels and every query, a point location with top level L\_q has
-
-```latex
-D_B(q) \ge (L_q + 1)/2 .
-```
-
-*Proof.* The search goes from the top level to level 0 through `down` links, so it visits at least one node on each of the L\_q + 1 levels. A block serves one level, or two at a boundary.
-
-Since E\[L\] is at least log2 n - 1, this is Omega(log n) whatever B is: **no order inside a level, van Emde Boas included, can give O(log\_B n) when the levels are kept apart.** The log n of a skip quadtree comes from its levels, and a van Emde Boas order shortens the walk inside one tree, of which a search makes only about 2 steps per level. The tower order escapes the bound because it is not level-separated. This is a cold-cache statement; with a cache the top levels stay in it, and the levels below keep paying ("A model that fits" above), which is an argument and not a proof.
-
-**Proposition 5 (a van Emde Boas order over the towers; proved).** Lay out level 0 by the recursive height split of the what-if tool, each tower in line (`tower-veb`). Let g = floor(log\_4(3B / (s(L+1)))) and suppose g is at least 1. For a path of depth d,
-
-```latex
-D_B(q) \le 4(d+1)/g + 4 .
-```
-
-*Proof.* A piece of height h holds at most (4^h - 1)/3 cells of at most s(L+1) bytes, so at most B bytes when h is at most g, and a piece is contiguous. Take the finest level of the recursion whose pieces have height at most g. The pieces above them were taller than g and the split gives each part at least half, so these have height at least g/2. A path leaves a piece only after crossing its full height, so it meets at most 2(d+1)/g + 2 pieces, each in at most 2 blocks.
-
-The bound holds for any tree shape, but it is in the depth d and beats the trivial d + 1 only when g is more than 4, that is for B above 1024 s(L+1)/3, about 240 KB at a million points. The reason is the tower: the cells near the root have Theta(log n) copies, so the unit that a block must hold several of is about 700 bytes, not 32. A weighted split would lower the threshold; we did not work it out. For blocks of 64 bytes to 4 KiB the provable gain is nil.
-
-**What the runs show.** Ideal-cache misses of one locate, the baseline's trace rewritten in each order (uniform points, 16-byte leaves, 32-byte nodes, M = 1 MiB; `sqt_bench --mode layout`, three sizes). Each cell is the first order over the second.
-
-| points | orders | B = 256 | B = 1,024 | B = 4,096 |
-| --- | --- | --- | --- | --- |
-| 100,000 | dfs / veb | 5.73 / 5.52 | 4.66 / 4.76 | 4.21 / 4.56 |
-| 100,000 | tower-dfs / tower-veb | 3.62 / 3.63 | 3.21 / 3.08 | 2.98 / 2.63 |
-| 1,000,000 | dfs / veb | 11.81 / 12.06 | 9.45 / 10.08 | 8.43 / 9.27 |
-| 1,000,000 | tower-dfs / tower-veb | 7.55 / 8.02 | 6.35 / 6.04 | 5.91 / 5.03 |
-| 4,000,000 | tower-dfs / tower-veb | 9.82 / 10.45 | 8.19 / 8.41 | 7.60 / 6.32 |
-
-- **Inside a level, van Emde Boas order is no better than depth-first order.** It is within 10 percent either way at M = 1 MiB and worse by 3 to 34 percent at M = 32 KiB (12.41 against 16.60 at B = 4,096, 100,000 points). Theorem 4 says why: both leave the hops between levels as they were.
-- **Over the towers it helps only at B = 4,096**, by 12, 15 and 17 percent at 100,000, 1,000,000 and 4,000,000 points, and is level or slightly worse at 256 and 1,024. The gain grows slowly with n, as a log n against log n / log B difference would, but stays far below what an ideal van Emde Boas order gives. Proposition 5 gives the reason in the worst case: a tower is about as large as a block of a few KB. A second reason, that the ideal cache already holds the heavy top of the tree (about 2ns/B cells, which fit in M up to roughly a million points at B = 4 KiB), is an argument we did not isolate.
-- **Not tested:** a real tree in van Emde Boas order (the runs rewrite the baseline's trace, so they show what a layout could gain), other distributions, hardware counters, sizes above 4,000,000.
-
-**What this answers.** The cost of a locate in tower32 is at most the O(log n) nodes it visits, and for B above about 700 bytes it is O(log\_4(ns/B)) blocks, tight for this layout (Theorem 1, Corollary 2, Proposition 3). A van Emde Boas order cannot give O(log\_B n) inside the levels (Theorem 4), and over the towers it pays only for blocks far larger than the lines and pages we measure (Proposition 5). Reaching O(log\_B n) would need a layout that does not keep levels apart, treats a cell with its tower as one unit, has a shallow level 0 (the bound above is in its depth, which clustered data can make large) and is rebuilt after updates, since van Emde Boas order is static. That is a different structure, as "Oblivious, but not optimal" above says. The decision not to build the variant is in `docs/decisions.md`, 2026-11-30.
+**What this answers.** The cost of a locate in tower32 is at most the O(log n) nodes it visits, and for B above about 700 bytes it is O(log\_4(ns/B)) blocks, tight for this layout (Theorem 1, Corollary 2, Proposition 3). That is log(n/B), not O(log\_B n). Whether another layout of the skip quadtree can reach O(log\_B n) is left for future work (section 8).
 
 ## 5. Method
 
@@ -471,6 +437,8 @@ Four ideas were built and then dropped or set aside. Each paragraph says what wa
 ## 8. Future work
 
 Hardware counters for 3D, kd and application runs; explaining the L1 gap and the erase time; a smaller 3D node; `perf mem` address sampling; vendor events through libpfm; a shortcut inside the kd-tree for a fair large-window comparison; a tuned shortcut threshold; the paper's own nearest-neighbour search (its range search is in the code).
+
+**Investigating a van Emde Boas order.** For static balanced binary trees a van Emde Boas layout reaches O(log\_B n) blocks per search (Prokop 1999; Bender, Demaine and Farach-Colton 2000), while the tower layout touches O(log(n/B)) (section 4). Whether a van Emde Boas order of the skip quadtree, inside each skip level or over the towers, can do better is open. The what-if tool already estimates such orders (`veb` and `tower-veb` in `sqt_bench --mode layout`), and first simulated runs and unreviewed arguments are in findings, "Van Emde Boas order: what-if at three sizes", and `docs/cache-analysis.md`. The next steps are a reviewed proof, a real tree in that order, and hardware timings against tower32.
 
 ## 9. How to use the app
 
