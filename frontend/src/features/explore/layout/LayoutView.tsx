@@ -11,8 +11,8 @@ import { IDLE, INK, PATH, SURFACE, levelColor } from "@/lib/colors";
 import { bytes, servedLabel } from "@/lib/format";
 import { useElementSize } from "@/lib/useElementSize";
 import type { LayoutSide } from "@/state/layoutCompare";
-import { clampPan, fitScale, rowWidth } from "../memoryMap";
-import { cellAt, lineGrid, queryLines, span, towerStats } from "./layoutView";
+import { clampPan } from "../memoryMap";
+import { cellAt, fillGrid, jumpStats, lineGrid, queryLines, span, towerStats } from "./layoutView";
 
 interface View {
   grid: object; // a new tree starts from the fitted view again
@@ -50,14 +50,14 @@ export function LayoutView({
     () => queryLines(grid, side?.trace ?? null, side?.sim ?? null, op),
     [grid, side?.trace, side?.sim, op],
   );
+  const jumps = useMemo(() => jumpStats(query.visits, lineSize), [query, lineSize]);
   const visitOf = useMemo(() => new Map(query.visits.map((v, i) => [v.cell, i])), [query]);
   const n = grid.lines.length;
 
-  const W = rowWidth(n, w && h ? w / h : 2);
+  const { W, scale: fit } = fillGrid(n, w, h);
   const R = Math.ceil(n / W);
   const [picked, setView] = useState<View | null>(null);
   const view = picked && picked.grid === grid ? picked : null;
-  const fit = fitScale(W, R, w, h);
   const scale = Math.min(Math.max(fit, view?.scale ?? fit), Math.max(fit, MAX_ZOOM));
   const panX = clampPan(view?.panX ?? 0, W * scale, w);
   const panY = clampPan(view?.panY ?? 0, R * scale, h);
@@ -140,8 +140,8 @@ export function LayoutView({
         Math.floor(cell / W) * scale - panY + scale / 2,
       ];
       ctx.strokeStyle = PATH;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.8;
+      ctx.lineWidth = scale >= 8 ? 2 : 1.5;
       ctx.beginPath();
       let started = false;
       for (const v of query.visits) {
@@ -245,7 +245,11 @@ export function LayoutView({
               <>
                 {" "}
                 The query reads <b>{query.visits.length}</b> lines; {query.missed} missed {sim.levels[0].name}{" "}
-                (simulator: {sim.op_misses[0]} misses in {sim.op_accesses[0]} accesses).
+                (simulator: {sim.op_misses[0]} misses in {sim.op_accesses[0]} accesses).{" "}
+                <b>
+                  {jumps.far} of its {jumps.moves}
+                </b>{" "}
+                moves between lines land more than one 4 KiB page away.
               </>
             )}
           </>

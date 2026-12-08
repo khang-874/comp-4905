@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OpResponse, SimResponse, TreeDump } from "@/api/client";
-import { cellAt, lineGrid, queryLines, span, towerStats } from "./layoutView";
+import { cellAt, fillGrid, jumpStats, lineGrid, queryLines, span, towerStats } from "./layoutView";
 
 // Three towers of 32-byte nodes: A = cell (0, 0), 2 copies; B = cell (0.5, 0), 3 copies; C = cell (0.25, 0.5), 1 copy.
 // `addrs` gives the address of each node in the order A0 A1 B0 B1 B2 C0.
@@ -122,5 +122,32 @@ describe("span and cellAt", () => {
     expect(cellAt(10, 4, 10, 0, 0, 45, 5)).toBe(-1); // right of the grid
     expect(cellAt(10, 4, 10, 0, 0, 25, 25)).toBe(-1); // past the last cell (index 10)
     expect(cellAt(10, 4, 10, 5, 5, 0, 0)).toBe(0);
+  });
+});
+
+describe("fillGrid", () => {
+  it("gives few lines big cells that fill the panel", () => {
+    const { W, scale } = fillGrid(178, 1894, 330);
+    const R = Math.ceil(178 / W);
+    expect(scale).toBeGreaterThan(50);
+    expect(W * scale).toBeLessThanOrEqual(1894 + 1e-9);
+    expect(R * scale).toBeLessThanOrEqual(330 + 1e-9);
+    expect(Math.max((W * scale) / 1894, (R * scale) / 330)).toBeGreaterThan(0.95);
+  });
+  it("copes with an empty tree and an unmeasured panel", () => {
+    expect(fillGrid(0, 100, 100).W).toBe(1);
+    expect(fillGrid(10, 0, 0).W).toBe(1);
+  });
+});
+
+describe("jumpStats", () => {
+  const v = (line: number) => ({ line, cell: 0, event: 0, served: 1 });
+  it("counts moves of more than one page (64 lines of 64 B)", () => {
+    expect(jumpStats([v(10), v(11), v(80), v(81), v(500)], 64)).toEqual({ moves: 4, far: 2 });
+  });
+  it("counts a jump back as a jump, and nothing for fewer than two lines", () => {
+    expect(jumpStats([v(500), v(0)], 64)).toEqual({ moves: 1, far: 1 });
+    expect(jumpStats([v(3)], 64)).toEqual({ moves: 0, far: 0 });
+    expect(jumpStats([], 64)).toEqual({ moves: 0, far: 0 });
   });
 });

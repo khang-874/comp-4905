@@ -120,6 +120,20 @@ export interface QueryLines {
   missed: number; // of those, lines whose first touch missed the first cache level
 }
 
+// How far a query jumps: of the moves from one line it reads to the next, how many land more than one 4 KiB page away
+// (a new page is also a new TLB entry and, usually, a new DRAM row, so such a jump costs more than a miss alone).
+export interface JumpStats {
+  moves: number;
+  far: number;
+}
+
+export function jumpStats(visits: LineVisit[], lineSize: number): JumpStats {
+  const pageLines = Math.max(1, Math.floor(4096 / lineSize));
+  let far = 0;
+  for (let i = 1; i < visits.length; i++) if (Math.abs(visits[i].line - visits[i - 1].line) > pageLines) far++;
+  return { moves: Math.max(0, visits.length - 1), far };
+}
+
 // The distinct lines the operation touches, in order, each with the outcome of its first touch under the simulated
 // model. An access that straddles a line boundary visits both lines. Frees are not accesses and are skipped.
 export function queryLines(
@@ -163,4 +177,16 @@ export function cellAt(n: number, W: number, scale: number, panX: number, panY: 
   if (cx < 0 || cy < 0 || cx >= W) return -1;
   const j = cy * W + cx;
   return j < n ? j : -1;
+}
+
+// The grid width, in lines, and the cell size, in px, at which n lines fill a w x h panel as much as possible: the
+// widest cell that still fits, over every width. A few lines get big cells instead of a small block in a large panel.
+export function fillGrid(n: number, w: number, h: number): { W: number; scale: number } {
+  if (n <= 0 || !(w > 0) || !(h > 0)) return { W: 1, scale: 1 };
+  let best = { W: 1, scale: 0 };
+  for (let W = 1; W <= n; W++) {
+    const scale = Math.min(w / W, h / Math.ceil(n / W));
+    if (scale > best.scale) best = { W, scale };
+  }
+  return best;
 }
