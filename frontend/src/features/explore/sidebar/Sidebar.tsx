@@ -1,12 +1,10 @@
-// Controls of the Quadtree tab (shown only there): build a tree, run operations, choose the cache model, pick the
-// operation and access to inspect.
+// Controls of the Quadtree tab (shown only there): build a tree, run operations, pick the operation and access to
+// inspect.
 
 import type { ReactNode } from "react";
 import { ErrorText } from "@/components/StatTable";
-import { bytes } from "@/lib/format";
 import { useStore } from "@/state/store";
 import { BuildSection } from "./BuildSection";
-import { CacheModelSection } from "./CacheModelSection";
 import { InspectSection } from "./InspectSection";
 import { OperationsSection } from "./OperationsSection";
 
@@ -24,20 +22,11 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 }
 
 export function Sidebar() {
-  const m = useStore((s) => s.machine)!;
   const error = useStore((s) => s.error);
   return (
     <SidebarFrame>
-      <div className="text-xs text-muted-foreground">
-        {m.cpu} · {m.host}
-      </div>
-      <div className="text-xs text-muted-foreground">
-        {m.caches.map((c) => `${c.name} ${bytes(c.size)}`).join(" · ")}
-        {m.caches_detected ? "" : " (not detected, generic values)"}
-      </div>
       <BuildSection />
       <OperationsSection />
-      <CacheModelSection />
       <InspectSection />
       <ErrorText>{error}</ErrorText>
     </SidebarFrame>

@@ -1,4 +1,4 @@
-// Quadtree tab sidebar, section 4: pick one traced operation and a step in it to inspect.
+// Quadtree tab sidebar, section 3: pick one traced operation and a step in it to inspect.
 
 import type { OpInfo } from "@/api/client";
 import { Field, NumberInput } from "@/components/Field";
@@ -33,7 +33,7 @@ export function InspectSection() {
   const offset = t && tree && row !== undefined ? t.events.addr[e] - tree.addr[row] : 0;
   return (
     <>
-      <SectionTitle>4 · Inspect one operation</SectionTitle>
+      <SectionTitle>3 · Inspect one operation</SectionTitle>
       <Field label="Operation #">
         <NumberInput value={selectedOp} min={0} max={Math.max(0, (t?.ops.length ?? 1) - 1)} onChange={selectOp} />
       </Field>

@@ -19,6 +19,17 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-08  The Quadtree tab's controls drop the cache model and the machine details
+
+**Decided:** the Quadtree tab's left column no longer shows the machine line (CPU, host, cache sizes) or the "Cache
+model" section (this machine or the ideal cache with B and M). The trace is still simulated, always with the machine
+model, so the cells' miss colours and the cache level in "Inspect one operation" stay. The sections are renumbered
+(1 Tree, 2 Operations, 3 Inspect). `CacheModelSection.tsx` is deleted.
+**Why:** the Quadtree and Octree tabs are there to show the structure; the cache numbers belong to the Memory and
+comparison tabs and added noise. The ideal-cache results in `docs/findings.md` come from `sqt_bench` and the comparison tabs, not from this panel, so nothing there depends on it.
+**Evidence:** judgement of the owner. The simulation request (`simRequest`) is unchanged in the store, so the choice can
+come back without touching the API.
+
 ## 2026-12-07  The Memory tab always colours by skip level; the "Colour by" choice is dropped
 
 **Decided:** the Memory tab has no "Colour by" choice; cells are coloured by skip level only. The tower colouring and
