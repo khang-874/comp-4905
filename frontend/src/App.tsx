@@ -1,10 +1,8 @@
 // Page shell: the five tabs (Quadtree, Octree, Memory, Compare variants, Compare with libraries), kept in the URL hash.
 
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CursorTooltip } from "@/components/CursorTooltip";
 import { ErrorText } from "@/components/StatTable";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LayoutCompare } from "@/features/explore/layout/LayoutCompare";
 import { Sidebar, SidebarFrame } from "@/features/explore/sidebar/Sidebar";
@@ -12,7 +10,6 @@ import { Structure2d } from "@/features/explore/structure/Structure2d";
 import { Tree3d } from "@/features/explore/tree3d/Tree3d";
 import { KdTab } from "@/features/kd/KdTab";
 import { ResultsTab } from "@/features/results/ResultsTab";
-import { usePersistentFlag } from "@/lib/usePersistentFlag";
 import { useStore } from "@/state/store";
 
 const TABS = [
@@ -59,12 +56,11 @@ export function App() {
   const status = useStore((s) => s.status);
   const init = useStore((s) => s.init);
   const [tab, setTab] = useHashTab();
-  const [leftOpen, setLeftOpen] = usePersistentFlag("panel-left-open", true);
   useEffect(() => void init(), [init]);
 
   if (!machine)
     return (
-      <div className="grid h-full grid-cols-[330px_1fr]">
+      <div className="grid h-full grid-cols-[354px_1fr] p-3">
         <SidebarFrame>
           <ErrorText>{machineError}</ErrorText>
         </SidebarFrame>
@@ -89,22 +85,11 @@ export function App() {
             ))}
           </TabsList>
           <span className="ml-auto text-xs text-muted-foreground">{status}</span>
-          {SESSION_TABS.includes(tab) && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={leftOpen ? "Collapse controls" : "Expand controls"}
-              title={leftOpen ? "Collapse controls" : "Expand controls"}
-              onClick={() => setLeftOpen(!leftOpen)}
-            >
-              {leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
-            </Button>
-          )}
         </div>
-        {/* The controls column serves the Quadtree tab. It is hidden, not unmounted, on the other tabs and when
-            collapsed, so it keeps its state. */}
+        {/* The controls column serves the Quadtree tab. It is hidden, not unmounted, on the other tabs, so it keeps its
+            state. It has the same rounded card as the Octree tab's controls. */}
         <div className="flex min-h-0 flex-1">
-          <div className={leftOpen && SESSION_TABS.includes(tab) ? "h-full w-[330px] shrink-0" : "hidden"}>
+          <div className={SESSION_TABS.includes(tab) ? "h-full w-[342px] shrink-0 pb-3 pl-3" : "hidden"}>
             <Sidebar />
           </div>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
