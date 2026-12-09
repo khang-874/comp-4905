@@ -15,14 +15,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && g++ --version | head -1
 
-WORKDIR /app
-# C++ layers first: a change in results/, scripts/ or docs/ does not rebuild them.
-COPY Makefile ./
-COPY backend/ backend/
-RUN cmake -S backend -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
-RUN ctest --test-dir build --output-on-failure
-
-# User sqt with the host's ids, after the compile layers so another UID/GID does not rebuild the C++.
+# User sqt with the host's ids, so files it writes to bind-mounted results/ and data/ belong to the host user.
 # The base image ships a user "ubuntu" on uid/gid 1000.
 ARG UID=1000
 ARG GID=1000
@@ -31,11 +24,21 @@ RUN (getent passwd ubuntu >/dev/null && userdel -r ubuntu || true) \
  && groupadd -g "${GID}" sqt \
  && useradd -m -u "${UID}" -g "${GID}" -s /bin/bash sqt
 
+WORKDIR /app
+# C++ layers first: a change in results/, scripts/ or docs/ does not rebuild them.
+COPY Makefile ./
+COPY backend/ backend/
+# One layer: a later chown of build/ would copy the whole tree (~500 MB) into a new layer. build/ must belong to sqt
+# so a script's `make build` (a no-op rebuild) works; CMake fails on files it cannot chmod.
+RUN cmake -S backend -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build \
+ && ctest --test-dir build --output-on-failure \
+ && chown -R sqt:sqt build
+
 COPY --from=frontend /app/frontend/dist frontend/dist
 COPY scripts/ scripts/
 COPY docs/ docs/
 COPY results/ results/
-RUN mkdir -p data && chown -R sqt:sqt build results data
+RUN mkdir -p data && chown -R sqt:sqt results data
 
 USER sqt
 EXPOSE 8080
