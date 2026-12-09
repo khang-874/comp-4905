@@ -104,7 +104,7 @@ with a host build, runs `scripts/docker_check.sh` with no argument: a host sweep
 - Not compared: the machine model (set-associative L1, L2, L3 from the detected caches). Its L2 misses vary between
   runs even on one host, because ASLR moves the arena; see `docs/measurement.md`, "Comparing machines".
 - Skipped: `malloc` runs (they depend on the C library) and `csv` runs (the data is not in the image). A run that
-  fails, for example over the memory cap, is printed as skipped.
+  fails, for example over the memory cap, is printed as FAILED and the check exits 1.
 
 ## What replicates and what does not
 

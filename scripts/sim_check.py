@@ -96,14 +96,19 @@ def main(argv):
         return 2
     with open(ref_path) as f:
         ref = json.load(f)
-    same = diff = skipped = rerun = 0
-    for run in ref["runs"]:
-        if "sim" not in run:
-            continue
+    same = diff = skipped = failed = rerun = 0
+    sim_runs = [r for r in ref["runs"] if "sim" in r]
+    if not sim_runs:
+        print("no simulated runs in %s: nothing to check" % ref_path)
+        return 1
+    for i, run in enumerate(sim_runs):
         c = run["config"]
         if max_runs is not None and rerun >= max_runs:
+            print("--max-runs %d: %d more runs not checked" % (max_runs, len(sim_runs) - i))
             break
         args, why = build_args(c, run["sim"]["models"], "")
+        if args is not None and not any(m["name"] != "machine" for m in run["sim"]["models"]):
+            args, why = None, "no ideal-cache model in the file (only the machine model, which is not compared)"
         if args is None:
             skipped += 1
             print("skipped  %s: %s" % (summary(c), why))
@@ -114,8 +119,8 @@ def main(argv):
             p = subprocess.run(args, capture_output=True, text=True)
             files = [x for x in os.listdir(tmp) if x.endswith(".json")]
             if p.returncode != 0 or len(files) != 1:
-                skipped += 1
-                print("skipped  %s: sqt_bench failed (exit %d): %s" % (summary(c), p.returncode, p.stderr.strip()[:200]))
+                failed += 1
+                print("FAILED   %s: sqt_bench failed (exit %d): %s" % (summary(c), p.returncode, p.stderr.strip()[:200]))
                 continue
             with open(os.path.join(tmp, files[0])) as f:
                 new = json.load(f)
@@ -130,8 +135,10 @@ def main(argv):
             print("identical %s" % summary(c))
         for n in notes:
             print("    " + n)
-    print("%d identical, %d different, %d skipped" % (same, diff, skipped))
-    return 0 if diff == 0 and same > 0 else 1
+    print("%d identical, %d different, %d skipped, %d failed" % (same, diff, skipped, failed))
+    if failed:
+        print("INCOMPLETE: %d runs could not be rerun (see FAILED above), so the check does not pass" % failed)
+    return 0 if diff == 0 and failed == 0 and same > 0 else 1
 
 
 if __name__ == "__main__":

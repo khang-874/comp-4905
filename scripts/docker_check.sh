@@ -5,9 +5,15 @@
 #   with no REF, runs a small sweep with the host build, then checks that file inside the container.
 # Exit 0 if every simulated number is identical, 1 otherwise. See scripts/sim_check.py.
 set -euo pipefail
+# Resolve a reference path against the caller's directory before moving to the repository root.
+if [[ $# -ge 1 && -e "$1" ]]; then
+  ref=$(realpath "$1")
+  shift
+  set -- "$ref" "$@"
+fi
 cd "$(dirname "$0")/.."
 
-if [[ -f /.dockerenv ]]; then
+if [[ -f /.dockerenv || -f /run/.containerenv ]]; then  # Docker or Podman
   [[ $# -ge 1 ]] || { echo "usage: scripts/docker_check.sh results/<file>.json [--max-runs N]" >&2; exit 2; }
   exec python3 -I scripts/sim_check.py "$@"
 fi
