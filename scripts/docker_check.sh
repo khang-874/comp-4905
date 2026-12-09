@@ -19,7 +19,7 @@ if [[ -f /.dockerenv || -f /run/.containerenv ]]; then  # Docker or Podman
   exec python3 -I scripts/sim_check.py "$@"
 fi
 
-if [[ $# -ge 1 ]]; then
+if [[ $# -ge 1 && $1 != --* ]]; then
   ref=$(realpath "$1")
   shift
   exec docker compose run --rm -v "$(dirname "$ref"):/check:ro" bench \
@@ -33,7 +33,7 @@ echo "host sweep (memory-capped) into $tmp"
 (ulimit -v 8000000; build/sqt_bench --mode sim --n 10000,100000 --dist uniform,clustered --alloc arena \
   --variant baseline,tower32 --op nn --label "docker_check host" --out "$tmp" >/dev/null)
 chmod 755 "$tmp" && chmod 644 "$tmp"/*.json
-if docker compose run --rm -v "$tmp:/check:ro" bench scripts/docker_check.sh /check/"$(basename "$tmp"/*.json)"; then
+if docker compose run --rm -v "$tmp:/check:ro" bench scripts/docker_check.sh /check/"$(basename "$tmp"/*.json)" "$@"; then
   echo "container and host simulated misses are identical"
 else
   echo "container and host simulated misses DIFFER" >&2

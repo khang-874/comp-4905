@@ -16,13 +16,14 @@ RUN apt-get update \
  && g++ --version | head -1
 
 # User sqt with the host's ids, so files it writes to bind-mounted results/ and data/ belong to the host user.
-# The base image ships a user "ubuntu" on uid/gid 1000.
+# The base image ships a user "ubuntu" on uid/gid 1000. A gid the image already has (20 on macOS, 100 "users") is
+# reused as sqt's group; -o accepts a uid that is taken. chown names the gid, not the group.
 ARG UID=1000
 ARG GID=1000
 RUN (getent passwd ubuntu >/dev/null && userdel -r ubuntu || true) \
  && (getent group ubuntu >/dev/null && groupdel ubuntu || true) \
- && groupadd -g "${GID}" sqt \
- && useradd -m -u "${UID}" -g "${GID}" -s /bin/bash sqt
+ && (getent group "${GID}" >/dev/null || groupadd -g "${GID}" sqt) \
+ && useradd -m -o -u "${UID}" -g "${GID}" -s /bin/bash sqt
 
 WORKDIR /app
 # C++ layers first: a change in results/, scripts/ or docs/ does not rebuild them.
@@ -32,13 +33,13 @@ COPY backend/ backend/
 # so a script's `make build` (a no-op rebuild) works; CMake fails on files it cannot chmod.
 RUN cmake -S backend -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build \
  && ctest --test-dir build --output-on-failure \
- && chown -R sqt:sqt build
+ && chown -R "sqt:${GID}" build
 
 COPY --from=frontend /app/frontend/dist frontend/dist
 COPY scripts/ scripts/
 COPY docs/ docs/
 COPY results/ results/
-RUN mkdir -p data && chown -R sqt:sqt results data
+RUN mkdir -p data && chown -R "sqt:${GID}" results data
 
 USER sqt
 EXPOSE 8080
