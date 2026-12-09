@@ -4,7 +4,7 @@
 # (SQT_UID, not UID: UID is a read-only variable in bash.)
 # Run a benchmark:   docker compose run --rm bench [sqt_bench flags]    (flags replace the default command)
 # Fetch the data sets: docker compose run --rm data [geonames|nyctaxi|all]
-# Run a script:      docker compose run --rm --entrypoint scripts/run_step5_hw.sh bench
+# Run a script:      docker compose run --rm bench scripts/run_step5_hw.sh   (same memory cap as above)
 
 x-sqt: &sqt
   image: sqt:dev
