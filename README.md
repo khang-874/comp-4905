@@ -37,6 +37,11 @@ make test           # tests
 make bench          # benchmark sweep, writes results/<host>-<time>.json
 ```
 
+## Docker
+
+Only Docker is needed to see the site, run the benchmarks and check that the simulated numbers match. Run
+`docker compose up --build`, then open http://127.0.0.1:8080. See `docs/docker.md`.
+
 ## Using a second machine
 
 Nothing is specific to one computer: cache sizes and CPU model are detected at start-up.
@@ -74,6 +79,7 @@ runs and reports the counters as unavailable; the simulator works everywhere.
 - `docs/shortcut.md`: the whole-cell shortcut, how it was found and its limits
 - `docs/architecture.md`: how the pieces fit, and how to add a tree variant
 - `docs/measurement.md`: what each number means and how far to trust it
+- `docs/docker.md`: running the site, benchmarks and the replication check in Docker
 - `docs/api.md`: HTTP API and result-file format
 - `docs/datasets.md`: the real point sets and uploading your own
 - `docs/paper-notes.md`: the data structure and where this implementation differs from the paper

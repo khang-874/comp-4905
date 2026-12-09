@@ -590,3 +590,36 @@ the two tabs now read the same way. The build replay showed how the tree is buil
 what the tab is for.
 **Evidence.** `make test` (frontend types, lint, unit tests); no backend or trace change.
 **Not taken.** Highlighting only the current cell (loses the sense of the whole path).
+
+## 2026-12-08: Docker packaging, with hardware counters on the bench service only
+
+**What.** `Dockerfile`, `docker-compose.yml` and `docs/docker.md`: one image, three services. `site` serves the site on
+127.0.0.1 (`SQT_PORT` to move it); `bench` runs `sqt_bench` or any `scripts/*.sh` under a soft `ulimit -v` of 8 GB
+(`scripts/docker_bench.sh`, `MEM_KB`) and is the only service with `CAP_PERFMON`; `data` fetches and converts GeoNames
+and the taxi sample and checks their sha256 against `docs/datasets.md` (`scripts/docker_data.sh`). `results/` and
+`data/` are bind-mounted; the container user takes the host ids (`SQT_UID`/`SQT_GID`). `scripts/docker_check.sh`
+reruns a result file's simulated runs in the image and compares the ideal-cache misses exactly (`scripts/sim_check.py`).
+The image is built locally from a clone; nothing is pushed to a registry.
+**Why.** The supervisor and reviewers should open the site, rerun every benchmark (simulated and counters) and make the
+real data sets with one command each, with numbers that are fair to compare with the owner's. Choices inside that:
+- The base is `ubuntu:26.04` pinned by digest, the owner's distribution, so the compiler (g++ 15.2) and flags
+  (`-O2 -g -std=c++20`, no `-march=native`) are the same as `make build` on the owner's machine (checked in the build
+  commands of both).
+- The final image keeps the C++ toolchain (1.5 GB on disk) because every `scripts/run_*.sh` starts with `make build`;
+  in the image that is a no-op, so the scripts run unchanged. `ctest` (trace fingerprints included) runs in the build,
+  so an image whose trees read differently does not build.
+- `PERFMON` alone is enough for `perf_event_open` under Docker's default seccomp profile, so `seccomp=unconfined` is
+  not used. The counters count user space only, so `perf_event_paranoid <= 2` on the host suffices.
+- The check compares only the ideal-cache models: the machine model's L2 misses change between identical runs on one
+  host (findings, "Docker image: same simulated misses; the machine model's noise is ASLR"); `malloc` runs depend on the
+  C library and are skipped, as are csv runs (no data in the image).
+- `init: true`: without an init, `sqt_bench` is PID 1, which ignores Ctrl-C and turns an uncaught `std::bad_alloc`
+  into a SIGSEGV (exit 139) instead of an abort (134).
+**Evidence.** Counters in the container against the host, uniform, arena, locate, n = 100,000, 50,000 queries, 3
+repeats: L1d misses per operation 18.7 / 18.6 (tower32) and 36.6 / 32.0 (baseline); without the capability every
+counter is `null` with "perf_event_open: Operation not permitted" and the run exits 0. `docker compose run --rm bench
+scripts/docker_check.sh results/khang-tran-pc-2026-11-22T23-41-12.json`: 16 identical, 0 different (four layouts,
+four operations); `scripts/docker_check.sh` (host build against the image): 8 identical. The image rebuilds
+`geonames-2m.csv` from the zip, offline, with the documented sha256 and size.
+**Not taken.** A slim runtime without the toolchain (the scripts would need a "skip build" switch each);
+`seccomp=unconfined`; publishing the image; a check that needs a host build (a reviewer has only Docker).

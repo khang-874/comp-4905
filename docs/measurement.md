@@ -107,4 +107,8 @@ nodes; `sqt_bench` would need an option to dump node addresses.
 Result files carry the host, CPU, cache hierarchy, kernel, compiler and huge-page mode. The simulated
 ideal-cache numbers depend only on the code and the seed, so they should be identical across machines given
 the same allocator behaviour (`arena` and `scatter` are deterministic; `malloc` depends on the C library).
-The machine-model and hardware numbers are expected to differ.
+The machine-model and hardware numbers are expected to differ. The machine model also differs between two runs on
+one machine: its L2 takes set bits above the 4 KB page offset, and the arena's address changes with ASLR, so the
+simulated L2 misses move by up to a few percent from run to run (`setarch -R` makes them repeat; findings, "Docker
+image: same simulated misses; the machine model's noise is ASLR"). `scripts/docker_check.sh` therefore compares only
+the ideal-cache models.

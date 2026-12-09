@@ -1777,3 +1777,36 @@ layouts" and agree with it.) Misses per locate:
 
 **Does not show.** A real vEB-ordered tree (only the baseline's trace rewritten), one distribution (uniform), one
 machine model, the simulator and not the counters, sizes above 4,000,000. The proofs are the builder's and unreviewed.
+
+## Docker image: same simulated misses; the machine model's noise is ASLR
+
+Measured 2026-12-08 on the PC (`khang-tran-pc`, i5-10500), image `sqt:dev` built from this branch (`docs/docker.md`). No
+new result file: the checks rerun existing files and write to temporary directories.
+
+```
+docker compose run --rm bench scripts/docker_check.sh results/khang-tran-pc-2026-11-22T23-41-12.json
+scripts/docker_check.sh                      # host build/sqt_bench sweep, then the same file checked in the image
+for i in 1 2 3; do build/sqt_bench --mode sim --n 10000 --dist uniform --alloc arena --variant baseline --op nn --out ''; done
+setarch -R build/sqt_bench ...               # the same, address-space randomisation off (twice)
+```
+
+- **The image gives the owner's simulated misses exactly.** All 16 runs of the `hw5 uniform n=100000 seed 1` file
+  (baseline, compact, compact32, tower32; locate, nn, erase, range) have the same access count and the same misses
+  in all four ideal-cache models (B = 64 and 4K, M = 32K and 1M), to the last printed digit; so do the 8 runs of the
+  host-against-image sweep (uniform and clustered, n = 10,000 and 100,000, baseline and tower32, nn).
+- **The machine model is not reproducible, even on one host.** Three identical host runs of baseline nn at n = 10,000
+  gave L2 misses per operation 19.86, 19.83 and 19.93; L1 (36.39) and L3 (0.39) did not move. With `setarch -R` two
+  runs gave 19.83 both times. The arena is page-aligned but its virtual address changes with ASLR, and the simulated
+  L2 (256 KB, 4-way, 1,024 sets) takes set bits 6 to 15, above the 4 KB page offset, so the set mapping changes from
+  run to run. L1 (64 sets) indexes within the page offset. This is the cause of the "4 percent run-to-run noise of
+  the simulator" quoted in decisions 2026-11-22 and in "Step 5, hardware": in the image check, L2 differed by up to
+  4 percent (clustered baseline nn, n = 100,000: 2.56 against 2.66) while every ideal-cache number was identical.
+- **Counters in the container are of the same size as on the host** (uniform locate, n = 100,000, arena): L1d misses
+  per operation 18.7 against 18.6 for tower32, 36.6 against 32.0 for baseline; one run each, no repeats beyond the
+  three inside `sqt_bench`.
+
+**Does not show.** That another machine reproduces the ideal numbers (only this PC was used, natively and in the
+image); why L3 did not move in these runs (its index also crosses the page offset; the tree may fit or the sets may
+not conflict); whether the baseline's 15 percent higher L1d count in the container is the container or run-to-run
+variation (no repeated runs). Simulated machine-model numbers in earlier findings carry this noise; ideal-cache
+numbers do not.
