@@ -1,6 +1,8 @@
 # Docker packaging: run and replicate on any machine
 
-Status: proposed, awaiting approval (2026-12-08).
+Status: implemented 2026-12-08, merged 2026-12-09. Where this differs, `docs/docker.md` and
+`docs/decisions.md` (2026-12-08, Docker packaging) are current: the image keeps the toolchain, and the check
+compares ideal-cache misses only.
 
 ## Intent and why
 

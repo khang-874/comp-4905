@@ -19,7 +19,8 @@ in `results/`. The image is built from this repository; nothing is pulled from a
 
 Files written to `results/` and `data/` get the id the image was built with, 1000 by default. If `id -u` is not
 1000, prefix every command below with `SQT_UID=$(id -u) SQT_GID=$(id -g)` so the files belong to you. (The names are
-`SQT_UID`, not `UID`: `UID` is read-only in bash.) A different id rebuilds the C++ once.
+`SQT_UID`, not `UID`: `UID` is read-only in bash.) A different id rebuilds the C++ once. Any ids work, including
+ones the base image already uses (gid 20 on macOS).
 
 ## Open the site
 
@@ -94,7 +95,8 @@ docker compose run --rm bench scripts/docker_check.sh results/khang-tran-pc-2026
 ```
 
 This reruns the simulated runs of that file in the image and compares the results. Exit 0 means identical. The owner,
-with a host build, runs `scripts/docker_check.sh` with no argument: a host sweep against the image.
+with a host build, runs `scripts/docker_check.sh` with no argument: a host sweep against the image. Both take
+`--max-runs N` to check only the first N runs.
 
 - Compared, exactly: the ideal-cache misses (they depend only on the code and the seed).
 - Not compared: the machine model (set-associative L1, L2, L3 from the detected caches). Its L2 misses vary between

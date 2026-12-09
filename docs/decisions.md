@@ -572,7 +572,7 @@ all hold 2,000,000 points.
 printed the same misses before the fix. The prefix is a random subset because `prepare_geonames.py` and
 `prepare_nyctaxi.py` write a fixed shuffle (`docs/datasets.md`). The four mislabelled files stay in `results/` (result
 files are not edited); `docs/results-index.md` says what they hold. Other csv runs (`--mode app`) set their own n
-and are not affected.
+and are not affected. (Wrong: `--mode app --csv` failed from then on; fixed 2026-12-09, see that entry.)
 
 ## 2026-11-22: 3D is wired for simulation, sweeps and a stateless tree view only
 

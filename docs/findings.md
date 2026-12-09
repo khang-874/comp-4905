@@ -1781,8 +1781,8 @@ machine model, the simulator and not the counters, sizes above 4,000,000. The pr
 
 ## Docker image: same simulated misses; the machine model's noise is ASLR
 
-Measured 2026-12-08 on the PC (`khang-tran-pc`, i5-10500), image `sqt:dev` built from this branch (`docs/docker.md`). No
-new result file: the checks rerun existing files and write to temporary directories.
+Measured 2026-12-08 on the PC (`khang-tran-pc`, i5-10500), image `sqt:dev` built at commit 6f5d42b (`docs/docker.md`).
+No new result file: the checks rerun existing files and write to temporary directories.
 
 ```
 docker compose run --rm bench scripts/docker_check.sh results/khang-tran-pc-2026-11-22T23-41-12.json
