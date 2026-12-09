@@ -3,6 +3,7 @@
 #                    SQT_UID=$(id -u) SQT_GID=$(id -g) docker compose up --build
 # (SQT_UID, not UID: UID is a read-only variable in bash.)
 # Run a benchmark:   docker compose run --rm bench [sqt_bench flags]    (flags replace the default command)
+# Fetch the data sets: docker compose run --rm data [geonames|nyctaxi|all]
 # Run a script:      docker compose run --rm --entrypoint scripts/run_step5_hw.sh bench
 
 x-sqt: &sqt
@@ -39,3 +40,11 @@ services:
     command:
       ["--mode","sim","--n","10000,100000","--dist","uniform,clustered","--alloc","arena",
        "--variant","baseline,tower32","--op","nn","--label","docker default sweep"]
+
+  data:
+    <<: *sqt
+    profiles: ["data"]
+    volumes:
+      - ./data:/app/data
+    entrypoint: ["scripts/docker_data.sh"]
+    command: ["all"]

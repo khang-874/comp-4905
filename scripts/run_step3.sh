@@ -27,6 +27,10 @@ if [[ -n "${SMOKE:-}" ]]; then
 fi
 
 if [[ ! -s "$CSV" ]]; then
+  if [[ -f /.dockerenv ]]; then
+    echo "$CSV not found; make it first: docker compose run --rm data geonames" >&2
+    exit 1
+  fi
   echo "== preparing the GeoNames points (downloads about 420 MB, 1 minute of conversion)"
   python3 -I scripts/prepare_geonames.py --download --rows 2000000 --out "$CSV"
 fi

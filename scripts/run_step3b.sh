@@ -31,6 +31,10 @@ if [[ ! -s "$CSV" ]]; then
     echo "$CSV not found; prepare it first (docs/datasets.md)" >&2
     exit 1
   fi
+  if [[ -f /.dockerenv ]]; then
+    echo "$CSV not found; make it first: docker compose run --rm data nyctaxi" >&2
+    exit 1
+  fi
   echo "== preparing the NYC taxi points (365 small downloads, about 10 to 20 minutes, then 1 minute of conversion)"
   python3 -I scripts/prepare_nyctaxi.py --fetch --rows 2000000 --out "$CSV"
 fi
