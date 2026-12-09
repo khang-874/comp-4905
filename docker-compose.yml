@@ -2,9 +2,14 @@
 # If your uid is not 1000, files written to results/ and data/ need the host ids:
 #                    SQT_UID=$(id -u) SQT_GID=$(id -g) docker compose up --build
 # (SQT_UID, not UID: UID is a read-only variable in bash.)
+# Run a benchmark:   docker compose run --rm bench [sqt_bench flags]    (flags replace the default command)
+# Run a script:      docker compose run --rm --entrypoint scripts/run_step5_hw.sh bench
 
 x-sqt: &sqt
   image: sqt:dev
+  # A small init as PID 1: the kernel drops default-action signals to PID 1, so without it Ctrl-C does not stop a
+  # benchmark and an uncaught std::bad_alloc ends in SIGSEGV instead of an abort.
+  init: true
   build:
     context: .
     args:
@@ -21,3 +26,16 @@ services:
     ports:
       - "127.0.0.1:${SQT_PORT:-8080}:8080"
     restart: "no"
+
+  bench:
+    <<: *sqt
+    profiles: ["bench"]
+    hostname: "${SQT_HOST:-sqt-docker}" # result files are named <hostname>-<time>.json
+    entrypoint: ["scripts/docker_bench.sh"]
+    # Needed for perf_event_open under Docker's default seccomp profile; only this service has it.
+    cap_add: [PERFMON]
+    # A backstop above the 8 GB ulimit in docker_bench.sh, so the ulimit fires first (std::bad_alloc, not OOM kill).
+    mem_limit: 10g
+    command:
+      ["--mode","sim","--n","10000,100000","--dist","uniform,clustered","--alloc","arena",
+       "--variant","baseline,tower32","--op","nn","--label","docker default sweep"]
