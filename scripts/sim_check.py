@@ -120,7 +120,8 @@ def main(argv):
             files = [x for x in os.listdir(tmp) if x.endswith(".json")]
             if p.returncode != 0 or len(files) != 1:
                 failed += 1
-                print("FAILED   %s: sqt_bench failed (exit %d): %s" % (summary(c), p.returncode, p.stderr.strip()[:200]))
+                print("FAILED   %s: sqt_bench failed (exit %d): %s"
+                      % (summary(c), p.returncode, p.stderr.strip()[:200]))
                 continue
             with open(os.path.join(tmp, files[0])) as f:
                 new = json.load(f)

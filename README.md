@@ -40,7 +40,8 @@ make bench          # benchmark sweep, writes results/<host>-<time>.json
 ## Docker
 
 Only Docker is needed to see the site, run the benchmarks and check that the simulated numbers match. Run
-`docker compose up --build`, then open http://127.0.0.1:8080. See `docs/docker.md`.
+`docker compose up --build`, then open http://127.0.0.1:8080 (`SQT_PORT=18080` in front if 8080 is taken). See
+`docs/docker.md`.
 
 ## Using a second machine
 

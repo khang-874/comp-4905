@@ -12,7 +12,6 @@ in `results/`. The image is built from this repository; nothing is pulled from a
 - About 2 GB of disk for the image.
 - The first build needs the network (FetchContent, npm, apt) and takes several minutes. `ctest` runs inside the build
   (including `trace_fingerprint`), so a broken image does not build.
-
 - After `git pull`, run `docker compose build` (or add `--build`): `docker compose run` reuses the image it already
   has, which would run the old code.
 
@@ -113,6 +112,8 @@ with a host build, runs `scripts/docker_check.sh` with no argument: a host sweep
 - Hardware counters describe your machine. Compare patterns (which layout wins, the gap between simulated and
   measured misses), not absolute counts. Run alone on a quiet machine with the CPU governor set to `performance`.
 - Under a restricted cpuset `--pin` silently does nothing, while the result still says `pinned_cpu` 0.
+  `scripts/run_step5_hw.sh` pins with `taskset` to the CPU given as its argument (default 2) and stops if that CPU is
+  not in the cpuset: pass one that is (`docker compose run --rm bench scripts/run_step5_hw.sh 3`).
 - ARM hosts build natively; cache sizes and counters differ.
 - Docker Desktop (a virtual machine): counters are n/a.
 
