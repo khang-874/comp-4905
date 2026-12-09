@@ -26,7 +26,7 @@ expected() {
   esac
 }
 
-# fetch <name> <csv> <kind: warn|error> <prepare command...>
+# fetch <name> <csv> <kind: warn|error> <prepare command, without --out...>
 fetch() {
   local name=$1 csv=$2 kind=$3
   shift 3
@@ -35,7 +35,10 @@ fetch() {
     echo "== $name: $csv exists, not regenerating (delete it to make it again)"
   else
     echo "== $name: making $csv"
-    "$@"
+    # Write to .part and rename on success: an interrupted run must not leave a truncated file that the next run
+    # would take for a finished one.
+    "$@" --out "$csv.part"
+    mv "$csv.part" "$csv"
   fi
   local want_hash want_size got_hash got_size
   want_hash=$(expected "$(basename "$csv")" hash || true)
@@ -52,20 +55,21 @@ fetch() {
     echo "   OK: $name matches docs/datasets.md"
   elif [[ "$kind" == warn ]]; then
     echo "WARNING: $name differs from docs/datasets.md. The GeoNames dump changes daily, so results will differ from" \
-      "the owner's runs." >&2
+      "the owner's runs." \
+      "If the size is far from the expected one, the file may be truncated: delete $csv and run again." >&2
   else
-    echo "ERROR: $name differs from docs/datasets.md (a fixed API slice: it must match)." >&2
+    echo "ERROR: $name differs from docs/datasets.md (a fixed API slice: it must match). Delete $csv and run again." >&2
     status=1
   fi
 }
 
 geonames() {
   fetch geonames data/geonames/geonames-2m.csv warn \
-    python3 -I scripts/prepare_geonames.py --download --rows 2000000 --out data/geonames/geonames-2m.csv
+    python3 -I scripts/prepare_geonames.py --download --rows 2000000
 }
 nyctaxi() {
   fetch nyctaxi data/nyctaxi/nyctaxi-2m.csv error \
-    python3 -I scripts/prepare_nyctaxi.py --fetch --rows 2000000 --out data/nyctaxi/nyctaxi-2m.csv
+    python3 -I scripts/prepare_nyctaxi.py --fetch --rows 2000000
 }
 
 case "${1:-all}" in

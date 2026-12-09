@@ -27,7 +27,7 @@ if [[ -n "${SMOKE:-}" ]]; then
 fi
 
 if [[ ! -s "$CSV" ]]; then
-  if [[ -f /.dockerenv ]]; then
+  if [[ -f /.dockerenv || -f /run/.containerenv ]]; then  # Docker or Podman
     echo "$CSV not found; make it first: docker compose run --rm data geonames" >&2
     exit 1
   fi

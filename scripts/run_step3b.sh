@@ -31,7 +31,7 @@ if [[ ! -s "$CSV" ]]; then
     echo "$CSV not found; prepare it first (docs/datasets.md)" >&2
     exit 1
   fi
-  if [[ -f /.dockerenv ]]; then
+  if [[ -f /.dockerenv || -f /run/.containerenv ]]; then  # Docker or Podman
     echo "$CSV not found; make it first: docker compose run --rm data nyctaxi" >&2
     exit 1
   fi
