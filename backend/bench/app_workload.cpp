@@ -119,7 +119,7 @@ json run_app(const RunConfig& cfg, int pin_cpu) {
   const std::size_t n = cfg.n;
   if (n < 1000) throw std::invalid_argument("the application workloads need at least 1000 points");
   RunConfig pool_cfg = cfg;
-  if (cfg.dist != "csv") pool_cfg.n = 3 * n;
+  pool_cfg.n = 3 * n;  // for csv input, the first 3 * n rows (make_points keeps a prefix)
   // The first n distinct points are stored; the next n are held out as the query points of the nearest-neighbour
   // join. For a csv file in the order prepare_geonames.py writes, both are uniform random subsets of the dump.
   std::vector<Point<D>> all;

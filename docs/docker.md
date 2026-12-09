@@ -87,9 +87,6 @@ and checks sha256 and size against `docs/datasets.md`. A GeoNames mismatch is a 
 taxi mismatch is an error. An existing CSV is only checked; delete it to make it again. A script that needs a missing
 CSV says which command to run.
 
-Known issue: `sqt_bench --mode app --csv` (`scripts/run_step3.sh`, `scripts/run_step3b.sh`) currently fails with
-"need 2 * n distinct points", on the host and in the image; see `docs/plan.md`.
-
 ## Check that your numbers are comparable
 
 ```

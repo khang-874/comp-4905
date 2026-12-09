@@ -1414,8 +1414,9 @@ the decision is in `docs/decisions.md`, 2026-11-23).
   and the taxi locate rows at the two sizes printed identical misses (36.40 / 28.39 / 21.00), which is how it showed.
   `make_points` now keeps the first `n` points (the files are written in a fixed shuffle, so a prefix is a random
   subset). The four files stay in `results/` and are indexed as 2,000,000-point runs. **Rule:** read the `n` of a
-  row and compare two sizes before trusting a label. Earlier csv runs in other modes: `--mode app` sets its own n and
-  was not affected; no other csv run in `sim`, `hw` or `kd` mode was made.
+  row and compare two sizes before trusting a label. Earlier csv runs in other modes: the `--mode app` files predate the
+  change; the change itself broke `--mode app --csv` until 2026-12-09 (decisions); no other csv run in `sim`, `hw` or
+  `kd` mode was made.
 - **Not a mistake, but a limit:** how large a simulated range query can be is bounded by memory, not by time (the
   trace of every access is kept). This is the second `bad_alloc` of the project (the first was side 0.1 at 1,000,000 points, "Separating the
   whole-cell shortcut from the layout").

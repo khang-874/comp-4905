@@ -34,11 +34,7 @@ original text is in git history (`git log -- docs/plan.md`). Findings stay in `d
 5. **Two early questions** (`docs/open-questions.md`, 1 and 2): whether the skip levels pay for the start of a range
    query on a 2^32 grid (section 6.4 of the report suggests not, on uniform data), and whether a range query's answer
    depends on the seed (it should not).
-6. **`sqt_bench --mode app --csv` fails at every n** ("the application workloads need 2 * n distinct points"), so
-   `scripts/run_step3.sh` and `run_step3b.sh` do not run, on the host or in the image. `app_workload.cpp` enlarges the
-   point pool only for generated distributions; since csv input takes the first n points (decisions 2026-11-23) the
-   pool holds n. Fixing it decides which points an application run uses, so it waits for the owner. Found 2026-12-08.
-7. **Not done, by choice:** hardware counters and applications in 3D; 3D in the Quadtree tab's session; `perf mem`;
+6. **Not done, by choice:** hardware counters and applications in 3D; 3D in the Quadtree tab's session; `perf mem`;
    vendor events through libpfm. A van Emde Boas or B-skip variant is not planned (decisions 2026-11-30).
 
 ## Open points for the supervisor

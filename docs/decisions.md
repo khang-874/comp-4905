@@ -19,6 +19,19 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-09  `--mode app` asks a csv file for 3 * n rows, as `--mode kd` does
+**Decided:** `run_app` (`bench/app_workload.cpp`) sets the point pool to `3 * n` for csv input too, not only for
+generated distributions. This corrects the entry of 2026-11-23, which said `--mode app` was not affected.
+**Why:** an application run stores n points and holds out the next n. Once `make_points` kept only the first n csv
+rows (2026-11-23), every `--mode app --csv` run stopped with "need 2 * n distinct points", so `scripts/run_step3.sh`,
+`run_step3b.sh` and `run_occ_rule.sh` could not run (found by the Docker work, 2026-12-08). The first 3 * n rows hold
+the same first 2 * n distinct points that the earlier runs took from the whole file, so the runs use the same points
+as before.
+**Evidence:** `SMOKE=1 PIN=-1 scripts/run_step3.sh` completes. `sqt_bench --mode app --csv data/geonames/geonames-2m.csv
+--n 100000 --variant tower32 --alloc arena --kd-leaf 20 --seed 1` gives, in all 30 rows, the same queries, results
+per query and mismatch counts as `results/khang-tran-pc-2026-11-22T16-29-51.json` (`geoapp geonames n=100000 seed
+1`).
+
 ## 2026-12-08  The Quadtree and Octree tabs show the structure only: the build is fixed, the points come from a slider
 
 **Decided:** the Quadtree tab's "1 Tree" has the points and the distribution only; the tree is always `tower32` on
