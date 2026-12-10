@@ -23,7 +23,7 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 
 export function KdViewControls(props: { options: KdSetOptions; view: KdView; onView(patch: Partial<KdView>): void }) {
   const { options: o, view, onView } = props;
-  const several = o.depths.length > 1;
+  const several = o.depths.length > 0;
   // an empty list is ignored: at least one stays ticked
   const keep = (apply: (v: string[]) => Partial<KdView>) => (v: string[]) => v.length && onView(apply(v));
   return (

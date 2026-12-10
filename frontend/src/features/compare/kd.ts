@@ -135,6 +135,17 @@ export interface KdSetOptions {
 const distinct = <T>(xs: T[]) => [...new Set(xs)];
 const ascending = (xs: number[]) => [...xs].sort((a, b) => a - b);
 
+// The PCL depths of each (size, distribution) cell. An automatic depth grows with the size (6 at 100,000 points, 8 at
+// 1,000,000), so only a cell with several depths has a depth to choose.
+const cellDepths = (runs: ReturnType<typeof kdRuns>) => {
+  const cells = new Map<string, Set<number>>();
+  for (const { run } of runs) {
+    const key = `${run.config.n}|${distOf(run)}`;
+    cells.set(key, (cells.get(key) ?? new Set()).add(depthOf(run)));
+  }
+  return cells;
+};
+
 // What the runs of one set offer to tick.
 export function kdSetOptions(sources: Source[], set: string): KdSetOptions {
   const runs = kdRuns(sources).filter((m) => m.set === set);
@@ -155,7 +166,7 @@ export function kdSetOptions(sources: Source[], set: string): KdSetOptions {
     dists: distinct(runs.map((m) => distOf(m.run))).sort(),
     queryModes: distinct(runs.map((m) => m.run.config.query_mode ?? "uniform")),
     leaves: ascending(distinct(runs.map((m) => m.leaf))),
-    depths: ascending(distinct(runs.map((m) => depthOf(m.run)))),
+    depths: ascending(distinct([...cellDepths(runs).values()].filter((d) => d.size > 1).flatMap((d) => [...d]))),
     queries: [...found.values()].sort((a, b) => rank(a.group) - rank(b.group)), // stable: first appearance within a group
   };
 }
@@ -189,12 +200,7 @@ export function kdFitView(o: KdSetOptions, want: Partial<KdView>): KdView {
     dists: keep(want.dists, o.dists, d.dists),
     queryMode: one(want.queryMode, o.queryModes, d.queryMode),
     leaf: one(want.leaf, o.leaves, d.leaf),
-    depth:
-      o.depths.length < 2
-        ? undefined
-        : want.depth !== undefined && o.depths.includes(want.depth)
-          ? want.depth
-          : o.depths[0],
+    depth: want.depth !== undefined && o.depths.includes(want.depth) ? want.depth : o.depths[0],
     queries: keep(want.queries, d.queries, d.queries),
   };
 }
@@ -364,10 +370,16 @@ export interface KdBar {
 
 // One bar per ticked query, size and distribution of a set, in that order.
 export function kdBars(sources: Source[], set: string, view: KdView): KdBar[] {
-  const runs = kdRuns(sources).filter(
-    (m) =>
-      inView(m, set, view) && (view.layout !== "bars" || view.depth === undefined || depthOf(m.run) === view.depth),
-  );
+  const inSet = kdRuns(sources).filter((m) => inView(m, set, view));
+  // In the bars layout a cell with several depths keeps the view's depth, or its smallest when it lacks that one.
+  const depths = cellDepths(inSet);
+  const keepDepth = (m: (typeof inSet)[number]) => {
+    const ds = depths.get(`${m.run.config.n}|${distOf(m.run)}`);
+    if (view.layout !== "bars" || !ds || ds.size < 2) return true;
+    const want = view.depth !== undefined && ds.has(view.depth) ? view.depth : Math.min(...ds);
+    return depthOf(m.run) === want;
+  };
+  const runs = inSet.filter(keepDepth);
   const how = view.aggregate;
   const val = (xs: number[]) => (xs.length ? combine(xs, how) : undefined);
   const bars: KdBar[] = [];

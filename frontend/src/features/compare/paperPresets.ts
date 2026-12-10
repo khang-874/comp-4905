@@ -69,7 +69,8 @@ const PCL_PLAN = plan({ sizes: [M], dists: both, seeds: [1, 2], pcl: true });
 
 export const KD_FIGURES: KdFigure[] = [
   {
-    // Result files "kd1m 20 data seed *" (uniform and clustered), mean of two seeds.
+    // Result files "rerun step2 kd shortcut-on data seed 1" and "seed 2" (results/khang-tran-pc-2026-11-22T20-46-06.json
+    // and ...T20-52-26; scripts/make_figures.py), uniform and clustered, mean of two seeds.
     id: "kdratio",
     figure: "fig:kdratio",
     title: "Box queries, uniform and clustered (fig. kdratio)",
@@ -103,6 +104,7 @@ export const KD_FIGURES: KdFigure[] = [
     id: "pcl-l1",
     figure: "fig:pcl",
     title: "PCL octree, L1 misses (fig. pcl c)",
+    // A superset of the paper's panel (c): it also draws the box of side 0.01 on clustered points.
     caption: "(c) L1 misses per operation from hardware counters, of the quadtree, nanoflann and PCL's octree.",
     runLabel: "pcl",
     plan: PCL_PLAN,
@@ -112,6 +114,7 @@ export const KD_FIGURES: KdFigure[] = [
     id: "pcl-llc",
     figure: "fig:pcl",
     title: "PCL octree, last-level misses (fig. pcl d)",
+    // A superset of the paper's panel (d): it also draws the box of side 0.01 on clustered points.
     caption: "(d) Last-level cache misses per operation from hardware counters, of the same three structures.",
     runLabel: "pcl",
     plan: PCL_PLAN,
@@ -145,6 +148,8 @@ export const KD_FIGURES: KdFigure[] = [
     id: "pcldepth",
     figure: "fig:pcldepth",
     title: "PCL octree by depth, clustered points (fig. pcldepth)",
+    // The dashed quadtree line is the mean over the four depth runs; the paper used one run (473 ns), so expect small
+    // differences.
     caption: "PCL's octree on clustered points as its depth grows: locate improves and a box of side 0.1 gets worse.",
     runLabel: "pcldepth",
     plan: plan({ sizes: [M], dists: ["clustered"], seeds: [1], pcl: true, depths: [8, 10, 12, 14] }),

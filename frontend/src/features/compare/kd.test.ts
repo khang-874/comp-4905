@@ -388,7 +388,7 @@ describe("kd view", () => {
     expect([...o.dists].sort()).toEqual(["clustered", "uniform"]);
     expect(o.queryModes).toEqual(["data"]);
     expect(o.leaves).toEqual([10]);
-    expect(o.depths).toEqual([0, 6]);
+    expect(o.depths).toEqual([]); // each (size, distribution) cell has one depth
     expect(o.queries.map((q) => q.id)).toEqual(["locate|locate", "box|box side 0.1"]);
     expect(o.queries[1].label).toBe("box 10% × 10% · area 1%");
     expect(o.queries[1].group).toBe("box");
@@ -414,9 +414,17 @@ describe("kd view", () => {
 
   it("kdFitView picks the set's first depth when it has several and the wanted one is absent", () => {
     const o = kdSetOptions([set], "p");
-    expect(kdFitView(o, {}).depth).toBe(0);
-    expect(kdFitView(o, { depth: 9 }).depth).toBe(0);
-    expect(kdFitView(o, { depth: 6 }).depth).toBe(6);
+    expect(kdFitView(o, { depth: 6 }).depth).toBeUndefined();
+    const several = source(
+      [r(1000, "uniform", [box], { pcl_depth: 6 }), r(1000, "uniform", [box], { pcl_depth: 8 })],
+      false,
+      "m",
+    );
+    const m = kdSetOptions([several], "m");
+    expect(m.depths).toEqual([6, 8]);
+    expect(kdFitView(m, {}).depth).toBe(6);
+    expect(kdFitView(m, { depth: 9 }).depth).toBe(6);
+    expect(kdFitView(m, { depth: 8 }).depth).toBe(8);
     const one = kdSetOptions([source([r(1000, "uniform", [box])], false, "q")], "q");
     expect(kdFitView(one, { depth: 6 }).depth).toBeUndefined();
   });
@@ -490,7 +498,41 @@ describe("kd bars and depth series", () => {
     const b = r(100, "uniform", [q1("pcl", 9)], { pcl_depth: 8 });
     const src = [source([a, b], false, "s")];
     expect(kdBars(src, "s", view({ depth: 8 }))[0].pcl).toBe(9);
-    expect(kdBars(src, "s", view())[0].pcl).toBe(8);
+    expect(kdBars(src, "s", view())[0].pcl).toBe(7);
+  });
+
+  it("an automatic-depth set with two sizes (depth 6 and 8) has no depth choice and draws both sizes", () => {
+    const a = r(100, "uniform", [q1("pcl", 7)], { pcl_depth: 6 });
+    const b = r(1000, "uniform", [q1("pcl", 9)], { pcl_depth: 8 });
+    const src = [source([a, b], false, "s")];
+    const o = kdSetOptions(src, "s");
+    expect(o.depths).toEqual([]);
+    const only = kdBars(src, "s", kdFitView(o, { ns: [1000], queries: ["box|box side 0.1"] }));
+    expect(only.map((x) => [x.n, x.pcl])).toEqual([[1000, 9]]);
+    const both = kdBars(src, "s", kdFitView(o, { ns: [100, 1000], queries: ["box|box side 0.1"] }));
+    expect(both.map((x) => [x.n, x.pcl])).toEqual([
+      [100, 7],
+      [1000, 9],
+    ]);
+  });
+
+  it("a depth sweep (8, 10, 12, 14 at one size) offers those depths and filters its bars to one", () => {
+    const runs = [8, 10, 12, 14].map((d) => r(1000, "uniform", [q1("pcl", d)], { pcl_depth: d }));
+    const other = r(100, "uniform", [q1("pcl", 1)], { pcl_depth: 6 });
+    const src = [source([...runs, other], false, "s")];
+    const o = kdSetOptions(src, "s");
+    expect(o.depths).toEqual([8, 10, 12, 14]);
+    const q = ["box|box side 0.1"];
+    const v = kdFitView(o, { ns: [100, 1000], queries: q, depth: 12 });
+    expect(kdBars(src, "s", v).map((x) => [x.n, x.pcl])).toEqual([
+      [100, 1], // a cell with one depth keeps its runs
+      [1000, 12],
+    ]);
+    const w = kdFitView(o, { ns: [100, 1000], queries: q, depth: 99 });
+    expect(kdBars(src, "s", w).map((x) => [x.n, x.pcl])).toEqual([
+      [100, 1],
+      [1000, 8], // depth 99 falls to the set's first, 8
+    ]);
   });
 
   it("has no ratio where the kd-tree's value is 0, and the depth series drops a PCL value of 0", () => {

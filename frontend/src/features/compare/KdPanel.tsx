@@ -52,7 +52,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
   const set = current?.set ?? "";
   const options = useMemo(() => kdSetOptions(sources, set), [sources, set]);
   const view = useMemo(() => kdFitView(options, want), [options, want]);
-  const layout = options.depths.length > 1 ? view.layout : "bars";
+  const layout = options.depths.length > 0 ? view.layout : "bars";
   const drawnView = useMemo(() => ({ ...view, layout }), [view, layout]);
   const data = useMemo(() => (set ? kdBars(sources, set, drawnView) : []), [sources, set, drawnView]);
   const lines = useMemo(
@@ -124,7 +124,11 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                   {lines.length ? (
                     <KdDepthChart lines={lines} metric={metric} />
                   ) : (
-                    <Note>No PCL rows for these queries at this size and distribution.</Note>
+                    <Note>
+                      {metric === "time"
+                        ? "No PCL rows for these queries at this size and distribution."
+                        : "No PCL rows with a readable counter for these queries at this size and distribution (n/a: the counters need kernel.perf_event_paranoid ≤ 2)."}
+                    </Note>
                   )}
                   <Legend
                     line
@@ -138,6 +142,18 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                 </>
               ) : (
                 <>
+                  {data.length === 0 && (
+                    <Note>
+                      {metric === "time" ? (
+                        "Nothing to draw for these ticks."
+                      ) : (
+                        <>
+                          The hardware counters were not readable on the machine that ran this set (n/a). They need{" "}
+                          <code>kernel.perf_event_paranoid</code> ≤ 2.
+                        </>
+                      )}
+                    </Note>
+                  )}
                   <ChartContainer
                     config={config}
                     className="aspect-auto w-full"
@@ -232,7 +248,12 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                                       {absent.length > 0 && <>n/a: {absent.map((x) => x.label).join(", ")} · </>}
                                       {c.queries !== undefined && countLabel({ group: c.group, queries: c.queries })}
                                       {c.results !== undefined && <> · {fmt(c.results)} results</>}
-                                      {c.runs > 1 && <> · mean of {c.runs} runs</>}
+                                      {c.runs > 1 && (
+                                        <>
+                                          {" "}
+                                          · {view.aggregate} of {c.runs} runs
+                                        </>
+                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -252,7 +273,8 @@ export function KdPanel({ sources }: { sources: Source[] }) {
               {showRatios && layout === "bars" && (
                 <table className="mt-2 text-xs tabular-nums" aria-label="Ratios of the skip quadtree to the kd-tree">
                   <caption className="pb-1 text-left text-muted-foreground">
-                    quadtree / kd-tree of the shown measure; above 1: the kd-tree is faster
+                    quadtree / kd-tree of the shown measure; above 1:{" "}
+                    {metric === "time" ? "the kd-tree is faster" : "the quadtree misses more"}
                   </caption>
                   <thead>
                     <tr className="border-b text-left text-muted-foreground">
