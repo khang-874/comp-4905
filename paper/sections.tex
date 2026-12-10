@@ -444,8 +444,7 @@ or three seeds per configuration.
 
 \subsection{Machines and data}
 
-The early runs come from a laptop and the later ones from a desktop PC; we never mix sets from the two machines. A laptop
-result has not been reproduced on the PC. The generated point sets are uniform, clustered, diagonal, nested, gaussian,
+The early runs come from a laptop and the later ones from a desktop PC; we never mix sets from the two machines. They do not agree on everything: the comparison with the kd-tree favours the quadtree more on the laptop (Section~\ref{sec:res-profile}). Only the PC's hardware counters could be read. The generated point sets are uniform, clustered, diagonal, nested, gaussian,
 exponential, grid, ring and zipf. The real sets are GeoNames~\needcite{} (2,000,000 places, projected to Web Mercator~\needcite{}, CC BY 4.0) and
 the pickups of the 2014 New York yellow taxis~\needcite{} (2,000,000 distinct grid cells).
 
@@ -660,6 +659,7 @@ walking level 0, as the kd-tree does, so the windows tied the kd-tree.
 Generated data could not have shown this, because every generated set was spread across the domain.
 
 \subsection{Why fewer cache misses did not make the quadtree faster}
+\label{sec:res-profile}
 
 At 1,000,000 uniform points tower32 takes about 2 times fewer L1 misses than nanoflann on a locate and 4.5 times fewer last-level misses, yet it is no faster on locate (456 ns against 448) and 1.9 times slower on nearest neighbour. The misses are not the bottleneck; the instruction count is. The numbers come from \code{sqt\_bench --mode profile --n 1000000 --dist uniform --kd-leaf 20 --pin 2 --seed 1} on the PC (i5-10500, Release build, \code{NullTracer}, queries at stored points, median of 5 passes of 20,000 queries), file \code{results/khang-tran-pc-2026-11-25T00-27-11.json} (findings: "Why fewer misses did not make the quadtree faster"). The same command run three times gave quadtree locate times within 4 percent of each other and nearest-neighbour times within 3 percent. The kernel multiplexes the hardware counters, so cycles and instructions per cycle are approximate: the cycle counts imply clock rates above the CPU's 4.5 GHz maximum, so they are somewhat overcounted. Time in nanoseconds is the reliable figure.
 
@@ -863,21 +863,37 @@ Four ideas were built and then dropped or set aside. Each paragraph says what wa
 
 \textbf{A rebuild threshold for the tombstone variant.} tombstone32 erases by marking a leaf dead and rebuilds with \code{bulk\_build} once dead leaves exceed a fraction f of all leaves. No threshold tried is both cheaper than tower32 and bounded in memory. Without rebuilding, an erase-and-insert pair costs 337 ns at 100,000 points, the same as the kd-tree, but after n pairs the tree holds 650,000 nodes instead of 325,000 and large boxes are 1.5 to 1.6 times slower. With f = 0.5 a pair costs about what tower32 costs (462 against 419 ns at 100,000 points, 767 against 797 at 1,000,000), and f = 0.25 and 0.1 cost more (495 and 990 ns at 100,000), because a rebuild costs about 220 ns per live point and is paid inside the erase that triggers it. The default of 0.5 is provisional. (Findings, "The tombstone variant: erase cost, query tax and the rebuild threshold".)
 
-\section{Discussion and limits}
+\section{Discussion}
 \label{sec:discussion}
 
-\begin{itemize}
-\item \textbf{Solid:} the layout gain (simulated and measured, three point sets, two sizes); the kd-tree's win at nearest neighbour; the large-window win and its cause (the shortcut); the update split.
-\item \textbf{Not solid:} hardware numbers come from one machine and the counters are multiplexed; two seeds; the heat-map row is lopsided (we count, the kd-tree lists each cell); the moving-points radius is a fixed fraction of the domain (about 6 km on the taxi set); the real data sets are 2D (the comparison also runs in 3D, on generated points or a 3-column file, but no 3D numbers are collected yet); the L1 gap and the 100,000-point erase time are unexplained; the shortcut threshold 8 was never tuned.
-\item \textbf{Known data flaws:} insert rows for seed-dependent distributions (2D zipf, 3D clustered and zipf, and the older clustered rows) are artifacts, because the inserted points come from another seed's clusters. The first GeoNames hardware files are labelled with a wrong n; they hold 2,000,000 points. Both are written in the findings.
-\item \textbf{Threats to validity:} nanoflann and PCL's octree (used as a quadtree on z = 0 in 2D, with the real z in 3D) are the only other indexes; there is no comparison with a space-filling-curve array or an R-tree; the quadtree is built with \code{bulk\_build}, which is slower than the kd-tree's build (29 ms against 14 to 18 at 100,000 points).
-\end{itemize}
-\section{Future work}
+\subsection{What the results show}
+
+We asked whether a data structure can run faster on the same algorithm only because its nodes are laid out better in memory. For the skip quadtree it can. With the algorithm unchanged, three changes of layout remove 53 to 56 percent of the simulated L1 misses of a point location and 45 to 49 percent of the measured ones, and make a location 21 to 27 percent faster at 100,000 points and 38 to 41 percent faster at 1,000,000. The saving does not come from one trick: the 16-byte leaf is the largest single step, and ordering the copies of a cell next to each other removes a further fifth of what remains.
+
+The gain has limits, and the measurements say where. Fewer misses did not make the quadtree faster than nanoflann's kd-tree on nearest neighbour, which it still loses (by 1.9 times on uniform points and 2.6 to 3.8 times in the application workloads). At 1,000,000 uniform points the bottleneck is the number of instructions and not the misses (Section~\ref{sec:res-profile}). The quadtree's wins on large windows, 3 to 25 times on clustered and real data, come from the whole-cell shortcut and not from the layout (Section~\ref{sec:shortcut-found}). And the comparison depends on the machine: on the laptop the quadtree was ahead of the kd-tree on locate and level on small boxes, and on the PC it ties or loses, most likely because the PC's larger cache helps the kd-tree more, which we did not test.
+
+The proof agrees with this. The tower layout touches $O(\log(n/B))$ blocks per point location on evenly spread points, and no fewer for this layout (Section~\ref{sec:analysis}). That is the logarithm of $n/B$ and not $\log n$ divided by $\log B$, which a cache-oblivious B-tree reaches. So the layout lowers the constant and does not change the growth, and this is what the measurements show: misses fall from about two per skip level to about one, and still grow by about one level for each doubling of $n$.
+
+\subsection{Limitations}
+
+\emph{Measurement.} The results come from two machines, and they disagree on the comparison with the kd-tree, as above. The hardware counters come from the PC only, they are multiplexed and scaled up, and we ran two seeds. The simulator is not deterministic to better than about 4 percent. The simulated and measured misses differ by 1.3 to 2.4 times and we did not find why (Section~\ref{sec:res-hw}), and the erase time at 100,000 points is unexplained too.
+
+\emph{Scope.} The real data sets are 2D, and the 3D results are simulated only, with no counters. The only other indexes are nanoflann and PCL's octree; there is no comparison with a space-filling-curve array or an R-tree. The kd-tree has no step for a bucket that lies wholly inside the query, so the quadtree's large-window win is partly a statement about nanoflann's box search. The shortcut's threshold of 8 points was never tuned. In the application workloads the heat map is lopsided (we count, the kd-tree lists each cell) and the radius of the moving-points query is a fixed fraction of the domain, about 6 km on the taxi set.
+
+\emph{Proof.} The cache bound is proved for evenly spread points, not for clustered ones, and for a tree freshly built or relaid out, because updates move nothing until the next \code{relayout()}. We prove no bound for our range query, our simplified nearest neighbour or the overlay that keeps the sorted arrays valid through updates.
+
+\emph{Cost.} The quadtree builds more slowly than the kd-tree (29 ms against 14 to 18 at 100,000 points) and takes more memory (56 bytes per point against 21 to 30 for nanoflann's index with its points).
+
+\subsection{Future work}
 \label{sec:future}
 
-Hardware counters for 3D, kd and application runs; explaining the L1 gap and the erase time; a smaller 3D node; \code{perf mem} address sampling; vendor events through libpfm; a shortcut inside the kd-tree for a fair large-window comparison; a tuned shortcut threshold; the paper's own nearest-neighbour search (its range search is in the code).
+\emph{Explaining what we could not.} Address sampling with \code{perf mem} and vendor-specific events would show which loads the simulator leaves out, and so explain the gap between simulated and measured misses and the erase time. A run at a size above the PC's 12~MiB cache, or on a third machine, would show whether cache size explains why the laptop and the PC disagree.
 
-\textbf{Investigating a van Emde Boas order.} For static balanced binary trees a van Emde Boas layout reaches $O(\log_{B} n)$ blocks per search (Prokop 1999; Bender, Demaine and Farach-Colton 2000), while the tower layout touches $O(\log(n/B))$ (Section~\ref{sec:analysis}). Whether a van Emde Boas order of the skip quadtree, inside each skip level or over the towers, can do better is open. The what-if tool already estimates such orders (\code{veb} and \code{tower-veb} in \code{sqt\_bench --mode layout}), and first simulated runs and unreviewed arguments are in findings, "Van Emde Boas order: what-if at three sizes", and \code{docs/cache-analysis.md}. The next steps are a reviewed proof, a real tree in that order, and hardware timings against tower32.
+\emph{Widening the evidence.} Counters for 3D, kd and application runs; a kd-tree that stores its points in tree order and skips a bucket lying wholly inside the query, for a fair large-window comparison; and an R-tree or a space-filling-curve array as further baselines.
+
+\emph{Improving the structure.} A smaller 3D node, a tuned shortcut threshold, a nearest-neighbour search closer to the paper's, and bounds for our range query and update overlay.
+
+\emph{A van Emde Boas order.} For static balanced binary trees a van Emde Boas layout reaches $O(\log_{B} n)$ blocks per search (Prokop 1999; Bender, Demaine and Farach-Colton 2000), while the tower layout touches $O(\log(n/B))$ (Section~\ref{sec:analysis}). Whether a van Emde Boas order of the skip quadtree, inside each skip level or over the towers, can do better is open. The what-if tool already estimates such orders (\code{veb} and \code{tower-veb} in \code{sqt\_bench --mode layout}), and the first simulated runs exist. The next steps are a reviewed proof, a real tree in that order, and hardware timings against tower32.
 
 \section{Use of AI in this project}
 \label{sec:ai}
