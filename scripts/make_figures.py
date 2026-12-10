@@ -244,26 +244,66 @@ def kdratio():
 
 
 def pcl():
-    """findings 'The skip quadtree against PCL's octree' (scripts/pcl_table.py): ns per query, 1,000,000 points,
-    PCL at its automatic depth 8, mean of 2 seeds, queries at stored points. Order: sqt, kd, pcl."""
+    """findings 'The skip quadtree against PCL's octree' (scripts/pcl_table.py): 1,000,000 points, PCL at its automatic
+    depth 8, queries at stored points. Order: sqt, kd, pcl. Top: ns per query, mean of 2 seeds, uniform and clustered
+    points. Bottom: hardware counters per operation (untraced trees), L1d and last-level misses."""
     q = ["locate", "nearest", "box 0.01", "box 0.1", "ball 0.01"]
     data = {"uniform": [(446, 453, 1903), (848, 453, 1895), (4112, 3434, 5109), (48816, 142420, 236319),
                         (4597, 2844, 5808)],
             "clustered": [(463, 498, 38259), (941, 500, 38098), (32263, 74634, 104184), (54087, 1245903, 1190426),
                           (37744, 55205, 112147)]}
-    fig, axs = plt.subplots(1, 2, figsize=(WIDE, 2.2), sharey=True)
+    cases = ["locate\nuniform", "locate\nclustered", "box 0.01\nuniform", "box 0.1\nuniform", "box 0.1\nclustered"]
+    l1 = [(32.7, 58.0, 108.4), (33.6, 62.6, 2849.8), (280.5, 373.8, 506.9), (5951, 17279, 24274), (25809, 149783, 183905)]
+    ll = [(2.3, 9.0, 17.1), (2.1, 9.1, 427.6), (52.8, 84.7, 115.8), (1041, 3885, 6036), (1459, 36318, 37123)]
+    panels = [("(a) time per query, uniform points", q, data["uniform"], "ns per query"),
+              ("(b) time per query, clustered points", q, data["clustered"], None),
+              ("(c) L1 misses per operation", cases, l1, "misses per operation"),
+              ("(d) last-level misses per operation", cases, ll, None)]
+    fig, axs = plt.subplots(2, 2, figsize=(WIDE, 3.9))
     w = 0.26
-    for ax, (name, rows) in zip(axs, data.items()):
+    for ax, (title, xs, rows, ylab) in zip(axs.flat, panels):
         for k, (lab, key) in enumerate([("skip quadtree", "sqt"), ("nanoflann", "kd"), ("PCL octree", "pcl")]):
             ax.bar([i + (k - 1) * w for i in range(5)], [r[k] for r in rows], w, color=TREE[key], label=lab, linewidth=0)
         ax.set_yscale("log")
-        ax.set_xticks(range(5), q)
-        ax.set_title(name, fontsize=8)
+        ax.set_xticks(range(5), xs, fontsize=6.5)
+        ax.set_title(title, fontsize=7.5, loc="left")
+        if ylab:
+            ax.set_ylabel(ylab)
         _clean(ax)
-    axs[0].set_ylabel("ns per query")
-    axs[0].legend(frameon=False, fontsize=7, loc="upper left")
-    fig.tight_layout(pad=0.3)
+    axs[0, 0].set_ylim(200, 2e6)
+    axs[0, 1].set_ylim(200, 2e6)
+    handles, labels = axs[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=7, loc="lower center", ncol=3)
+    fig.tight_layout(pad=0.3, h_pad=1.0, rect=(0, 0.04, 1, 1))
     fig.savefig(os.path.join(OUT, "pcl.pdf"))
+    plt.close(fig)
+
+
+def profile():
+    """Hardware counters of one locate, tower32 against nanoflann, 1,000,000 uniform points, queries at stored points, the
+    PC, release build (findings 'Why fewer cache misses did not make the quadtree faster': the profile table)."""
+    panels = [("time (ns)", (448, 456)), ("instructions", (1799, 2588)), ("cycles", (2094, 2292)),
+              ("instr. per cycle", (0.86, 1.13)), ("branch misses", (14.2, 10.8)), ("L1d misses", (62.3, 29.0)),
+              ("dTLB misses", (13.5, 3.4)), ("last-level miss.", (9.4, 2.0))]
+    fig, axs = plt.subplots(2, 4, figsize=(COLW, 2.3))
+    w = 0.7
+    for ax, (title, vals) in zip(axs.flat, panels):
+        top = max(vals)
+        for k, (name, col) in enumerate([("nanoflann", COL["kd"]), ("skip quadtree (tower32)", COL["on"])]):
+            ax.bar([k], [vals[k]], w, color=col, label=name, linewidth=0)
+            v = vals[k]
+            ax.text(k, v + top * 0.03, f"{v:,.2f}" if top < 10 else (f"{v:,.1f}" if top < 100 else f"{v:,.0f}"),
+                    ha="center", va="bottom", fontsize=5.5)
+        ax.set_ylim(0, top * 1.25)
+        ax.set_xticks([])
+        ax.set_title(title, fontsize=6.5)
+        ax.tick_params(axis="y", labelsize=5.5, pad=1)
+        _clean(ax)
+    handles, labels = axs[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=6.5, loc="lower center", ncol=2)
+    fig.tight_layout(pad=0.3, w_pad=0.5, rect=(0, 0.07, 1, 1))
+    fig.savefig(os.path.join(OUT, "profile.pdf"))
+    plt.close(fig)
 
 
 def pcldepth():
@@ -371,5 +411,6 @@ if __name__ == "__main__":
     kdqueries()
     pcl()
     pcldepth()
+    profile()
     updates()
     leafgain()

@@ -534,7 +534,7 @@ Figure~\ref{fig:hardware} shows that the time saved grows with $n$: 21 percent a
 
 Figure~\ref{fig:kdqueries} gives the time per query on GeoNames at 1,000,000 points. The kd-tree is 2.6 times faster at nearest neighbour and 1.5 times at a neighbourhood of about 100 points, and 1.3 times on the heat map; the two are level on a window of about 100 points. The quadtree wins from about 1,000 points (0.62 of the kd-tree's time) and clearly at 10,000 (0.24), and it moves a point (an erase and an insert) in 0.75 of the time of nanoflann's logarithmic forest of trees, its form for updates.
 
-At 100,000 points the quadtree is further behind on every row: 3.7 times slower at nearest neighbour, 2.3 at a neighbourhood of about 100 points and 1.6 on the heat map, level on a window of 1,000 points (0.98) and ahead by 0.41 at 10,000; moving a point is 1.5 times slower than the forest. On clustered points at 1,000,000, a box of side 0.1 takes 0.04 of the kd-tree's time, side 0.01 takes 0.43 and a thin box (aspect 100) 0.31; on uniform points the same boxes take 0.35, 1.19 and 0.92. The win grows with how clustered the set is (ring and zipf most; the grid behaves like uniform).
+At 100,000 points the quadtree is further behind on every row: 3.7 times slower at nearest neighbour, 2.3 at a neighbourhood of about 100 points and 1.6 on the heat map, level on a window of 1,000 points (0.98) and ahead by 0.41 at 10,000; moving a point is 1.5 times slower than the forest. On clustered points at 1,000,000, a box of side 0.1 takes 0.04 of the kd-tree's time (Fig.~\ref{fig:kdratio}), side 0.01 takes 0.43 and a thin box (aspect 100) 0.31; on uniform points the same boxes take 0.35, 1.19 and 0.92. The win grows with how clustered the set is (ring and zipf most; the grid behaves like uniform).
 
 \begin{figure}[!h]
 \centering
@@ -570,65 +570,61 @@ kd-tree (leaf size 20; two seeds, one PC).}
 
 \textbf{Real data.} On the NYC taxi pickups the shortcut gave no win, although it had on GeoNames. The first rule fired for a cell only if an even spread over the whole $2^{32}$ domain would put 8 points in it. A city is a patch of 0.2 percent of the domain, with 90 percent of the points in 1 percent of it, so the estimate stayed far below 8 even for cells holding thousands of points, the shortcut never ran, and the windows tied the kd-tree. Stretching the taxi set 557 times to fill the grid, and moving it off its lattice, showed that the size mattered and the lattice did not. Replaying 60 windows per file outside the tree showed that no rule could answer more than 92 to 94 percent of a window from the arrays, while the first rule answered 75 percent on GeoNames, 35 on the stretched taxi set and 0 on the taxi set. Counting the occupied cells of a level instead (Section~\ref{sec:shortcut}) took taxi windows of 10,000 results from 0.96 to 0.28 of the kd-tree's time, left uniform points unchanged, and changed no answer (0 mismatches in 23 files). Generated data could not have shown this, because every generated set was spread across the domain.
 
-\begin{table*}[t]
-\centering
-\footnotesize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.140\textwidth}>{\raggedright\arraybackslash}p{0.140\textwidth}rrrrrrrr}
-\toprule
-Query & Tree & Time (ns) & Instructions & Cycles & Instructions per cycle & Branch misses & L1d misses & dTLB misses & Last-level misses \\
-\midrule
-locate & tower32 & 456 & 2,588 & 2,292 & 1.13 & 10.8 & 29.0 & 3.4 & 2.0 \\
-locate & nanoflann & 448 & 1,799 & 2,094 & 0.86 & 14.2 & 62.3 & 13.5 & 9.4 \\
-nearest neighbour & tower32 & 857 & 4,502 & 3,786 & 1.19 & 27.5 & 49.4 & 5.5 & 3.9 \\
-nearest neighbour & nanoflann & 451 & 1,813 & 2,045 & 0.89 & 13.6 & 63.4 & 15.3 & 9.6 \\
-\bottomrule
-\end{tabular}}
-\end{table*}
 
 \subsection{Why fewer cache misses did not make the quadtree faster}
 \label{sec:res-profile}
 
-At 1,000,000 uniform points tower32 takes about 2 times fewer L1 misses than nanoflann on a locate and 4.5 times fewer last-level misses, yet it is no faster on locate (456 ns against 448) and 1.9 times slower on nearest neighbour. The instruction count, not the misses, is the bottleneck. The table gives counters per query (the PC, a release build, queries at stored points, median of 5 passes of 20,000; three runs agreed within 4 percent on locate and 3 on nearest neighbour). The counters are multiplexed and the cycles somewhat overcounted, so time is the reliable figure.
+At 1,000,000 uniform points tower32 takes about 2 times fewer L1 misses than nanoflann on a locate and 4.5 times fewer last-level misses, yet it is no faster on locate (456 ns against 448) and 1.9 times slower on nearest neighbour. The instruction count, not the misses, is the bottleneck. Figure~\ref{fig:profile} gives the counters of one locate. The counters are multiplexed and the cycles somewhat overcounted, so time is the reliable figure.
+
+\begin{figure}[!tb]
+\centering
+\includegraphics[width=\columnwidth]{figures/profile.pdf}
+\caption{Hardware counters of one locate, nanoflann against tower32, 1,000,000 uniform points (the PC, release build, queries at stored points, median of 5 passes of 20,000; three runs agreed within 4 percent).}
+\label{fig:profile}
+\end{figure}
+
 
 The kd-tree's ``locate'' is a nearest-neighbour search that must return distance 0, because nanoflann has no exact lookup. Ours is a plain membership test, so the locate row favours the quadtree a little and nearest neighbour is the fair row.
 
-Time is cycles over the clock rate, and cycles are instructions over instructions per cycle (IPC), so misses act only through the IPC. The quadtree runs about 1.3 times more instructions per cycle (1.13 against 0.86 on locate, 1.19 against 0.89 on nearest neighbour), which is what the cache buys. It pays in instructions: 1.44 times as many on locate and 2.48 times on nearest neighbour. The product ($1.44 \times 0.76 = 1.09$ and $2.48 \times 0.75 = 1.86$) matches the measured cycle ratios (1.09 and 1.85). So the quadtree wins on time only if it runs fewer than about 1.3 times the kd-tree's instructions: locate sits just outside (1.44) and nearest neighbour far outside. This is arithmetic on counters, not a bound. The kd-tree's extra misses, and dTLB misses, probably come from reading its leaf buckets through an index array and then a separate point array; this is read from the structure, not tested.
+Time is cycles over the clock rate, and cycles are instructions over instructions per cycle (IPC), so misses act only through the IPC. The quadtree runs about 1.3 times more instructions per cycle (1.13 against 0.86 on locate, 1.19 against 0.89 on nearest neighbour), which is what the cache buys. It pays in instructions: 1.44 times as many on locate and 2.48 times on nearest neighbour. The product ($1.44 \times 0.76 = 1.09$ and $2.48 \times 0.75 = 1.86$) matches the measured cycle ratios (1.09 and 1.85). So the quadtree wins on time only if it runs fewer than about 1.3 times the kd-tree's instructions: locate sits just outside (1.44) and nearest neighbour far outside. This is arithmetic on counters, not a bound. A likely reason for the kd-tree's extra L1 and dTLB misses is that nanoflann keeps a leaf's points as indices into an index array and reads each point from a separate point array, which is one more memory access per point. We know this from its design and did not test it as the cause.
+
 
 \textbf{Where the instructions go.} In scratch variants of the search, which are not part of the tested code, level 0 alone (a compressed quadtree with a mean leaf depth of 10.7) needs 3.5 times fewer instructions than the full locate and is 2.5 times faster, and also faster than nanoflann (158 ns against 394 and 458). It is not our structure, so it shows what the skip levels cost and not a result for the skip quadtree. On a $2^{32}$ grid a compressed quadtree is at most 32 deep whatever the data, and we did not test whether the skip levels pay on adversarial data. About 59 percent of the nearest-neighbour search's instructions are the skip-level walk, which only supplies a first candidate. A depth-first search that visits the nearest child first takes 688 ns instead of 829, still 1.5 times slower than nanoflann.
 
-\textbf{Laptop and PC.} The run of 2026-11-11 on the laptop (i3-1005G1, 4 MiB last-level cache) had the quadtree ahead of nanoflann on locate (ratio 0.73) and level on small boxes (0.99). On the PC (i5-10500, 12 MiB) the same code gives 1.00 and 1.19. Running the tree of that day on the PC gives the same numbers as today's tree, so the machine changed the result and the code did not.
+\textbf{Laptop and PC.} The run of 2026-11-11 on the laptop (i3-1005G1, 4 MiB last-level cache) had the quadtree ahead of nanoflann on locate (ratio 0.73) and level on small boxes (0.99). On the PC (i5-10500, 12 MiB) the same code gives 1.00 and 1.19. Today's tree on the PC gives the same numbers as the tree of that day, so the machine changed the result and the code did not.
 
 \begin{table}[H]
 \centering
 \scriptsize
+\caption{Time of the quadtree over nanoflann's on uniform points at 1,000,000 points, the binary of 2026-11-11 on both machines (above 1: the kd-tree is faster).}
+\label{tab:machines}
 \resizebox{\ifdim\width>\columnwidth\columnwidth\else\width\fi}{!}{%
-\begin{tabular}{lrrr}
+\begin{tabular}{lrr}
 \toprule
-Uniform, 1,000,000 points & Laptop, 2026-11-11 & PC, binary of 2026-11-11 & PC, current binary \\
+Query & Laptop & PC \\
 \midrule
-locate & 0.73 & 1.00 & 1.02 \\
-nearest neighbour & 1.63 & 1.93 & 1.85 \\
-box of side 0.01 & 0.99 & 1.19 & 1.18 \\
-box of side 0.1 & 0.27 & 0.34 & 0.34 \\
-ball of radius 0.1 & 0.45 & 0.54 & 0.54 \\
+locate & 0.73 & 1.00 \\
+nearest neighbour & 1.63 & 1.93 \\
+box of side 0.01 & 0.99 & 1.19 \\
+box of side 0.1 & 0.27 & 0.34 \\
+ball of radius 0.1 & 0.45 & 0.54 \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-The table gives the time of the quadtree over nanoflann's, so a ratio above 1 means the kd-tree is faster. The kd-tree gained more on the PC. The likely reason is the larger last-level cache, which helps the kd-tree more because it is the one that misses, and it fits the pattern: the cache-dependent rows shrank and the shortcut row did not (clustered box 0.1: 0.06 on both). It is not tested, since the machines also differ in core, clock and memory; a run above the PC's cache size would show whether the gap closes. The counters come from the PC only, and the instruction breakdown from uniform points in 2D.
+Table~\ref{tab:machines} compares the two machines. The kd-tree gained more on the PC. The likely reason is the larger last-level cache, which helps the kd-tree more because it is the one that misses, and it fits the pattern: the cache-dependent rows shrank and the shortcut row did not (clustered box 0.1: 0.06 on both). It is not tested, since the machines also differ in core, clock and memory; a run above the PC's cache size would show whether the gap closes. The counters come from the PC only, and the instruction breakdown from uniform points in 2D.
 
 \subsection{Against PCL's octree}
 \label{sec:res-pcl}
 
-PCL's octree is slower than the skip quadtree on every query at 1,000,000 points and faster at updates and builds. No depth setting makes it competitive on clustered points.
+PCL's octree is slower than the skip quadtree on every query (Fig.~\ref{fig:pcl}a,b) at 1,000,000 points and faster at updates and builds. No depth setting makes it competitive on clustered points.
 
 \textbf{Setup.} PCL has an octree and no quadtree, so the 2D points go in at $z = 0$ and use 4 of the 8 child slots. Coordinates are quantised to their top 24 bits, because PCL stores float32. Its one tree parameter is the depth: a leaf voxel is $2^{24-\mathrm{depth}}$ wide. The automatic depth assumes an even spread, $\mathrm{round}(\log_4(n/20))$, which is 6 at 100,000 points and 8 at 1,000,000. PCL cannot remove one point, so our wrapper removes the index from its leaf and drops the voxel when the leaf is empty. We ran 7 distributions at 100,000 and 1,000,000 points, queries at stored and at random points, and 2 seeds.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/pcl.pdf}
-\caption{Time per query at 1,000,000 points on uniform (left) and clustered points (right), for the skip quadtree, nanoflann and PCL's octree at its automatic depth 8 (two seeds, queries at stored points).}
+\caption{The skip quadtree, nanoflann and PCL's octree at its automatic depth 8, 1,000,000 points, queries at stored points. (a, b) Time per query on uniform and clustered points (two seeds). (c, d) L1 and last-level misses per operation from hardware counters (untraced trees).}
 \label{fig:pcl}
 \end{figure*}
 
@@ -641,26 +637,10 @@ On uniform points the gap is 1.2 times on small boxes and balls and 3.5 to 4.8 t
 \label{fig:pcldepth}
 \end{figure}
 
-A deeper tree repairs locate (2.0 microseconds at depth 12, still 4.3 times the quadtree's 0.47), but a box of side 0.1 grows from 1.3 to 16.7 milliseconds against the quadtree's 61 microseconds. Ring and zipf behave the same way. On uniform points the best depth differs by operation, and at the best depth for each PCL takes 1.2 times the quadtree's time on box 0.01 and ball 0.01, 3.2 times on box 0.1 and 3.6 times on locate.
+A deeper tree (Fig.~\ref{fig:pcldepth}) repairs locate (2.0 microseconds at depth 12, still 4.3 times the quadtree's 0.47), but a box of side 0.1 grows from 1.3 to 16.7 milliseconds against the quadtree's 61 microseconds. Ring and zipf behave the same way. On uniform points the best depth differs by operation, and at the best depth for each PCL takes 1.2 times the quadtree's time on box 0.01 and ball 0.01, 3.2 times on box 0.1 and 3.6 times on locate.
 
-\textbf{Cache.} Hardware counters at 1,000,000 points (untraced trees, queries at stored points) show why: the quadtree has the fewest misses in every row.
+\textbf{Cache.} The hardware counters (Fig.~\ref{fig:pcl}c,d) show why: the quadtree has the fewest misses in every case.
 
-\begin{table}[H]
-\centering
-\scriptsize
-\resizebox{\ifdim\width>\columnwidth\columnwidth\else\width\fi}{!}{%
-\begin{tabular}{lrrr}
-\toprule
-L1 / last level per operation & quadtree & nanoflann & PCL \\
-\midrule
-locate, uniform & 32.7 / 2.3 & 58.0 / 9.0 & 108.4 / 17.1 \\
-locate, clustered & 33.6 / 2.1 & 62.6 / 9.1 & 2,849.8 / 427.6 \\
-box 0.01, uniform & 280.5 / 52.8 & 373.8 / 84.7 & 506.9 / 115.8 \\
-box 0.1, uniform & 5,951 / 1,041 & 17,279 / 3,885 & 24,274 / 6,036 \\
-box 0.1, clustered & 25,809 / 1,459 & 149,783 / 36,318 & 183,905 / 37,123 \\
-\bottomrule
-\end{tabular}}
-\end{table}
 
 \textbf{Memory, build and updates.} PCL takes 22 to 28 bytes per point (the quadtree 56, nanoflann 14 for the index alone and about 30 with its point array) and builds in 121 ms on uniform points against 253 for the quadtree and 198 for nanoflann. Updates are where PCL wins: an erase-and-insert pair takes 258 ns against 799 on uniform points, and 0.30 to 0.78 of the quadtree's time on the other sets.
 
@@ -669,7 +649,7 @@ box 0.1, clustered & 25,809 / 1,459 & 149,783 / 36,318 & 183,905 / 37,123 \\
 \subsection{Updates}
 \label{sec:res-updates}
 
-The erase is the slow half: 483 ns against 74 for the kd-tree at 100,000 points (6.5 times) and 944 against 192 at 1,000,000 (5 times), because nanoflann only marks the point removed. Our insert is faster (359 against 608 ns, and 683 against 915). PCL beats both at insert, because it only appends to the cloud and to a leaf, and its erase only removes an index from a leaf.
+The erase is the slow half (Fig.~\ref{fig:updates}): 483 ns against 74 for the kd-tree at 100,000 points (6.5 times) and 944 against 192 at 1,000,000 (5 times), because nanoflann only marks the point removed. Our insert is faster (359 against 608 ns, and 683 against 915). PCL beats both at insert, because it only appends to the cloud and to a leaf, and its erase only removes an index from a leaf.
 
 \begin{figure*}[t]
 \centering
