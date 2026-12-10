@@ -319,6 +319,8 @@ memory; and two that compare the variants with each other and with the kd-tree a
 the dimension. 3D is wired for the simulated modes, the sweeps, the kd-tree comparison and the 3D view; hardware
 counters and the application workloads are 2D.
 
+\textbf{Availability.} The code, the web tool and the result files are in the project repository~\todo{add the repository URL}. Its \code{README.md} explains how to build and run everything. Docker alone is enough: \code{docker compose up --build} serves the web tool at \code{http://127.0.0.1:8080}, and the same image runs the benchmarks and checks that the simulated numbers match the result files. The hardware counters need a Linux host with \code{kernel.perf\_event\_paranoid} at 2 or lower; without them the counters show ``n/a'' and the simulator still works.
+
 \section{Analysis: running time and cache cost}
 \label{sec:analysis}
 
@@ -874,24 +876,3 @@ Four ideas were built and then dropped or set aside. Each paragraph says what wa
 Hardware counters for 3D, kd and application runs; explaining the L1 gap and the erase time; a smaller 3D node; \code{perf mem} address sampling; vendor events through libpfm; a shortcut inside the kd-tree for a fair large-window comparison; a tuned shortcut threshold; the paper's own nearest-neighbour search (its range search is in the code).
 
 \textbf{Investigating a van Emde Boas order.} For static balanced binary trees a van Emde Boas layout reaches $O(\log_{B} n)$ blocks per search (Prokop 1999; Bender, Demaine and Farach-Colton 2000), while the tower layout touches $O(\log(n/B))$ (Section~\ref{sec:analysis}). Whether a van Emde Boas order of the skip quadtree, inside each skip level or over the towers, can do better is open. The what-if tool already estimates such orders (\code{veb} and \code{tower-veb} in \code{sqt\_bench --mode layout}), and first simulated runs and unreviewed arguments are in findings, "Van Emde Boas order: what-if at three sizes", and \code{docs/cache-analysis.md}. The next steps are a reviewed proof, a real tree in that order, and hardware timings against tower32.
-
-\section{How to use the app}
-
-\subsection{Install and start}
-
-\begin{enumerate}
-\item Requirements: Linux, a C++20 compiler, CMake 3.20+, Ninja, Node.js 20+ and npm. On Debian or Ubuntu: \code{sudo apt install build-essential cmake ninja-build nodejs npm}.
-\item \code{make build} builds the C++ in Release. \code{make test} runs all tests. \code{make serve} builds the website and serves it at http://127.0.0.1:8080.
-\item For development, leave \code{make serve} running and run \code{npm run dev} inside \code{frontend/} (hot reload; \code{make web} does the same from the repository root and proxies \code{/api} to port 8080).
-\item From another computer on your tailnet: \code{make serve HOST=\textless{}the PC's Tailscale IP\textgreater{}} and open \code{http://\textless{}that IP\textgreater{}:8080}. For hot reload run \code{npm run dev -- --host \textless{}that IP\textgreater{}} inside \code{frontend/} and open port 5173. Neither server has a login, so anyone on the tailnet can run benchmarks.
-\item The server caps its memory at 6 GB so that one request that is too big gets an error (status 507) and not the kernel's out-of-memory kill. Start \code{build/sqt\_server --max-mem-gb N} to change it (0 removes the cap).
-\item Hardware counters need \code{sudo sysctl kernel.perf\_event\_paranoid=1} (2 or lower works). Without it every counter shows "n/a" and the simulator still works. For stable timings use the \code{performance} governor: \code{sudo cpupower frequency-set -g performance}.
-\end{enumerate}
-\textbf{What the two sudo commands do.} Both change a system-wide setting, so they need root, and neither is part of the program itself.
-
-\begin{itemize}
-\item \code{sudo sysctl kernel.perf\_event\_paranoid=1} sets the kernel knob that decides what an unprivileged process may measure with the hardware counters (\code{perf\_events}). The value -1 removes all restrictions, and higher values allow less; the kernel warns that open access can leak sensitive data about the monitored programs, which is why it is locked down by default. Counters stay readable only while the value is low enough, so a value that is too high gives the "n/a" in the app. The change is lost at reboot unless it is also written to a sysctl configuration file. Reference: \href{https://docs.kernel.org/admin-guide/perf-security.html}{Perf events and tool security} (Linux kernel documentation).
-\item \code{sudo cpupower frequency-set -g performance} selects the \code{performance} CPU frequency governor, which holds the CPU at its highest frequency instead of letting it speed up and slow down with load. A changing clock would add noise to the timings, so the benchmarks use a fixed one. Reference: the \href{https://man.archlinux.org/man/extra/cpupower/cpupower-frequency-set.1.en}{cpupower-frequency-set manual page} (\code{-g} sets the governor) and the kernel's \href{https://docs.kernel.org/admin-guide/pm/cpufreq.html}{CPU Performance Scaling} guide.
-\end{itemize}
-\subsection{The five tabs}
-
