@@ -422,6 +422,15 @@ describe("kd view", () => {
     expect(v.queries).toEqual(d.queries);
   });
 
+  it("kdFitView keeps a list the user emptied on purpose (None in a checklist), unlike one the set lacks", () => {
+    const o = kdSetOptions([set], "p");
+    const v = kdFitView(o, { ns: [], dists: [], queries: [] });
+    expect(v.ns).toEqual([]);
+    expect(v.dists).toEqual([]);
+    expect(v.queries).toEqual([]);
+    expect(kdBars([set], "p", v)).toEqual([]);
+  });
+
   it("kdFitView picks the set's first depth when it has several and the wanted one is absent", () => {
     const o = kdSetOptions([set], "p");
     expect(kdFitView(o, { depth: 6 }).depth).toBeUndefined();

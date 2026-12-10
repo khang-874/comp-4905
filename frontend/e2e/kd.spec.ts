@@ -9,6 +9,13 @@ async function openRunner(page: Page) {
   await expect(page.getByRole("button", { name: "Run comparison" })).toBeVisible();
 }
 
+// The panel's distributions are a checklist: open it and expect `name` ticked.
+async function expectDistTicked(page: Page, name: string) {
+  await page.getByRole("button", { name: /^Distributions/ }).click();
+  await expect(page.getByRole("checkbox", { name, exact: true })).toBeChecked();
+  await page.keyboard.press("Escape");
+}
+
 // n points on a grid-free spread: distinct rows, `columns` numbers each.
 function csv(rows: number, columns: 2 | 3) {
   const lines = ["x,y" + (columns === 3 ? ",z" : "")];
@@ -53,7 +60,7 @@ test("an uploaded 3D file is checked, kept and run as 3D", async ({ page }) => {
   await page.getByRole("button", { name: "Run comparison" }).click();
   await expect(page.getByRole("button", { name: "Run comparison" })).toBeEnabled({ timeout: 90_000 });
   await expect(page.getByLabel("Time per operation of each structure, per query")).toBeVisible();
-  await expect(page.getByRole("button", { name: `${name}.csv`, pressed: true }).first()).toBeVisible();
+  await expectDistTicked(page, `${name}.csv`);
   await page.screenshot({ path: "test-results/kd-3d-file.png", fullPage: true });
   expect(errors).toEqual([]);
 });
@@ -69,7 +76,7 @@ test("generated 3D points run beside the 2D ones and are named 3D", async ({ pag
   await page.getByRole("button", { name: "100k", exact: true }).click();
   await page.getByRole("button", { name: "Run comparison" }).click();
   await expect(page.getByRole("button", { name: "Run comparison" })).toBeEnabled({ timeout: 90_000 });
-  await expect(page.getByRole("button", { name: "uniform 3D", pressed: true }).first()).toBeVisible();
+  await expectDistTicked(page, "uniform 3D");
   await page.screenshot({ path: "test-results/kd-3d-generated.png", fullPage: true });
 });
 
@@ -95,7 +102,7 @@ test("a paper figure fills the form", async ({ page }) => {
   await page.getByRole("button", { name: "Run comparison" }).click();
   await expect(page.getByRole("button", { name: "Run comparison" })).toBeEnabled({ timeout: 90_000 });
   await expect(page.getByLabel("Time per operation of each structure, per query")).toBeVisible();
-  for (const row of ["Queries", "Points", "Distributions"])
-    await expect(page.getByText(row, { exact: true }).last()).toBeVisible();
+  for (const list of ["Queries", "Points", "Distributions"])
+    await expect(page.getByRole("button", { name: new RegExp(`^${list}`) })).toBeVisible();
   await page.screenshot({ path: "test-results/kd-paper-figure.png", fullPage: true });
 });

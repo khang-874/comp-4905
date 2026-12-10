@@ -1,7 +1,7 @@
 // The controls above the kd chart: which queries, sizes and distributions are drawn, the one query place, leaf size and
-// PCL depth, what is measured and how it is laid out. Unticking the last box of a row is refused.
+// PCL depth, what is measured and how it is laid out. A checklist may be emptied (None); the chart then says so.
 
-import { Chips } from "@/components/Chips";
+import { MultiSelect, type MultiOption } from "@/components/MultiSelect";
 import { Choice } from "@/components/Field";
 import { fmtN } from "@/lib/format";
 import type { KdMetric, KdSetOptions, KdView } from "./kd";
@@ -22,39 +22,54 @@ export const ViewRow = ({ label, children }: { label: string; children: React.Re
   </div>
 );
 
+// A checklist (as in Compare variants) over a list of values; the ticked values stay in the options' order.
+function Checklist(props: { title: string; options: MultiOption[]; value: string[]; onChange(value: string[]): void }) {
+  const { options, value } = props;
+  const pick = (keep: (v: string) => boolean) => props.onChange(options.map((o) => o.value).filter(keep));
+  return (
+    <MultiSelect
+      title={props.title}
+      options={options}
+      checked={new Set(value)}
+      onChange={(v, on) => pick((x) => (x === v ? on : value.includes(x)))}
+      onAll={() => pick(() => true)}
+      onNone={() => pick(() => false)}
+    />
+  );
+}
+
 export function KdViewControls(props: { options: KdSetOptions; view: KdView; onView(patch: Partial<KdView>): void }) {
   const { options: o, view, onView } = props;
   const several = o.depths.length > 0;
-  // an empty list is ignored: at least one stays ticked
-  const keep = (apply: (v: string[]) => Partial<KdView>) => (v: string[]) => v.length && onView(apply(v));
   return (
     <div className="mt-1 text-xs text-muted-foreground">
-      <ViewRow label="Queries">
-        <Chips
-          names={o.queries.map((q) => q.id)}
-          value={view.queries}
-          text={(id) => o.queries.find((q) => q.id === id)?.label ?? id}
-          onChange={keep((v) => ({ queries: v }))}
-        />
-      </ViewRow>
-      <ViewRow label="Points">
-        <Chips
-          names={o.ns.map(String)}
-          value={view.ns.map(String)}
-          text={(n) => fmtN(Number(n))}
-          onChange={keep((v) => ({ ns: v.map(Number) }))}
-        />
-      </ViewRow>
-      <ViewRow label="Distributions">
-        <Chips names={o.dists} value={view.dists} onChange={keep((v) => ({ dists: v }))} />
-      </ViewRow>
       <ViewRow label="Show">
-        <Choice
-          value={view.metric}
-          onChange={(v) => onView({ metric: v as KdMetric })}
-          options={METRICS}
-          className="w-auto"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Choice
+            value={view.metric}
+            onChange={(v) => onView({ metric: v as KdMetric })}
+            options={METRICS}
+            className="w-auto"
+          />
+          <Checklist
+            title="Queries"
+            options={o.queries.map((q) => ({ value: q.id, label: q.label }))}
+            value={view.queries}
+            onChange={(v) => onView({ queries: v })}
+          />
+          <Checklist
+            title="Points"
+            options={o.ns.map((n) => ({ value: String(n), label: fmtN(n) }))}
+            value={view.ns.map(String)}
+            onChange={(v) => onView({ ns: v.map(Number) })}
+          />
+          <Checklist
+            title="Distributions"
+            options={o.dists.map((d) => ({ value: d, label: d }))}
+            value={view.dists}
+            onChange={(v) => onView({ dists: v })}
+          />
+        </div>
       </ViewRow>
       {several && (
         <ViewRow label="Layout">

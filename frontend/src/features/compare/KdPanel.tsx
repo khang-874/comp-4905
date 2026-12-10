@@ -159,7 +159,9 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                 <>
                   {data.length === 0 && (
                     <Note>
-                      {metric === "time" ? (
+                      {!view.queries.length || !view.ns.length || !view.dists.length ? (
+                        "Tick at least one query, one point count and one distribution."
+                      ) : metric === "time" ? (
                         "Nothing to draw for these ticks."
                       ) : (
                         <>

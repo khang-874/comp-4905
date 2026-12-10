@@ -186,9 +186,11 @@ export function kdDefaultView(o: KdSetOptions): KdView {
 // A wanted view cut to what the set has; a list left empty by that, or a value the set lacks, takes the default's.
 export function kdFitView(o: KdSetOptions, want: Partial<KdView>): KdView {
   const d = kdDefaultView(o);
+  // An empty list was emptied on purpose ("None") and stays empty; a list of values the set lacks falls back.
   const keep = <T>(wanted: T[] | undefined, have: T[], fallback: T[]) => {
-    const k = (wanted ?? []).filter((x) => have.includes(x));
-    return k.length ? k : fallback;
+    if (wanted === undefined) return fallback;
+    const k = wanted.filter((x) => have.includes(x));
+    return k.length || !wanted.length ? k : fallback;
   };
   const one = <T>(wanted: T | undefined, have: T[], fallback: T) =>
     wanted !== undefined && have.includes(wanted) ? wanted : fallback;
