@@ -42,8 +42,6 @@ The contributions are:
   pickups);
 \item a web tool for looking at the trees, the traces and the results.
 \end{itemize}
-Appendix~\ref{app:path} lists the experiments in the order we ran them, with the question each one answered.
-
 The rest of the report is organised as follows. Section~\ref{sec:background} gives the background and the related
 work. Section~\ref{sec:built} describes the tree and its variants, and Section~\ref{sec:analysis} what can be proved
 about their running time and cache cost. Section~\ref{sec:method} explains how we measure, and
@@ -876,3 +874,37 @@ Four ideas were built and then dropped or set aside. Each paragraph says what wa
 Hardware counters for 3D, kd and application runs; explaining the L1 gap and the erase time; a smaller 3D node; \code{perf mem} address sampling; vendor events through libpfm; a shortcut inside the kd-tree for a fair large-window comparison; a tuned shortcut threshold; the paper's own nearest-neighbour search (its range search is in the code).
 
 \textbf{Investigating a van Emde Boas order.} For static balanced binary trees a van Emde Boas layout reaches $O(\log_{B} n)$ blocks per search (Prokop 1999; Bender, Demaine and Farach-Colton 2000), while the tower layout touches $O(\log(n/B))$ (Section~\ref{sec:analysis}). Whether a van Emde Boas order of the skip quadtree, inside each skip level or over the towers, can do better is open. The what-if tool already estimates such orders (\code{veb} and \code{tower-veb} in \code{sqt\_bench --mode layout}), and first simulated runs and unreviewed arguments are in findings, "Van Emde Boas order: what-if at three sizes", and \code{docs/cache-analysis.md}. The next steps are a reviewed proof, a real tree in that order, and hardware timings against tower32.
+
+\section{Use of AI in this project}
+\label{sec:ai}
+
+This project used AI throughout, to build quickly and to iterate through many different approaches. The assistant was Claude Code (Anthropic); 134 of the repository's 149 commits carry its Co-Authored-By line (counted 2026-12-01). It helped to create the tools (the benchmark runner, the web app and its views), to implement the algorithms (the five tree variants, the one-pass build, the whole-cell shortcut, the tombstone variant) and to suggest what to try next. It did not decide what the project is about. That stayed with me.
+
+\textbf{It needs supervision, on the direction and on how things look.} An assistant tends to optimize for the task in front of it and not for the longer aim. Over a long session it also loses context, and then it can start doing something different from what we set out to study. Good guard rails and good tools are what keep this under control, and they matter more than any single prompt.
+
+\textbf{An example of direction (2026-11-03).} Our first range query used the skip levels once, to find the smallest cell that contains the query, and then walked level 0 like an ordinary quadtree. That is simpler to write and to keep identical across four trees, but it is not the paper's search, and the skip levels are what the paper is about. When I asked the assistant to check the implementation against the paper, it reported the difference and offered to leave it as it was. I did not accept that. I asked for the paper's search, with the box query kept as an extra, and then for it to be ported to every variant. The excerpt below is lightly corrected for typos and shortened.
+
+\begin{quote}
+\textbf{Me:} You also said in the limitations about the simplified queries. How simplified is that? Could you check with the paper and make sure that the implementation matches the paper? Otherwise it will differ from the original paper. Furthermore, if we decide to detach from that, explain why we did so, what the benefit is and what the trade-off is.  \textbf{Assistant:} Range query: ours differs. [...] Ours uses the skip levels only to find the smallest cell containing the box, then walks level 0 directly. [...] The alternative is to implement the paper's range query in the baseline and in all three variants. That is a lot of extra work, and I'd only do it if your supervisor wants it.  \textbf{Me:} Could we implement the paper's query region of a range query instead? In essence follow the paper's ring query. Create a new method, still keep the current axis-aligned box as an extra, right? Does that sound good?  \textbf{Me (35 minutes later):} Could you try porting the paper's search to the variants, since we want to see how it performs as well, right?
+\end{quote}
+
+The paper's critical-square search is now in the baseline and in the three compact variants, and the findings compare it with the simple walk. At these sizes it reads more nodes than the simple walk (1.1 to 2.2 times as many accesses in the first measurement), which is a result in itself, and one we would not have without insisting on it.
+
+\textbf{Guard rails.} They are written down in \code{AGENTS.md}, which the assistant reads at the start of each session, and most of them are enforced by the code and not only stated:
+
+\begin{itemize}
+\item \emph{The tracer cannot be bypassed.} Node fields are private and every access goes through one wrapper that reports it, so an untraced read does not compile.
+\item \emph{Tests.} Every operation of every variant is compared with a brute-force set on all distributions, in 2D and 3D, with the tree's invariants checked, and under the address and undefined-behaviour sanitizers.
+\item \emph{Measurement rules.} Hardware counters come only from the untraced Release build; a counter that cannot be read is reported as missing, never as zero; no machine-specific compiler flags.
+\item \emph{Records.} Every decision is an entry in \code{docs/decisions.md} with its reason and evidence, every finding names the command and result files behind it, and \code{make check-docs} fails when a result file is not in the index.
+\item \emph{Switches that test an explanation.} With \code{--shortcut off}, a claim of the form "this is due to the shortcut" is one run with it on and one with it off, on the same data.
+\item \emph{Rules added after failures.} A benchmark run without a memory cap got the whole assistant session killed (2026-11-23), and the \code{--n} option was ignored for CSV input, so four result files labelled 100,000 and 1,000,000 points held 2,000,000. Both are now rules in \code{AGENTS.md}.
+\item \emph{Unattended work.} On 2026-11-22 several agents worked on separate branches while I was away. They left a handoff file (\code{docs/handoff-2026-11-22.md}) that lists what to check and what went wrong, and nothing reached \code{main} before I had read it.
+\end{itemize}
+The checks also caught the assistant's own mistakes. The rule that decides when the whole-cell shortcut fires passed every test on generated data, but it never fired on the NYC taxi data: the windows tied the kd-tree where the GeoNames windows won by 3 times. A real data set exposed a bug that generated data could not (Section~\ref{sec:shortcut-found}).
+
+\textbf{How the work changed.} At the start most of the effort went into implementation. With the assistant doing much of that, the effort moved to the questions that matter more: what to measure, whether a result is real, and what it means. The visualisation tools were part of this. Watching a query move through the skip levels, and seeing how the nodes sit in cache lines, helped me understand the algorithm.
+
+\textbf{The interface still needs a human eye.} The assistant produced working screens quickly, but not always readable ones. The tools had to be tuned so that they show the information correctly, without clutter and without confusing the reader. For example, a memory map and a layout view coloured by skip level showed the same thing and were too busy, so we kept one layout view, plain by default and limited to 1,000 points, because past that the cache-line cells are too small to tell apart.
+
+\textbf{A good starting point, and fine-tuning for a good result.} Given a big task, an assistant produces a lot, quickly. It bootstrapped the code: a working first version of the benchmark runner, the web tool, the tree variants and their tests. It did the same for this paper, converting the project's Markdown report to LaTeX and drawing the first version of every figure. That first version is complete but rough. The code worked but was not yet right, for example in what a result means or in what a screen shows. The text was long, repetitive and full of the assistant's own summaries, so it read like a report and not like a paper. The first version was still valuable, because it removed the hesitation in front of tasks that looked too long to begin, and it gave something concrete to improve. The good result came from fine-tuning, working on one small piece at a time: a measurement rule corrected, a screen made readable, a query changed to follow the paper, one paragraph rewritten until it sounded natural, a term defined before its first use, a proof expanded until each step could be checked, a claim that was argued and not measured marked for a second pass. Each change is small, and each needs a person who knows what the reader already knows and can see what is unclear or wrong. This work cannot be handed to the assistant in one request, and it is where most of the quality came from.
