@@ -14,7 +14,8 @@ const METRICS: [KdMetric, string][] = [
   ["llc", "last-level misses per operation"],
 ];
 
-const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
+// A label in a fixed column and its control beside it, so every control of the panel starts at the same edge.
+export const ViewRow = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div className="mt-1 flex flex-wrap items-start gap-x-2 gap-y-1">
     <span className="w-24 shrink-0 pt-0.5">{label}</span>
     <div className="min-w-0 flex-1">{children}</div>
@@ -28,83 +29,76 @@ export function KdViewControls(props: { options: KdSetOptions; view: KdView; onV
   const keep = (apply: (v: string[]) => Partial<KdView>) => (v: string[]) => v.length && onView(apply(v));
   return (
     <div className="mt-1 text-xs text-muted-foreground">
-      <Row label="Queries">
+      <ViewRow label="Queries">
         <Chips
           names={o.queries.map((q) => q.id)}
           value={view.queries}
           text={(id) => o.queries.find((q) => q.id === id)?.label ?? id}
           onChange={keep((v) => ({ queries: v }))}
         />
-      </Row>
-      <Row label="Points">
+      </ViewRow>
+      <ViewRow label="Points">
         <Chips
           names={o.ns.map(String)}
           value={view.ns.map(String)}
           text={(n) => fmtN(Number(n))}
           onChange={keep((v) => ({ ns: v.map(Number) }))}
         />
-      </Row>
-      <Row label="Distributions">
+      </ViewRow>
+      <ViewRow label="Distributions">
         <Chips names={o.dists} value={view.dists} onChange={keep((v) => ({ dists: v }))} />
-      </Row>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        {o.queryModes.length > 1 && (
-          <span className="inline-flex items-center gap-1.5">
-            queries
-            <Choice
-              value={view.queryMode}
-              onChange={(v) => onView({ queryMode: v })}
-              options={o.queryModes.map((v) => [v, queryPlace(v)] as [string, string])}
-              className="w-auto"
-            />
-          </span>
-        )}
-        {o.leaves.length > 1 && (
-          <span className="inline-flex items-center gap-1.5">
-            kd leaf size
-            <Choice
-              value={String(view.leaf)}
-              onChange={(v) => onView({ leaf: Number(v) })}
-              options={o.leaves.map(String)}
-              className="w-auto"
-            />
-          </span>
-        )}
-        {several && view.layout === "bars" && view.depth !== undefined && (
-          <span className="inline-flex items-center gap-1.5">
-            PCL depth
-            <Choice
-              value={String(view.depth)}
-              onChange={(v) => onView({ depth: Number(v) })}
-              options={o.depths.map(String)}
-              className="w-auto"
-            />
-          </span>
-        )}
-        <span className="inline-flex items-center gap-1.5">
-          Show
+      </ViewRow>
+      <ViewRow label="Show">
+        <Choice
+          value={view.metric}
+          onChange={(v) => onView({ metric: v as KdMetric })}
+          options={METRICS}
+          className="w-auto"
+        />
+      </ViewRow>
+      {several && (
+        <ViewRow label="Layout">
           <Choice
-            value={view.metric}
-            onChange={(v) => onView({ metric: v as KdMetric })}
-            options={METRICS}
+            value={view.layout}
+            onChange={(v) => onView({ layout: v as KdView["layout"] })}
+            options={[
+              ["bars", "bars"],
+              ["depth", "against PCL depth"],
+            ]}
             className="w-auto"
           />
-        </span>
-        {several && (
-          <span className="inline-flex items-center gap-1.5">
-            Layout
-            <Choice
-              value={view.layout}
-              onChange={(v) => onView({ layout: v as KdView["layout"] })}
-              options={[
-                ["bars", "bars"],
-                ["depth", "against PCL depth"],
-              ]}
-              className="w-auto"
-            />
-          </span>
-        )}
-      </div>
+        </ViewRow>
+      )}
+      {o.queryModes.length > 1 && (
+        <ViewRow label="Queries at">
+          <Choice
+            value={view.queryMode}
+            onChange={(v) => onView({ queryMode: v })}
+            options={o.queryModes.map((v) => [v, queryPlace(v)] as [string, string])}
+            className="w-auto"
+          />
+        </ViewRow>
+      )}
+      {o.leaves.length > 1 && (
+        <ViewRow label="kd leaf size">
+          <Choice
+            value={String(view.leaf)}
+            onChange={(v) => onView({ leaf: Number(v) })}
+            options={o.leaves.map(String)}
+            className="w-auto"
+          />
+        </ViewRow>
+      )}
+      {several && view.layout === "bars" && view.depth !== undefined && (
+        <ViewRow label="PCL depth">
+          <Choice
+            value={String(view.depth)}
+            onChange={(v) => onView({ depth: Number(v) })}
+            options={o.depths.map(String)}
+            className="w-auto"
+          />
+        </ViewRow>
+      )}
     </div>
   );
 }

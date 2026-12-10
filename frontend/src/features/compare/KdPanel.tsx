@@ -29,7 +29,7 @@ import {
 } from "./kd";
 import { KdDepthChart } from "./KdDepthChart";
 import { KdRunner } from "./KdRunner";
-import { KdViewControls } from "./KdViewControls";
+import { KdViewControls, ViewRow } from "./KdViewControls";
 
 // The structures, in the order of the bars within a query. The others are drawn only where the file has them.
 const STRUCTURES = [
@@ -107,9 +107,8 @@ export function KdPanel({ sources }: { sources: Source[] }) {
             </Note>
           ) : (
             <>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  result set
+              <div className="mt-1.5 text-xs text-muted-foreground">
+                <ViewRow label="Result set">
                   <Choice
                     value={current.set}
                     onChange={(v) => {
@@ -122,7 +121,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                     )}
                     className="w-auto max-w-full"
                   />
-                </span>
+                </ViewRow>
               </div>
               <KdViewControls options={options} view={{ ...view, layout }} onView={(p) => setWant({ ...view, ...p })} />
               <div className="mt-1.5 mb-1 text-xs text-muted-foreground">
