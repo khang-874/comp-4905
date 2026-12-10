@@ -92,6 +92,42 @@ Each command writes one \code{results/\textless{}host\textgreater{}-\textless{}t
 \item Times are wall-clock nanoseconds per operation (median of the repeats). Trust ratios between rows of one run more than absolute values.
 \item A label ending in "seed N" belongs to one seed; the pages group the seeds of a set and average them.
 \end{itemize}
+\section{How causes were checked}
+\label{app:causes}
+
+Section~\ref{sec:method} names the three controls used most often. These are all the checks made while looking for the
+cause of the slow large boxes and of the first rule's failure on real data.
+
+\begin{itemize}
+\item \emph{A switch, not a rewrite.} \code{--shortcut off} builds no arrays, so off is the tree as it was before the
+  shortcut, in time and in memory. Any claim of the form ``X is due to the shortcut'' is then one run with the switch on
+  and one off, on the same data and seed.
+\item \emph{Counters that split the time.} \code{perf\_event\_open} around the queries separates work (instructions per
+  result), stalls (cycles per result) and mispredictions. This is what showed that large boxes were slow because of
+  branches and not because of work.
+\item \emph{Ruling out explanations one by one,} each with a small program and not a redesign. The visit order in memory
+  was forward within two nodes in 75 percent of steps, so node order was not the cause. A small-tree control ran the
+  same walk on 3,000 points at 2 ns per leaf, because the branch predictor memorised the pattern, and at 10,000 points
+  and more it could not. Prefetching and an iterative walk that kept the branches were tried and did not help.
+\item \emph{Changing one property of the data at a time.} The taxi set was stretched 557 times to fill the grid, moved
+  off its lattice, and both. This separated ``the data is small'', ``the data is on a lattice'' and ``the data is a
+  city''. The lattice did not matter and the size did.
+\item \emph{Replaying the query outside the tree.} Each of 60 windows per file was cut into whole cells, and we counted
+  the points in cells of at least 8. The most any rule could answer from the arrays was 92 to 94 percent on all three
+  sets. The first rule answered 75 percent on GeoNames, 35 on the stretched taxi set and 0 on the taxi set. This
+  pointed at the rule without touching the tree.
+\item \emph{Checking the data before blaming the tree.} The coordinates were valid. The set was a patch of 0.18 percent
+  of the domain, with 90 percent of the points in 1 percent of it and 115,904 distinct x values.
+\item \emph{Keeping a fix that measured nothing.} Measuring the rule against the smallest cell that holds all points
+  changed the time from 140,470 to 139,844 ns, which showed that the spread inside the cell mattered and led to counting
+  occupied cells.
+\item \emph{Controls on both sides of a change.} Six runs of the first rule from the binary built before the change,
+  then the new rule, with every answer compared against the kd-tree's.
+\item \emph{A test that can fail.} Tests compare counts and lists with the tree built by insertion and with brute force,
+  through updates. Removing the subtraction of erased indices makes them fail. A test with a dense core in a corner and
+  scattered points pins the new rule.
+\end{itemize}
+
 \section{Use of AI in this project}
 
 This project used AI throughout, to build quickly and to iterate through many different approaches. The assistant was Claude Code (Anthropic); 134 of the repository's 149 commits carry its Co-Authored-By line (counted 2026-12-01). It helped to create the tools (the benchmark runner, the web app and its views), to implement the algorithms (the five tree variants, the one-pass build, the whole-cell shortcut, the tombstone variant) and to suggest what to try next. It did not decide what the project is about. That stayed with me.

@@ -430,54 +430,51 @@ The layouts keep the running time of the paper, which is proved there, so we onl
 \section{Method}
 \label{sec:method}
 
-\todo{Background (Cache models used) promises: how simulated misses and measured misses are each obtained, and that
-they are not the same quantity. Say it here in a short paragraph, before the bullets. Include: the simulator leaves out the
-chunk-table read of \code{compact} and later variants, which the hardware counters include.}
+\subsection{Measuring misses}
 
-\begin{itemize}
-\item \textbf{Misses.} Simulated misses come from replaying the trace of 20,000 operations (the first fifth warm up) through the machine model. Measured misses come from the counters on the untraced tree: 200,000 operations, median of 5 repeats, pinned to one CPU, governor \code{performance}. They are different quantities.
-\item \textbf{Machines.} The laptop produced the early runs and the PC (\code{khang-tran-pc}) the later ones; sets from two machines are never mixed. The plan's step 0 check, reproducing one laptop result on the PC, was not done.
-\item \textbf{Data.} Generated: uniform, clustered, diagonal, nested, gaussian, exponential, grid, ring, zipf. Real: GeoNames (2,000,000 places, Web Mercator, CC BY 4.0) and NYC 2014 yellow-taxi pickups (2,000,000 distinct cells).
-\item \textbf{The kd-tree.} nanoflann (an upstream snapshot taken after release 2.0.1, not the tagged release; decisions 2026-11-24), single-threaded and static, leaf size 10 and 20, as shipped. After updates the comparison rebuilds the kd-tree from the live points where it needs a baseline.
-\item \textbf{PCL's octree.} PCL 1.14.1 \code{OctreePointCloudSearch} (PCL has an octree and no quadtree), with 2D points at z = 0 and coordinates quantised to 24 bits because PCL stores float32. The leaf voxel comes from a depth parameter (\code{--pcl-depth}). The headers are vendored in \code{backend/third\_party/pcl}, so no system install is needed.
-\item \textbf{Application workloads.} Nearest stored point, $\varepsilon$-neighbourhood, map windows of about 100, 1,000 and 10,000 points, a $32 \times$ 32 heat map, and moving points.
-\item \textbf{Noise.} Two or three seeds per configuration. The simulator is not bit-deterministic (about 4 percent between runs of one binary), so differences below 5 percent are read as nothing. The counters are multiplexed: each event counts about 83 percent of the time (cycles 65 percent) and is scaled up.
-\end{itemize}
+We report two kinds of cache misses, and they are not the same quantity. A \emph{simulated} miss comes from replaying the
+trace of the memory accesses of 20,000 operations (the first fifth is warm-up) through the machine model of
+Section~\ref{sec:background}. The trace holds only the accesses the tree reports explicitly, so it leaves out the read of
+the chunk table that the pool-based variants (\code{compact} and later) make on every node access; the hardware
+counters include it. A \emph{measured} miss comes from the hardware performance counters~\needcite{} of the untraced tree: 200,000 operations, the median of
+5 repeats, pinned to one CPU with the frequency governor set to \code{performance}. The counters are multiplexed, so each
+event is counted about 83 percent of the time (cycles 65 percent) and scaled up~\needcite{} (counter multiplexing). The simulator is not bit-deterministic
+(about 4 percent between runs of one binary), so we read differences below 5 percent as no difference, and we use two
+or three seeds per configuration.
 
-\subsection{How we found causes}
-\label{sec:causes}
+\subsection{Machines and data}
 
-Several results below claim a cause, for example that a gain comes from the shortcut and not from the layout. We
-checked each cause in the following ways.
-\begin{itemize}
-\item \emph{A switch, not a rewrite.} \code{--shortcut off} builds no arrays, so off is the tree as it was before the
-  shortcut, in time and in memory. Any claim of the form ``X is due to the shortcut'' is then one run with the switch on
-  and one off, on the same data and seed.
-\item \emph{Counters that split the time.} \code{perf\_event\_open} around the queries separates work (instructions per
-  result), stalls (cycles per result) and mispredictions. This is what showed that large boxes were slow because of
-  branches and not because of work.
-\item \emph{Ruling out explanations one by one,} each with a small program and not a redesign. The visit order in memory
-  was forward within two nodes in 75 percent of steps, so node order was not the cause. A small-tree control ran the
-  same walk on 3,000 points at 2 ns per leaf, because the branch predictor memorised the pattern, and at 10,000 points
-  and more it could not. Prefetching and an iterative walk that kept the branches were tried and did not help.
-\item \emph{Changing one property of the data at a time.} The taxi set was stretched 557 times to fill the grid, moved
-  off its lattice, and both. This separated ``the data is small'', ``the data is on a lattice'' and ``the data is a
-  city''. The lattice did not matter and the size did.
-\item \emph{Replaying the query outside the tree.} Each of 60 windows per file was cut into whole cells, and we counted
-  the points in cells of at least 8. The most any rule could answer from the arrays was 92 to 94 percent on all three
-  sets. The first rule answered 75 percent on GeoNames, 35 on the stretched taxi set and 0 on the taxi set. This
-  pointed at the rule without touching the tree.
-\item \emph{Checking the data before blaming the tree.} The coordinates were valid. The set was a patch of 0.18 percent
-  of the domain, with 90 percent of the points in 1 percent of it and 115,904 distinct x values.
-\item \emph{Keeping a fix that measured nothing.} Measuring the rule against the smallest cell that holds all points
-  changed the time from 140,470 to 139,844 ns, which showed that the spread inside the cell mattered and led to counting
-  occupied cells.
-\item \emph{Controls on both sides of a change.} Six runs of the first rule from the binary built before the change,
-  then the new rule, with every answer compared against the kd-tree's.
-\item \emph{A test that can fail.} Tests compare counts and lists with the tree built by insertion and with brute force,
-  through updates. Removing the subtraction of erased indices makes them fail. A test with a dense core in a corner and
-  scattered points pins the new rule.
-\end{itemize}
+The early runs come from a laptop and the later ones from a desktop PC; we never mix sets from the two machines. A laptop
+result has not been reproduced on the PC. The generated point sets are uniform, clustered, diagonal, nested, gaussian,
+exponential, grid, ring and zipf. The real sets are GeoNames~\needcite{} (2,000,000 places, projected to Web Mercator~\needcite{}, CC BY 4.0) and
+the pickups of the 2014 New York yellow taxis~\needcite{} (2,000,000 distinct grid cells).
+
+\subsection{Baselines}
+
+\emph{The kd-tree}~\needcite{} is nanoflann~\needcite{}, a snapshot of the upstream repository taken after release 2.0.1 (not the tagged
+release), used as shipped: single-threaded and static, with leaf size 10 and 20. Where a comparison needs a kd-tree after
+updates, it is rebuilt from the live points.
+
+\emph{PCL's octree} is \code{OctreePointCloudSearch} of the Point Cloud Library~\needcite{} 1.14.1. PCL has an octree and no quadtree, so the 2D points go
+in at $z = 0$, and the coordinates are quantised to 24 bits because PCL stores single-precision floats. The size of a
+leaf voxel is set by a depth parameter.
+
+\subsection{Workloads}
+
+Beyond the single operations (locate, insert, erase, nearest neighbour, range), we run application workloads: nearest
+stored point, $\varepsilon$-neighbourhood, map windows of about 100, 1,000 and 10,000 points, a $32 \times 32$ heat map,
+and moving points.
+
+\subsection{Attributing a result to a cause}
+
+Several results below claim a cause, for example that a gain comes from the shortcut and not from the layout. We use
+controlled comparisons. A switch turns the feature off without rewriting the tree (\code{--shortcut off} builds no arrays,
+so the tree is as it was before the shortcut, in time and in memory); a claim that something is due to the shortcut is
+then one run with the switch on and one off, on the same data and seed. Hardware counters around the queries split the
+time into work (instructions per result), stalls (cycles per result) and branch mispredictions, which is how we found that
+large boxes were slow because of branches and not because of work. And one property of the data is changed at a time
+(the taxi set stretched to fill the grid, moved off its lattice, or both), so that ``the data is small'', ``the data is
+on a lattice'' and ``the data is a city'' can be told apart. Appendix~\ref{app:causes} lists the other checks.
 
 \section{Results}
 \label{sec:results}
