@@ -193,10 +193,11 @@ def kdqueries():
     rule (files 'occ-rule new geonames shortcut on n=1000000 seed 1' and 'seed 2', khang-tran-pc-2026-11-22T20-05-52 and
     T20-06-35; findings 'A real point set: GeoNames' and 'Why the taxi windows did not win')."""
     names = ["nearest stored point", "$\\varepsilon$-neighbourhood, ~100 points", "map window, ~100 points",
-             "map window, ~1,000 points", "map window, ~10,000 points", "heat map 32$\\times$32"]
-    kd = [593.5, 3803, 3950, 21672, 167615, 957017]
-    sq = [1535.5, 5574, 4198, 13478, 40659, 1248855]
-    fig, ax = plt.subplots(figsize=(COLW, 2.4))
+             "map window, ~1,000 points", "map window, ~10,000 points", "heat map 32$\\times$32",
+             "move a point (erase + insert)"]
+    kd = [593.5, 3803, 3950, 21672, 167615, 957017, 887]
+    sq = [1535.5, 5574, 4198, 13478, 40659, 1248855, 665]
+    fig, ax = plt.subplots(figsize=(COLW, 2.7))
     w = 0.36
     ys = list(range(len(names)))[::-1]
     for off, vals, name, col in [(w / 2, kd, "kd-tree (nanoflann)", VARIANT["baseline"]), (-w / 2, sq, "skip quadtree (tower32)", VARIANT["tower32"])]:
@@ -219,24 +220,27 @@ def kdqueries():
 
 
 def kdratio():
-    """Time of the quadtree's box query divided by nanoflann's, 1,000,000 points, leaf 20, two seeds (the values the
-    text of the kd comparison gives; pcl_table.py reproduces them)."""
-    names = ["side 0.01", "side 0.1", "thin box\n(aspect 100)"]
-    uniform, clustered = [1.19, 0.35, 0.92], [0.43, 0.04, 0.31]
-    fig, ax = plt.subplots(figsize=(COLW, 2.0))
-    w = 0.34
-    ax.bar([i - w / 2 for i in range(3)], uniform, w, color=COL["off"], label="uniform", linewidth=0)
-    ax.bar([i + w / 2 for i in range(3)], clustered, w, color=COL["on"], label="clustered", linewidth=0)
-    ax.axhline(1, color="k", lw=0.6, ls="--")
+    """Median ns per box query of nanoflann and of the quadtree (shortcut on), 1,000,000 points, queries at stored
+    points, mean of two seeds, the occupied-cell rule: files 'rerun step2 kd shortcut-on data seed 1' and 'seed 2'
+    (khang-tran-pc-2026-11-22T20-46-06 and T20-52-26); findings 'Large boxes on clustered points'. The ratios are
+    0.43, 0.04, 0.31 (clustered) and 1.19, 0.35, 0.92 (uniform)."""
+    labels = ["side 0.01\nuniform", "side 0.01\nclustered", "side 0.1\nuniform", "side 0.1\nclustered",
+              "thin box\nuniform", "thin box\nclustered"]
+    kd = [3388, 73857, 140547, 1228072, 157814, 404241]
+    sq = [4047, 32081, 48841, 55407, 145843, 123369]
+    fig, ax = plt.subplots(figsize=(COLW, 2.1))
+    w = 0.36
+    for k, (name, vals, c) in enumerate([("kd-tree", kd, VARIANT["baseline"]), ("skip quadtree (tower32)", sq, VARIANT["tower32"])]):
+        ax.bar([i + (k - 0.5) * w for i in range(6)], vals, w, label=name, color=c, linewidth=0)
     ax.set_yscale("log")
-    ax.set_ylim(0.02, 12)
-    ax.set_xticks(range(3), names)
-    ax.set_ylabel("quadtree time / kd-tree time")
-    ax.text(2.45, 1.1, "kd-tree faster above", fontsize=6, ha="right", va="bottom")
+    ax.set_xticks(range(6), labels, fontsize=6)
+    ax.set_ylabel("median ns per box query")
+    ax.set_ylim(2000, 5e6)
     _clean(ax)
-    ax.legend(frameon=False, fontsize=7, loc="upper left", ncol=2)
+    ax.legend(frameon=False, fontsize=7, loc="upper left")
     fig.tight_layout(pad=0.3)
     fig.savefig(os.path.join(OUT, "kdratio.pdf"))
+    plt.close(fig)
 
 
 def pcl():

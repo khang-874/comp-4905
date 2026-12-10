@@ -528,22 +528,22 @@ Figure~\ref{fig:hardware} shows that the time saved grows with $n$: 21 percent a
 \begin{figure}[!h]
 \centering
 \includegraphics[width=\columnwidth]{figures/kdqueries.pdf}
-\caption{Time per query of nanoflann and of the skip quadtree on GeoNames, 1,000,000 points (log scale; mean of two seeds, window rule of Section~\ref{sec:shortcut}).}
+\caption{Time per query of nanoflann and of the skip quadtree on GeoNames, 1,000,000 points (log scale; mean of two seeds, window rule of Section~\ref{sec:shortcut}). Moving a point is compared with nanoflann's logarithmic forest.}
 \label{fig:kdqueries}
 \end{figure}
 
-Figure~\ref{fig:kdqueries} gives the time per query on GeoNames at 1,000,000 points. The kd-tree is 2.6 times faster at nearest neighbour and 1.5 times at a neighbourhood of about 100 points, and 1.3 times on the heat map; the two are level on a window of about 100 points. The quadtree wins from about 1,000 points (0.62 of the kd-tree's time) and clearly at 10,000 (0.24).
+Figure~\ref{fig:kdqueries} gives the time per query on GeoNames at 1,000,000 points. The kd-tree is 2.6 times faster at nearest neighbour and 1.5 times at a neighbourhood of about 100 points, and 1.3 times on the heat map; the two are level on a window of about 100 points. The quadtree wins from about 1,000 points (0.62 of the kd-tree's time) and clearly at 10,000 (0.24), and it moves a point (an erase and an insert) in 0.75 of the time of nanoflann's logarithmic forest of trees, its form for updates.
 
-At 100,000 points the quadtree is further behind on every row except the 10,000-result window. On clustered points at 1,000,000, a box of side 0.1 takes 0.04 of the kd-tree's time, side 0.01 takes 0.43 and a thin box (aspect 100) 0.31; on uniform points the same boxes take 0.35, 1.19 and 0.92. The win grows with how clustered the set is (ring and zipf most; the grid behaves like uniform).
+At 100,000 points the quadtree is further behind on every row: 3.7 times slower at nearest neighbour, 2.3 at a neighbourhood of about 100 points and 1.6 on the heat map, level on a window of 1,000 points (0.98) and ahead by 0.41 at 10,000; moving a point is 1.5 times slower than the forest. On clustered points at 1,000,000, a box of side 0.1 takes 0.04 of the kd-tree's time, side 0.01 takes 0.43 and a thin box (aspect 100) 0.31; on uniform points the same boxes take 0.35, 1.19 and 0.92. The win grows with how clustered the set is (ring and zipf most; the grid behaves like uniform).
 
 \begin{figure}[!h]
 \centering
 \includegraphics[width=\columnwidth]{figures/kdratio.pdf}
-\caption{Time of a box query on the skip quadtree divided by nanoflann's, at 1,000,000 points (leaf size 20, two seeds). Below 1 the quadtree is faster.}
+\caption{Median time of a box query on nanoflann and on the skip quadtree, uniform and clustered points, 1,000,000 points (leaf size 20, mean of two seeds, shortcut on). The ratios of the text are the quadtree's bar over the kd-tree's.}
 \label{fig:kdratio}
 \end{figure}
 
-In summary, the kd-tree wins nearest neighbour and small queries. The quadtree wins large windows, and that win is the shortcut, which a kd-tree with a sorted array per subtree could copy. The quadtree takes 56 bytes per point (72 with the shortcut's arrays, Section~\ref{sec:shortcut}) against 21 for the kd-tree's index and points.
+In summary, the kd-tree wins nearest neighbour and small queries. The quadtree wins large windows and, at 1,000,000 points, moving points; point location (Section~\ref{sec:res-profile}) and plain erase and insert (Section~\ref{sec:res-updates}) are measured against the kd-tree there. The window win is the shortcut, which a kd-tree with a sorted array per subtree could copy. The quadtree takes 56 bytes per point (72 with the shortcut's arrays, Section~\ref{sec:shortcut}) against 21 for the kd-tree's index and points.
 
 \subsection{Why large boxes were slow, and the whole-cell shortcut}
 \label{sec:shortcut-found}
