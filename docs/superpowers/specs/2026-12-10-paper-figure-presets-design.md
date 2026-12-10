@@ -13,7 +13,12 @@ arranged like the paper's figure. The owner (and any reader of the repository) c
 
 ## What counts as a match
 
-- Simulated figures: the same numbers, given the same cache model (see open question Q1).
+- Simulated figures: **exactly the paper's numbers at the precision the paper prints**, given the same cache model
+  (see "Decided with the owner"). The one allowed difference is 0.01 in a level the paper does not show (L2), which
+  moves with where the arena lands in memory. Evidence, 2026-12-10 on the laptop, `sqt_bench --mode sim --alloc arena
+  --variant baseline,tower32 --op locate --dist uniform --seed 1`: three runs at 100,000 and two at 1,000,000 gave L1 /
+  last level 20.75 / 4.79, 9.10 / 1.74, 29.21 / 13.28, 13.16 / 5.41 every time (the paper's values); L2 moved by 0.01
+  (12.47 / 12.48). A larger difference means the code or the settings changed; that is what the check is for.
 - Timing and hardware-counter figures: the same shape and ratios (who wins, by roughly how much). Nanoseconds differ
   between machines and between runs; that is expected and not a failure.
 
