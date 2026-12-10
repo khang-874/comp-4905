@@ -322,21 +322,58 @@ counters and the application workloads are 2D.
 \section{Analysis: running time and cache cost}
 \label{sec:analysis}
 
-What is proved, what is argued and what is only measured differ, so each claim below says which it is. In short: the expected $O(\log n)$ time of point location, insertion and deletion is the paper's theorem, and our variants keep it because they run the same algorithm; the shortcut has a bound of its own for the cells it answers; for cache misses we prove a bound for the tower layout (the end of this section) and otherwise have a measured model.
+\subsection{Cache cost}
 
-\textbf{Running time (RAM model).}
+A search costs at most one miss per node it visits. By the paper's theorem~\cite{eppstein2008skip}, a point location
+visits an expected $O(\log n)$ nodes, so its expected number of misses is $O(\log n)$ for every variant. The question
+is the constant, and whether the cost could instead be $O(\log_{B} n)$, as it is in a B-tree. We first fix the cache
+model and ask which of its parameters our algorithms use, then prove what the tower layout achieves, and then compare
+the proof with the measurements.
+
+\textbf{Cache-oblivious or cache-aware?} In the ideal-cache model an algorithm is \emph{cache-oblivious} if it never uses the block size $B$ or the cache size $M$, and \emph{cache-aware} if it does (a B-tree whose nodes are B bytes is the standard example; Frigo, Leiserson, Prokop and Ramachandran 1999). Ours is cache-oblivious in form, with one constant tuned to the usual 64-byte line, and it does not reach the optimal bound.
 
 \begin{itemize}
-\item \textbf{Proved in the paper, not by us:} point location, insertion and deletion take expected $O(\log n)$ time, and an $\varepsilon$-approximate range query $O(\log n + \varepsilon^{1-d})$ plus the output (Eppstein, Goodrich and Sun 2008, Section 5). The idea for location has two parts. First, the number of levels is $O(\log n)$: a point reaches level $\ell$ with probability $2^{-\ell}$, so the probability of more than $\ell$ levels is at most $n \cdot 2^{-\ell}$, and the expected number of levels is at most $\log_2 n + 2$. Second, the search visits an expected $O(1)$ nodes on each level (the paper's argument, not repeated here).
-\item \textbf{Checked against the measurements:} the bound gives 18.6 and 21.9 levels at 100,000 and 1,000,000 points, and our trees have 19 and 22. A locate visits 36.4 distinct nodes at 100,000 points and 44.0 at 1,000,000, which is 1.21 times more; $\log_2 n$ grows 1.20 times. Two sizes are consistent with $\Theta(\log n)$ but do not prove it.
-\item \textbf{The variants keep the bound.} \code{compact}, \code{compact32}, \code{tower32} and \code{tombstone32} change how a node is stored and where it sits in memory, not which cells a search visits, so the cells visited are the baseline's and the bound carries over. Only the cost of one visit changes. (The distinct nodes per locate fall from 36.4 to 27.8 in the table below, most likely because a leaf is no longer a node of its own; we did not isolate this.)
-\item \textbf{The shortcut has a bound for the part it handles.} A cell wholly inside the query box is answered with two binary searches over the $n$ sorted keys: $O(\log n)$ to count, and $O(\log n + k)$ to list $k$ points. This is a proof for that step only.
-\item \textbf{The tombstone erase} costs a locate plus one bit, which is why its saving is bounded by the locate cost (findings, "Updates: which half is slow"); measured, it is 30 to 35 percent cheaper than tower32's erase.
-\item \textbf{Not proved:} a worst-case or expected bound for our range query (it uses the skip levels once, then walks level 0, so it has none of the paper's $\varepsilon^{1-d}$ term), for our simplified nearest neighbour, and for the cost of the overlay that keeps the sorted arrays valid through updates (measured at about 0.5 microseconds per update while it holds entries). A rebuild with \code{relayout()} or \code{bulk\_build} is amortised over the updates between rebuilds; the findings give the cost, "$O(\log n)$ in the number of steps, but the constant depends on the cache".
+\item \emph{The algorithms never use B or M.} Locate, insert, erase, range and nearest neighbour are the paper's, and the layouts only change where nodes sit.
+\item \emph{Tower order depends on the tree alone.} The copies of a cell are stored next to each other whatever the block size. The what-if runs show that the gain holds across block sizes (a trace of the baseline rewritten in another order, 100,000 uniform points, 16-byte leaves and 32-byte nodes, $M = 1$~MiB): ideal-cache misses of a locate at $B = 64$, 256, 1,024 and 4,096 bytes fall from 6.68, 6.56, 7.83 and 9.59 in allocation order to 4.79, 3.62, 3.21 and 2.98 in tower order.
+\item \emph{The node size is the one choice that looks at the line.} An internal node is 32 bytes, so two fill a 64-byte line and none straddles two. It is a power of two that divides the line of the mainstream processors, as an allocator would choose, and it is a constant of the layout, not a parameter of the algorithm. On a machine whose line 32 does not divide, the tree would still be correct and would only lose the sharing.
 \end{itemize}
-\textbf{Cache cost (ideal-cache model, 64-byte blocks).}
+\textbf{Oblivious, but not optimal.} The number of misses of a locate is still $O(\log n)$: it grows by about one per doubling of $n$ (see the measurements below), where a cache-oblivious B-tree reaches $O(\log_{B} n)$. So the accurate description is "cache-oblivious in form, tuned to 64-byte lines, without the optimal bound". A different structure, the points in Morton order in a cache-oblivious B-tree, would give $O(\log_{B} n)$ point location, but it would no longer be a skip quadtree.
 
-A search costs at most one miss per node it visits, so the expected number of misses is $O(\log n)$ for every variant. That is the bound for every variant; a sharper one for tower32 is proved at the end of this section. The question is the constant, and whether the cost could instead be $O(\log_{B} n)$, as it is in a B-tree. Simulated numbers for one locate, 100,000 uniform points, the PC's machine model (L1 32 KiB; the laptop's 48 KiB L1 gives the 20.75 of Section~\ref{sec:res-sim}):
+\textbf{A proof for tower32.} This part proves what the tower layout achieves.
+
+\textbf{Model.} The cost of a search is the number of distinct blocks of $B$ bytes it touches, from a cold cache (a warm cache can only lower it). An internal node has $s = 32$ bytes. The tower of a level-0 node is that node and its copies on the higher levels; it has at most $s(L+1)$ bytes, where $L$ is the highest level, about 700 bytes at a million points. The tower32 layout is a depth-first order of level 0 with each tower directly after its node. $P$ is the path of level 0 from the root to the cell of the query, and $W(v)$ is the number of bytes of all the towers in the subtree of $v$.
+
+\textbf{Four facts.}
+
+\begin{itemize}
+\item \textbf{F1, nesting.} Every cell of level $i$ is a cell of level $i-1$: a cell is a node when at least two of its quadrants hold points, and the points of level $i$ are points of level $i-1$.
+\item \textbf{F2, one path.} Every node that a point location visits has a cell that contains the query, so by F1 it lies in the tower of a cell of $P$.
+\item \textbf{F3, contiguity.} In tower order, the subtree of $v$ and all copies of its cells are one interval of $W(v)$ bytes, because a depth-first order lists a subtree in one run and the copies stand inside the run of their node.
+\item \textbf{F4, size.} $W(v)$ is at least $s(m-1)/3$ for $m$ points under $v$ (a node has at most 4 children). Its expectation over the random heights is at most $2sm$.
+\end{itemize}
+\textbf{Theorem 1 (tower32, upper bound; proved).} Call a cell of $P$ heavy when $W$ is more than $B$, and let $h$ be the number of heavy cells. Then
+
+\begin{equation*}
+D_B(q) \le 3 + h\Bigl(2 + \frac{s(L+1)}{B}\Bigr), \qquad D_B(q) \le N(q),
+\end{equation*}
+
+where $N(q)$ is the number of nodes the search visits. \emph{Proof.} $W$ does not increase along $P$, so the heavy cells are a prefix of $P$. A visited node whose cell is a heavy cell $v$ lies in the tower of $v$, an interval of at most $s(L+1)$ bytes, so in at most $2 + s(L+1)/B$ blocks. Every other visited node belongs to the subtree of the first light cell, one interval of at most $B$ bytes (F3), so to at most 2 blocks. The leaf read at the end is one more block. The second bound is the trivial one.
+
+When $B$ is at least $s(L+1)$, about 700 bytes, the factor is at most 3. Below that a tower is longer than a block and $N(q)$ is the better bound; that is why at $B = 64$ a locate touches 18.5 blocks for 27.8 nodes (table below) and not fewer.
+
+\textbf{Corollary 2 (any point set; proved).} The path $P$ depends on the points only, and the heights are independent of it. By F4 and Markov's inequality, $\Pr[W(v) > B]$ is at most $\min(1, 2s\,m(v)/B)$. If the subtree at depth $j$ holds at most $c\,n/4^{j}$ points (a uniform set, up to the constant $c$), the expected number of heavy cells is at most $\log_{4}(2csn/B) + 4/3$, so for $B$ above the tower size
+
+\begin{equation*}
+\mathbb{E}[D_B] = O\bigl(\log_4 (ns/B)\bigr).
+\end{equation*}
+
+The cost falls by about one level, one or two blocks, each time $B$ is multiplied by 4. That is $\log(n/B)$, not $\log n/\log B$. The layout is cache-oblivious, since it never reads B, but it is not $O(\log_{B} n)$.
+
+\textbf{Proposition 3 (the bound is tight for this layout; proved).} Take a complete quadtree ($n = 4^{k}$ points on a grid, the query uniform among them). In depth-first order, the child in slot $c \ge 1$ starts at least $W(\text{child } 0) \ge s(m-1)/3$ bytes after its parent. When that is more than $B$ the two cells are in different blocks, and since addresses along $P$ increase each such step adds a block. A step goes to a slot $c \ge 1$ with probability $3/4$, so $\mathbb{E}[D_B] \ge 1 + \tfrac{3}{4}\,\#\{j : m(v_{j+1}) > 3B/s + 1\}$, which is $\Omega(\log_{4}(ns/B))$.
+
+\textbf{What this answers.} The cost of a locate in tower32 is at most the $O(\log n)$ nodes it visits, and for B above about 700 bytes it is $O(\log_{4}(ns/B))$ blocks, tight for this layout (Theorem 1, Corollary 2, Proposition 3). That is $\log(n/B)$, not $O(\log_{B} n)$. Whether another layout of the skip quadtree can reach $O(\log_{B} n)$ is left for future work (Section~\ref{sec:future}).
+
+\textbf{What the measurements show.} The simulated numbers for one locate, 100,000 uniform points, on the PC's machine model (L1 32 KiB; the laptop's 48 KiB L1 gives the 20.75 of Section~\ref{sec:res-sim}):
 
 \begin{table*}[t]
 \centering
@@ -372,48 +409,17 @@ A likely reading of the 2 misses per level in the baseline, which we did not tes
 \item The model is read off one distribution, one size and the simulator. It is an explanation that fits, not a derivation. The simulator is a set-associative model of the machine; real counters report 1.3 to 2.4 times its misses (Section~\ref{sec:res-hw}, unexplained).
 \item The shortcut is not in these numbers, because a traced tree never uses it. It has a cache argument of its own: the points under a whole cell are one contiguous run, so reading $k$ points costs about $8k/64$ blocks, and a walk costs at least one miss per cold node. Measured on 1,000,000 uniform points, a box of side 0.1 (about 10,000 results) takes 5,951 L1 misses on the quadtree, 17,279 on nanoflann and 24,274 on PCL (Section~\ref{sec:res-pcl}).
 \end{itemize}
-\textbf{Cache-oblivious or cache-aware?} In the ideal-cache model an algorithm is \emph{cache-oblivious} if it never uses the block size $B$ or the cache size $M$, and \emph{cache-aware} if it does (a B-tree whose nodes are B bytes is the standard example; Frigo, Leiserson, Prokop and Ramachandran 1999). Ours is cache-oblivious in form, with one constant tuned to the usual 64-byte line, and it does not reach the optimal bound.
+
+\subsection{Running time (RAM model)}
 
 \begin{itemize}
-\item \emph{The algorithms never use B or M.} Locate, insert, erase, range and nearest neighbour are the paper's, and the layouts only change where nodes sit.
-\item \emph{Tower order depends on the tree alone.} The copies of a cell are stored next to each other whatever the block size. The what-if runs show that the gain holds across block sizes (a trace of the baseline rewritten in another order, 100,000 uniform points, 16-byte leaves and 32-byte nodes, $M = 1$~MiB): ideal-cache misses of a locate at $B = 64$, 256, 1,024 and 4,096 bytes fall from 6.68, 6.56, 7.83 and 9.59 in allocation order to 4.79, 3.62, 3.21 and 2.98 in tower order.
-\item \emph{The node size is the one choice that looks at the line.} An internal node is 32 bytes, so two fill a 64-byte line and none straddles two. It is a power of two that divides the line of the mainstream processors, as an allocator would choose, and it is a constant of the layout, not a parameter of the algorithm. On a machine whose line 32 does not divide, the tree would still be correct and would only lose the sharing.
+\item \textbf{The paper's theorem:} point location, insertion and deletion take expected $O(\log n)$ time, and an $\varepsilon$-approximate range query $O(\log n + \varepsilon^{1-d})$ plus the output (Eppstein, Goodrich and Sun 2008, Section 5). The idea for location has two parts. First, the number of levels is $O(\log n)$: a point reaches level $\ell$ with probability $2^{-\ell}$, so the probability of more than $\ell$ levels is at most $n \cdot 2^{-\ell}$, and the expected number of levels is at most $\log_2 n + 2$. Second, the search visits an expected $O(1)$ nodes on each level (the paper's argument, not repeated here).
+\item \textbf{Checked against the measurements:} the bound gives 18.6 and 21.9 levels at 100,000 and 1,000,000 points, and our trees have 19 and 22. A locate visits 36.4 distinct nodes at 100,000 points and 44.0 at 1,000,000, which is 1.21 times more; $\log_2 n$ grows 1.20 times. Two sizes are consistent with $\Theta(\log n)$ but do not prove it.
+\item \textbf{The variants keep the bound.} \code{compact}, \code{compact32}, \code{tower32} and \code{tombstone32} change how a node is stored and where it sits in memory, not which cells a search visits, so the cells visited are the baseline's and the bound carries over. Only the cost of one visit changes. (The distinct nodes per locate fall from 36.4 to 27.8 in the table above, most likely because a leaf is no longer a node of its own; we did not isolate this.)
+\item \textbf{The shortcut has a bound for the part it handles.} A cell wholly inside the query box is answered with two binary searches over the $n$ sorted keys: $O(\log n)$ to count, and $O(\log n + k)$ to list $k$ points. This is a proof for that step only.
+\item \textbf{The tombstone erase} costs a locate plus one bit, which is why its saving is bounded by the locate cost (findings, "Updates: which half is slow"); measured, it is 30 to 35 percent cheaper than tower32's erase.
+\item \textbf{Not proved:} a worst-case or expected bound for our range query (it uses the skip levels once, then walks level 0, so it has none of the paper's $\varepsilon^{1-d}$ term), for our simplified nearest neighbour, and for the cost of the overlay that keeps the sorted arrays valid through updates (measured at about 0.5 microseconds per update while it holds entries). A rebuild with \code{relayout()} or \code{bulk\_build} is amortised over the updates between rebuilds; the findings give the cost, "$O(\log n)$ in the number of steps, but the constant depends on the cache".
 \end{itemize}
-\textbf{Oblivious, but not optimal.} The number of misses of a locate is still $O(\log n)$: it grows by about one per doubling of $n$ (above), where a cache-oblivious B-tree reaches $O(\log_{B} n)$. So the accurate description is "cache-oblivious in form, tuned to 64-byte lines, without the optimal bound". A different structure, the points in Morton order in a cache-oblivious B-tree, would give $O(\log_{B} n)$ point location, but it would no longer be a skip quadtree.
-
-\textbf{A proof for tower32.} The cache cost above was measured. This part proves what the tower layout achieves. The full text is \code{docs/cache-analysis.md}.
-
-\textbf{Model.} The cost of a search is the number of distinct blocks of $B$ bytes it touches, from a cold cache (a warm cache can only lower it). An internal node has $s = 32$ bytes. The tower of a level-0 node is that node and its copies on the higher levels; it has at most $s(L+1)$ bytes, where $L$ is the highest level, about 700 bytes at a million points. The tower32 layout is a depth-first order of level 0 with each tower directly after its node. $P$ is the path of level 0 from the root to the cell of the query, and $W(v)$ is the number of bytes of all the towers in the subtree of $v$.
-
-\textbf{Four facts.}
-
-\begin{itemize}
-\item \textbf{F1, nesting.} Every cell of level $i$ is a cell of level $i-1$: a cell is a node when at least two of its quadrants hold points, and the points of level $i$ are points of level $i-1$.
-\item \textbf{F2, one path.} Every node that a point location visits has a cell that contains the query, so by F1 it lies in the tower of a cell of $P$.
-\item \textbf{F3, contiguity.} In tower order, the subtree of $v$ and all copies of its cells are one interval of $W(v)$ bytes, because a depth-first order lists a subtree in one run and the copies stand inside the run of their node.
-\item \textbf{F4, size.} $W(v)$ is at least $s(m-1)/3$ for $m$ points under $v$ (a node has at most 4 children). Its expectation over the random heights is at most $2sm$.
-\end{itemize}
-\textbf{Theorem 1 (tower32, upper bound; proved).} Call a cell of $P$ heavy when $W$ is more than $B$, and let $h$ be the number of heavy cells. Then
-
-\begin{equation*}
-D_B(q) \le 3 + h\Bigl(2 + \frac{s(L+1)}{B}\Bigr), \qquad D_B(q) \le N(q),
-\end{equation*}
-
-where $N(q)$ is the number of nodes the search visits. \emph{Proof.} $W$ does not increase along $P$, so the heavy cells are a prefix of $P$. A visited node whose cell is a heavy cell $v$ lies in the tower of $v$, an interval of at most $s(L+1)$ bytes, so in at most $2 + s(L+1)/B$ blocks. Every other visited node belongs to the subtree of the first light cell, one interval of at most $B$ bytes (F3), so to at most 2 blocks. The leaf read at the end is one more block. The second bound is the trivial one.
-
-When $B$ is at least $s(L+1)$, about 700 bytes, the factor is at most 3. Below that a tower is longer than a block and $N(q)$ is the better bound; that is why at $B = 64$ a locate touches 18.5 blocks for 27.8 nodes (table above) and not fewer.
-
-\textbf{Corollary 2 (any point set; proved).} The path $P$ depends on the points only, and the heights are independent of it. By F4 and Markov's inequality, $\Pr[W(v) > B]$ is at most $\min(1, 2s\,m(v)/B)$. If the subtree at depth $j$ holds at most $c\,n/4^{j}$ points (a uniform set, up to the constant $c$), the expected number of heavy cells is at most $\log_{4}(2csn/B) + 4/3$, so for $B$ above the tower size
-
-\begin{equation*}
-\mathbb{E}[D_B] = O\bigl(\log_4 (ns/B)\bigr).
-\end{equation*}
-
-The cost falls by about one level, one or two blocks, each time $B$ is multiplied by 4. That is $\log(n/B)$, not $\log n/\log B$. The layout is cache-oblivious, since it never reads B, but it is not $O(\log_{B} n)$.
-
-\textbf{Proposition 3 (the bound is tight for this layout; proved).} Take a complete quadtree ($n = 4^{k}$ points on a grid, the query uniform among them). In depth-first order, the child in slot $c \ge 1$ starts at least $W(\text{child } 0) \ge s(m-1)/3$ bytes after its parent. When that is more than $B$ the two cells are in different blocks, and since addresses along $P$ increase each such step adds a block. A step goes to a slot $c \ge 1$ with probability $3/4$, so $\mathbb{E}[D_B] \ge 1 + \tfrac{3}{4}\,\#\{j : m(v_{j+1}) > 3B/s + 1\}$, which is $\Omega(\log_{4}(ns/B))$.
-
-\textbf{What this answers.} The cost of a locate in tower32 is at most the $O(\log n)$ nodes it visits, and for B above about 700 bytes it is $O(\log_{4}(ns/B))$ blocks, tight for this layout (Theorem 1, Corollary 2, Proposition 3). That is $\log(n/B)$, not $O(\log_{B} n)$. Whether another layout of the skip quadtree can reach $O(\log_{B} n)$ is left for future work (Section~\ref{sec:future}).
 
 \section{Method}
 \label{sec:method}
