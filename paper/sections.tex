@@ -339,7 +339,7 @@ the proof with the measurements.
 \end{itemize}
 \subsection{A cache bound for tower32}
 
-\textbf{Model.} The cost of a search is the number of distinct blocks of $B$ bytes it touches, from a cold cache (a warm cache can only lower it). An internal node has $s = 32$ bytes. The tower of a level-0 node is that node and its copies on the higher levels; it has at most $s(L+1)$ bytes, where $L$ is the highest level, about 700 bytes at a million points. The tower32 layout is a depth-first order of level 0 with each tower directly after its node. $P$ is the path of level 0 from the root to the cell of the query, and $W(v)$ is the number of bytes of all the towers in the subtree of $v$.
+\textbf{Model.} The cost of a search is the number of distinct blocks of $B$ bytes it touches, from a cold cache (a warm cache can only lower it). An internal node has $s = 32$ bytes. The tower of a level-0 node is that node and its copies on the higher levels; it has at most $s(L+1)$ bytes, where $L$ is the highest level, about 700 bytes at a million points. The tower32 layout is a depth-first order of level 0 with each tower directly after its node. For a query point $q$, $P$ is the path of level 0 from the root to the cell of $q$, and $W(v)$ is the number of bytes of all the towers in the subtree of $v$.
 
 \textbf{Four observations.}
 
@@ -356,17 +356,27 @@ the proof with the measurements.
 \label{fig:leafgain}
 \end{figure}
 
-\textbf{Theorem 1 (tower32, upper bound; proved).} Call a cell of $P$ heavy when $W$ is more than $B$, and let $h$ be the number of heavy cells. Then
+\textbf{Theorem 1 (upper bound for tower32).} Call a cell $v$ of a path $P$ heavy when $W(v)$ is more than $B$, and let $h$ be the number of heavy cells. Then
 
 \begin{equation*}
 D_B(q) \le 3 + h\Bigl(2 + \frac{s(L+1)}{B}\Bigr), \qquad D_B(q) \le N(q),
 \end{equation*}
 
-where $N(q)$ is the number of nodes the search visits. \emph{Proof.} $W$ does not increase along $P$, so the heavy cells are a prefix of $P$. A visited node whose cell is a heavy cell $v$ lies in the tower of $v$, an interval of at most $s(L+1)$ bytes, so in at most $2 + s(L+1)/B$ blocks. Every other visited node belongs to the subtree of the first light cell, one interval of at most $B$ bytes (O3), so to at most 2 blocks. The leaf read at the end is one more block. The second bound is the trivial one.
+where, for the point location of a query $q$, $D_B(q)$ is the number of distinct blocks of $B$ bytes it touches (its cache cost) and $N(q)$ is the number of nodes it visits. The second bound says that a search never touches more blocks than nodes, since each node it visits is in one block.
+
+\textbf{\emph{Proof.}} The subtree of a cell lies inside the subtree of its parent, so $W$ does not increase along $P$, and the heavy cells are a prefix $v_0, \dots, v_{h-1}$ of $P$. Let $v_h$ be the first cell that is not heavy (if there is none, the second group below is empty). By O2, every node the search visits lies in the tower of a cell of $P$, so we sort the visited nodes into three groups and count the blocks of each.
+
+(1) \emph{Nodes in the tower of a heavy cell $v_j$, $j < h$.} A tower has at most $L+1$ nodes (one per level) of $s$ bytes each, so it is one interval of at most $s(L+1)$ bytes in the layout. An interval of $\ell$ bytes touches at most $2 + \ell/B$ blocks: at most $\ell/B$ blocks lie wholly inside it, plus one partial block at each end. So one heavy cell costs at most $2 + s(L+1)/B$ blocks, and the $h$ heavy cells cost at most $h\bigl(2 + s(L+1)/B\bigr)$ together.
+
+(2) \emph{Every other visited node.} These lie in the towers of $v_h$ and of the cells below it, so inside the subtree of $v_h$. That subtree is one interval of $W(v_h) \le B$ bytes (O3), so it touches at most 2 blocks, however many of its nodes the search visits.
+
+(3) \emph{The leaf} at the end of the search is stored in the leaf pool, in at most one more block.
+
+Adding the three counts gives $D_B(q) \le h\bigl(2 + s(L+1)/B\bigr) + 2 + 1$, which is the first bound. Blocks shared between groups are counted twice, which only makes the bound larger.
 
 When $B$ is at least $s(L+1)$, about 700 bytes, the factor is at most 3. Below that a tower is longer than a block and $N(q)$ is the better bound; that is why at $B = 64$ a locate touches 18.5 blocks for 27.8 nodes (table below) and not fewer.
 
-\textbf{Corollary 2 (any point set; proved).} The path $P$ depends on the points only, and the heights are independent of it. By O4 and Markov's inequality, $\Pr[W(v) > B]$ is at most $\min(1, 2s\,m(v)/B)$. If the subtree at depth $j$ holds at most $c\,n/2^{dj}$ points (a uniform set, up to the constant $c$; $2^{dj} = 4^j$ for $d = 2$), the expected number of heavy cells is at most $\log_{2^d}(2csn/B) + 2^d/(2^d-1)$ (that is, $\log_4(2csn/B) + 4/3$ for $d = 2$), so for $B$ above the tower size
+\textbf{Corollary 2 (any point set).} The path $P$ depends on the points only, and the heights are independent of it. By O4 and Markov's inequality, $\Pr[W(v) > B]$ is at most $\min(1, 2s\,m(v)/B)$. If the subtree at depth $j$ holds at most $c\,n/2^{dj}$ points (a uniform set, up to the constant $c$; $2^{dj} = 4^j$ for $d = 2$), the expected number of heavy cells is at most $\log_{2^d}(2csn/B) + 2^d/(2^d-1)$ (that is, $\log_4(2csn/B) + 4/3$ for $d = 2$), so for $B$ above the tower size
 
 \begin{equation*}
 \mathbb{E}[D_B] = O\bigl(\log_{2^d} (ns/B)\bigr).
@@ -374,7 +384,7 @@ When $B$ is at least $s(L+1)$, about 700 bytes, the factor is at most 3. Below t
 
 In the plane the cost falls by about one level, one or two blocks, each time $B$ is multiplied by 4 (by $2^d$ in $d$ dimensions). That is $\log(n/B)$, not $\log n/\log B$. The layout is cache-oblivious, since it never reads B, but it is not $O(\log_{B} n)$. A different structure, the points in Morton order in a cache-oblivious B-tree, would give $O(\log_{B} n)$ point location, but it would no longer be a skip quadtree.
 
-\textbf{Proposition 3 (the bound is tight for this layout; proved).} Take a complete quadtree ($n = 4^{k}$ points on a grid, the query uniform among them; in $d$ dimensions a complete $2^d$-ary tree with $n = 2^{dk}$). In depth-first order, the child in slot $c \ge 1$ starts at least $W(\text{child } 0) \ge s(m-1)/(2^d-1)$ bytes after its parent. When that is more than $B$ the two cells are in different blocks, and since addresses along $P$ increase each such step adds a block. A step goes to a slot $c \ge 1$ with probability $(2^d-1)/2^d$ ($3/4$ for $d = 2$), so $\mathbb{E}[D_B] \ge 1 + \tfrac{2^d-1}{2^d}\,\#\{j : m(v_{j+1}) > (2^d-1)B/s + 1\}$, which is $\Omega(\log_{2^d}(ns/B))$.
+\textbf{Proposition 3 (the bound is tight for this layout).} Take a complete quadtree ($n = 4^{k}$ points on a grid, the query uniform among them; in $d$ dimensions a complete $2^d$-ary tree with $n = 2^{dk}$). In depth-first order, the child in slot $c \ge 1$ starts at least $W(\text{child } 0) \ge s(m-1)/(2^d-1)$ bytes after its parent. When that is more than $B$ the two cells are in different blocks, and since addresses along $P$ increase each such step adds a block. A step goes to a slot $c \ge 1$ with probability $(2^d-1)/2^d$ ($3/4$ for $d = 2$), so $\mathbb{E}[D_B] \ge 1 + \tfrac{2^d-1}{2^d}\,\#\{j : m(v_{j+1}) > (2^d-1)B/s + 1\}$, which is $\Omega(\log_{2^d}(ns/B))$.
 
 \textbf{What this answers.} The cost of a locate in tower32 is at most the $O(\log n)$ nodes it visits, and for B above about 700 bytes it is $O(\log_{2^d}(ns/B))$ blocks, tight for this layout (Theorem 1, Corollary 2, Proposition 3). That is $\log(n/B)$, not $O(\log_{B} n)$. Whether another layout of the skip quadtree can reach $O(\log_{B} n)$ is left for future work (Section~\ref{sec:future}).
 
