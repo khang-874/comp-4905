@@ -13,7 +13,10 @@ The traced tree records every node field it reads or writes: address, size, node
   level LRU. A miss at one level is looked up at the next.
 
 What it includes: accesses to tree nodes only. What it leaves out: the stack, the query array, the allocator's
-own metadata, instruction fetches, hardware prefetching, other processes.
+own metadata, instruction fetches, hardware prefetching, other processes, and the chunk-table read that turns a slot
+index into an address in the pool-based variants (`compact` and later; `Pool::at` is not traced). The hardware
+counters include that read. The table is small and read on almost every step, so it should add few misses, but this has
+not been measured, and it is one more possible part of the gap in section 2.
 
 An access that spans two blocks is one access, and every block that misses counts as a miss, as a block transfer
 does on the hardware. (Before 2026-10-30 it counted once, with the worse outcome; results from before that
