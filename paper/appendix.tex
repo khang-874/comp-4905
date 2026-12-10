@@ -1,3 +1,35 @@
+\section{The research path}
+\label{app:path}
+
+Each step answered a question that the previous one raised. The last column names the section of \code{docs/findings.md}
+that holds the command, the result files and what the numbers do not show.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}}
+\toprule
+\# & Question & What we tried & What we found & Findings section \\
+\midrule
+1 & Where do the misses of a search come from? & the baseline with an access tracer and a cache simulator; nodes placed by \code{malloc}, in allocation order (\code{arena}) and at random (\code{scatter}) & about two misses per skip level until a level fits in the cache; the hop through \code{down} is the main cost; leaves cause 6.2 of 20.75 L1 misses & Baseline: where the misses of one point location come from; Head reads of nodes the search does not enter \\
+2 & What would another order or node size gain, before building it? & the what-if tool: \code{bfs}, \code{dfs}, \code{tower-dfs}, several node sizes & smaller nodes and keeping a cell's copies together pay; the order inside a level matters little & What-if layouts: ordering and node size \\
+3 & Smaller references and leaves & \code{compact} (tagged 32-bit references, 16-byte leaves) & 20.75 to 14.33 L1 misses per locate & Compact tree, stage 1 \\
+4 & Smaller nodes, then tower order & \code{compact32} (32-byte nodes), \code{tower32} (\code{relayout()}) & 11.49, then 9.10 & Compact32 and tower32 \\
+5 & Does the order survive updates? & placing a new cell next to its copy at insert time (no gain, removed); a relayout every X·n updates; a one-pass \code{bulk\_build} & the order wears slowly; a rebuild pays only when searches are frequent; \code{bulk\_build} gives the same tree 5 to 8 times cheaper & How fast the tower layout degrades under updates; How often to relayout; Building the tower layout in one pass; Rebuilding with \code{bulk\_build} \\
+6 & How does it compare with a kd-tree? & nanoflann at 100,000 and 1,000,000 points, leaf size tuned, nine distributions & the kd-tree wins nearest neighbour and small queries; large boxes were slow & Against a kd-tree (nanoflann), 100,000 points; Tuning the kd-tree's leaf size; Five more point distributions \\
+7 & Why were large boxes slow? & a branch-free reporting walk (kept); a branch-free boundary walk for small queries (no gain, reverted); the whole-cell shortcut over Morton order, with an overlay that survives n/64 updates & mispredicted branches, then dependent loads; the shortcut makes large boxes 3 to 25 times faster & Why large range queries were slow; Reporting a whole cell as one run of the Morton order; Small queries; Updates and the sorted points \\
+8 & Does the paper's own range search do better? & the paper's ball query and its critical-square search, in all variants & same answers, more nodes read at these sizes & Range queries: the box, the paper's ball, and the paper's critical-square search \\
+9 & Why are updates slower, and does a lazy erase help? & erase and insert timed apart; \code{tombstone32} & the erase is the slow half; the tombstone saves 30 to 35 percent and taxes later queries & Updates: which half is slow; The tombstone variant \\
+10 & Is the large-box win the layout or the shortcut? & the shortcut as a switch (\code{--shortcut off}) & the shortcut & Separating the whole-cell shortcut from the layout \\
+11 & Does it hold on real data? & GeoNames and NYC taxi pickups with application workloads; the shortcut's rule fixed to count occupied cells & the kd-tree wins nearest neighbour; the quadtree wins large windows once the rule fires on a city & A real point set: GeoNames; A second real point set: NYC taxi pickups; Why the taxi windows did not win \\
+12 & More distributions, 3D, real counters & simulated sweeps on five more distributions and in 3D; hardware counters on four layouts & the layout gain holds and shows on the hardware; in 3D the tower order adds nothing & Step 5: miss sweeps on five distributions, and 3D; Step 5, hardware \\
+13 & A second library & PCL's octree in the kd comparison & slower on every query at 1,000,000 points, faster at updates & The skip quadtree against PCL's octree \\
+14 & Why are fewer misses not faster? & counters per query (\code{--mode profile}); the 2026-11-11 binary rerun on the PC & the quadtree runs more instructions; the machine, not the code, changed the earlier result & Why fewer misses did not make the quadtree faster; The advantage of 2026-11-11 on the PC \\
+15 & Can the cache cost be $O(\log_{B} n)$? & a proof of the tower layout's bound & not with the tower layout: it touches $O(\log(n/B))$ blocks, tight for that layout; other layouts are future work & \code{docs/cache-analysis.md} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
 The page has five tabs: Quadtree, Octree, Memory, Compare variants and Compare with libraries. The Quadtree, Octree and Memory tabs each have a controls column on the left; on the Quadtree tab an arrow button at the top right of the node panel collapses that panel. The tab is kept in the URL (\code{\#quadtree}, \code{\#tree3}, \code{\#memory}, \code{\#results}, \code{\#kd}); the older links \code{\#explore}, \code{\#layout}, \code{\#curves} and \code{\#compare} open the nearest tab.
 
 \textbf{Quadtree} (\code{\#quadtree}) looks at one tree and one operation at a time.
