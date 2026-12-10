@@ -354,7 +354,12 @@ tower32 & 27.8 & 18.5 & 9.8 & 1.7 \\
 
 In the baseline every visited node is in its own block, so every visit can miss. In tower32 the same search touches half as many blocks.
 
-[embedded content: sqt\_bench --mode breakdown --n 100000 --alloc arena, variants baseline and tower32, 16,000 counted locates; findings 'Baseline: where the misses of one point location come from']
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\columnwidth]{figures/perlevel.pdf}
+\caption{L1 misses per skip level in one point location, 100,000 uniform points (machine model, 16,000 locates). The baseline misses about twice per level until the levels become small enough to stay in the cache; \code{tower32} about once.}
+\label{fig:perlevel}
+\end{figure}
 
 \textbf{A model that fits.} A tree has about 3.25 nodes per point over all its levels, so level i holds about 1.6 n / 2\textasciicircum{}i nodes, and with b-byte nodes it needs 1.6 n b / 2\textasciicircum{}i bytes. A level that is larger than the cache M keeps missing; a smaller one stays in the cache. The turning level is log2(1.6 n b / M), which is 8.3 for n = 100,000, b = 64 and M = 32 KiB. The measured curve is flat at about 2.1 misses per level up to level 5 and falls away after level 8, as the model says. The model also says each doubling of n adds one level that keeps missing, so about 2 more misses: from 100,000 to 1,000,000 points it predicts 7 more misses and the laptop's simulation shows 8.5 (20.75 to 29.21).
 
@@ -491,7 +496,12 @@ n & baseline & compact & compact32 & tower32 \\
 \end{tabular}
 \end{table*}
 
-[embedded content: Simulated misses, uniform points; findings 'Compact32 and tower32']
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\columnwidth]{figures/simulated.pdf}
+\caption{Simulated misses per point location on uniform points, at 100,000 and 1,000,000 points: L1 (left) and last level (right), for the four layouts.}
+\label{fig:simulated}
+\end{figure}
 
 The 16-byte leaf is the largest single step. The tower order removes a further 20 percent of what compact32 misses.
 
@@ -504,7 +514,7 @@ tower32 against the baseline. L1 columns are percent fewer misses, simulated / m
 \begin{table*}[t]
 \centering
 \footnotesize
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.450\textwidth}>{\raggedright\arraybackslash}p{0.450\textwidth}rrr}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.328\textwidth}>{\raggedright\arraybackslash}p{0.328\textwidth}rrr}
 \toprule
 Set, n & Locate L1 & Locate time & nn time & Range time \\
 \midrule
@@ -516,7 +526,12 @@ taxi, 1,000,000 & 53 / 47 & 38 & 28 & 63 \\
 \end{tabular}
 \end{table*}
 
-[embedded content: Locate, tower32 against baseline; findings 'Step 5, hardware']
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\columnwidth]{figures/hardware.pdf}
+\caption{\code{tower32} against the baseline on point location: percent fewer L1 misses, simulated and measured, and percent less time.}
+\label{fig:hardware}
+\end{figure}
 
 The time saved grows with the set: 21 percent at 100,000 points against 38 to 41 at 1,000,000.
 
@@ -550,9 +565,14 @@ heat map $32 \times$ 32 & 1.3 \\
 
 At 100,000 points the quadtree is further behind on every row except the 10,000-result window. On clustered points at 1,000,000, a box of side 0.1 takes 0.04 of the kd-tree's time, side 0.01 takes 0.43 and a thin box (aspect 100) 0.31; on uniform points the same boxes take 0.35, 1.19 and 0.92. The win grows with how clustered the set is (ring and zipf most; the grid behaves like uniform).
 
-[embedded content: Mean of 2 seeds, leaf 20, from the pcl kd runs; findings 'The skip quadtree against PCL's octree']
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\columnwidth]{figures/kdratio.pdf}
+\caption{Time of a box query on the skip quadtree divided by nanoflann's, at 1,000,000 points (leaf size 20, two seeds). Below 1 the quadtree is faster.}
+\label{fig:kdratio}
+\end{figure}
 
-\textbf{Honest summary.} The kd-tree wins nearest neighbour and small queries. The quadtree wins large windows, and that win is the shortcut, which a kd-tree with a sorted array per subtree could copy. The memory cost is 56 bytes per point (72 with the whole-cell shortcut's arrays, section 3.3) against 21 for the kd-tree's index plus its points.
+\textbf{Honest summary.} The kd-tree wins nearest neighbour and small queries. The quadtree wins large windows, and that win is the shortcut, which a kd-tree with a sorted array per subtree could copy. The memory cost is 56 bytes per point (72 with the whole-cell shortcut's arrays, Section~\ref{sec:shortcut}) against 21 for the kd-tree's index plus its points.
 
 \subsection{Why large boxes were slow, and the whole-cell shortcut}
 \label{sec:shortcut-found}
@@ -608,7 +628,7 @@ At 1,000,000 uniform points tower32 takes about 2 times fewer L1 misses than nan
 \begin{table*}[t]
 \centering
 \footnotesize
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.450\textwidth}>{\raggedright\arraybackslash}p{0.450\textwidth}rrrrrrrr}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.140\textwidth}>{\raggedright\arraybackslash}p{0.140\textwidth}rrrrrrrr}
 \toprule
 Query & Tree & Time (ns) & Instructions & Cycles & Instructions per cycle & Branch misses & L1d misses & dTLB misses & Last-level misses \\
 \midrule
@@ -688,11 +708,21 @@ PCL's octree is slower than the skip quadtree on every query at 1,000,000 points
 
 \textbf{Setup.} PCL has an octree (\code{OctreePointCloudSearch}, version 1.14.1) and no quadtree, so the 2D points go in with z = 0 and use 4 of the 8 child slots. PCL stores float32, so we quantise coordinates to their top 24 bits, which is exact in a float. Its one tree parameter is the depth: a leaf voxel is 2\textasciicircum{}(24 \ensuremath{-} depth) wide. The automatic depth assumes an even spread, round(log4(n / 20)), which is 6 at 100,000 points and 8 at 1,000,000. PCL cannot remove one point, so our wrapper takes the point's index out of its leaf and drops the voxel when the leaf is empty; an insert is \code{addPointToCloud}. The headers are vendored in \code{backend/third\_party/pcl}. \code{scripts/run\_pcl.sh} ran 7 distributions at 100,000 and 1,000,000 points, queries at stored points and at random points, 2 seeds, under a 4 GB memory cap; \code{scripts/pcl\_table.py} prints every table.
 
-[embedded content: Mean of 2 seeds, PCL depth 8 (automatic), queries at stored points; findings 'The skip quadtree against PCL's octree']
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/pcl.pdf}
+\caption{Time per query at 1,000,000 points on uniform (left) and clustered points (right), for the skip quadtree, nanoflann and PCL's octree at its automatic depth 8 (two seeds, queries at stored points).}
+\label{fig:pcl}
+\end{figure*}
 
 On uniform points the gap is 1.2 times on small boxes and balls and 3.5 to 4.8 times on locate and on large square boxes and balls. PCL's \code{boxSearch} only tests whether a voxel overlaps the box. It has no "wholly inside" step and copies each leaf's index list, so the whole-cell shortcut that separates the quadtree from nanoflann separates it from PCL too. On clustered points the automatic depth is wrong: leaves hold thousands of points and a locate takes 38 microseconds (82 times the quadtree's), 55 on ring and 61 on zipf.
 
-[embedded content: Seed 1, queries at stored points; scripts/run\_pcl.sh part 3, scripts/pcl\_table.py]
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\columnwidth]{figures/pcldepth.pdf}
+\caption{PCL's octree on clustered points as its depth grows (1,000,000 points, seed 1). Locate improves and a box of side 0.1 gets much worse. Dashed: the skip quadtree.}
+\label{fig:pcldepth}
+\end{figure}
 
 A deeper tree repairs locate (2.0 microseconds at depth 12, still 4.3 times the quadtree's 0.47) but a box of side 0.1 grows from 1.3 to 16.7 milliseconds, against the quadtree's 61 microseconds. Ring and zipf behave the same way. Uniform points show that depth is not the whole story either:
 
@@ -742,7 +772,12 @@ box 0.1, clustered & 25,809 / 1,459 & 149,783 / 36,318 & 183,905 / 37,123 \\
 
 The erase is the slow half: 483 ns against 74 for the kd-tree at 100,000 points (6.5 times) and 944 against 192 at 1,000,000 (5 times), because nanoflann only marks the point removed. Our insert is faster (359 against 608 ns, and 683 against 915).
 
-[embedded content: Uniform points, mean of 2 seeds, from the pcl kd runs; findings 'Updates: which half is slow' and 'The skip quadtree against PCL's octree']
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/updates.pdf}
+\caption{(a) Time of one erase and one insert on uniform points, median of three seeds. (b) Time of an erase followed by an insert at 1,000,000 points, mean of two seeds.}
+\label{fig:updates}
+\end{figure*}
 
 Our insert beats nanoflann's. PCL beats both at insert, because it only appends to the cloud and to a leaf, and its erase only removes an index from a leaf.
 

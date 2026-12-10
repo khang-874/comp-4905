@@ -14,7 +14,10 @@ import matplotlib.pyplot as plt
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "paper", "figures")
 plt.rcParams.update({"font.family": "serif", "font.size": 8, "axes.linewidth": 0.6, "pdf.fonttype": 42})
-COL = {"kd": "#7f7f7f", "off": "#d98c3f", "on": "#2b6fa8"}  # one colour per series in every figure
+COL = {"kd": "#7f7f7f", "off": "#d98c3f", "on": "#2b6fa8", "pcl": "#5aa469", "v32": "#8a6bb1"}  # one colour per series
+TREE = {"sqt": COL["on"], "kd": COL["kd"], "pcl": COL["pcl"]}
+VARIANT = {"baseline": COL["kd"], "compact": COL["off"], "compact32": COL["v32"], "tower32": COL["on"]}
+WIDE = 7.0  # IEEE page width, inches
 COLW = 3.4  # IEEE column width, inches
 
 
@@ -97,8 +100,164 @@ def ref():
     fig.savefig(os.path.join(OUT, "ref.pdf"))
 
 
+def _clean(ax):
+    ax.spines[["top", "right"]].set_visible(False)
+
+
+def perlevel():
+    """sqt_bench --n 100000 --alloc arena --variant baseline,tower32 --mode breakdown (findings 'Baseline: where the
+    misses of one point location come from'): L1 misses per skip level of one locate."""
+    base = [2.09, 2.1, 2.09, 2.09, 2.05, 2.03, 1.93, 1.78, 1.54, 1.32, 0.87, 0.53, 0.24, 0.08, 0.02, 0, 0, 0, 0]
+    tower = [1.33, 1.04, 1.04, 1.03, 1.01, 0.98, 0.85, 0.76, 0.47, 0.35, 0.16, 0.07, 0.02, 0, 0, 0, 0, 0, 0]
+    fig, ax = plt.subplots(figsize=(COLW, 2.0))
+    x = range(len(base))
+    ax.plot(x, base, "o-", ms=2.5, lw=1, color=VARIANT["baseline"], label="baseline (20.75 in all)")
+    ax.plot(x, tower, "o-", ms=2.5, lw=1, color=VARIANT["tower32"], label="tower32 (9.10 in all)")
+    ax.set_xlabel("skip level (0 = all points)")
+    ax.set_ylabel("L1 misses per locate")
+    ax.set_ylim(0, 2.5)
+    _clean(ax)
+    ax.legend(frameon=False, fontsize=7, loc="upper right")
+    fig.tight_layout(pad=0.3)
+    fig.savefig(os.path.join(OUT, "perlevel.pdf"))
+
+
+def simulated():
+    """findings 'Compact32 and tower32': simulated L1 / last-level misses per locate, uniform points."""
+    l1 = {"baseline": (20.75, 29.21), "compact": (14.33, 20.41), "compact32": (11.49, 16.50), "tower32": (9.10, 13.16)}
+    ll = {"baseline": (4.79, 13.28), "compact": (2.78, 8.71), "compact32": (1.80, 6.72), "tower32": (1.74, 5.41)}
+    fig, axs = plt.subplots(1, 2, figsize=(COLW, 2.0))
+    for ax, data, title in [(axs[0], l1, "L1 misses"), (axs[1], ll, "last-level misses")]:
+        w = 0.2
+        for k, (name, vals) in enumerate(data.items()):
+            ax.bar([i + (k - 1.5) * w for i in range(2)], vals, w, color=VARIANT[name], label=name, linewidth=0)
+        ax.set_xticks(range(2), ["100,000", "1,000,000"])
+        ax.set_xlabel("points")
+        ax.set_title(title, fontsize=8)
+        _clean(ax)
+    axs[0].set_ylabel("misses per locate")
+    axs[1].legend(frameon=False, fontsize=6, loc="upper left")
+    fig.tight_layout(pad=0.3)
+    fig.savefig(os.path.join(OUT, "simulated.pdf"))
+
+
+def hardware():
+    """findings 'Step 5, hardware': tower32 against baseline on locate, percent fewer L1 misses and percent less time."""
+    sets = ["uniform\n100k", "uniform\n1M", "GeoNames\n1M", "taxi\n1M"]
+    sim, meas, time = [56, 55, 53, 53], [45, 49, 46, 47], [21, 41, 38, 38]
+    fig, ax = plt.subplots(figsize=(COLW, 2.0))
+    w = 0.26
+    for k, (name, vals, c) in enumerate([("L1 misses, simulated", sim, COL["off"]), ("L1 misses, measured", meas, COL["v32"]),
+                                         ("time", time, COL["on"])]):
+        ax.bar([i + (k - 1) * w for i in range(4)], vals, w, label=name, color=c, linewidth=0)
+    ax.set_xticks(range(4), sets)
+    ax.set_ylabel("percent less than baseline")
+    ax.set_ylim(0, 80)
+    _clean(ax)
+    ax.legend(frameon=False, fontsize=6.5, loc="upper left", ncol=3, columnspacing=0.8, handlelength=1)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(os.path.join(OUT, "hardware.pdf"))
+
+
+def kdratio():
+    """Time of the quadtree's box query divided by nanoflann's, 1,000,000 points, leaf 20, two seeds (the values the
+    text of the kd comparison gives; pcl_table.py reproduces them)."""
+    names = ["side 0.01", "side 0.1", "thin box\n(aspect 100)"]
+    uniform, clustered = [1.19, 0.35, 0.92], [0.43, 0.04, 0.31]
+    fig, ax = plt.subplots(figsize=(COLW, 2.0))
+    w = 0.34
+    ax.bar([i - w / 2 for i in range(3)], uniform, w, color=COL["off"], label="uniform", linewidth=0)
+    ax.bar([i + w / 2 for i in range(3)], clustered, w, color=COL["on"], label="clustered", linewidth=0)
+    ax.axhline(1, color="k", lw=0.6, ls="--")
+    ax.set_yscale("log")
+    ax.set_ylim(0.02, 12)
+    ax.set_xticks(range(3), names)
+    ax.set_ylabel("quadtree time / kd-tree time")
+    ax.text(2.45, 1.1, "kd-tree faster above", fontsize=6, ha="right", va="bottom")
+    _clean(ax)
+    ax.legend(frameon=False, fontsize=7, loc="upper left", ncol=2)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(os.path.join(OUT, "kdratio.pdf"))
+
+
+def pcl():
+    """findings 'The skip quadtree against PCL's octree' (scripts/pcl_table.py): ns per query, 1,000,000 points,
+    PCL at its automatic depth 8, mean of 2 seeds, queries at stored points. Order: sqt, kd, pcl."""
+    q = ["locate", "nearest", "box 0.01", "box 0.1", "ball 0.01"]
+    data = {"uniform": [(446, 453, 1903), (848, 453, 1895), (4112, 3434, 5109), (48816, 142420, 236319),
+                        (4597, 2844, 5808)],
+            "clustered": [(463, 498, 38259), (941, 500, 38098), (32263, 74634, 104184), (54087, 1245903, 1190426),
+                          (37744, 55205, 112147)]}
+    fig, axs = plt.subplots(1, 2, figsize=(WIDE, 2.2), sharey=True)
+    w = 0.26
+    for ax, (name, rows) in zip(axs, data.items()):
+        for k, (lab, key) in enumerate([("skip quadtree", "sqt"), ("nanoflann", "kd"), ("PCL octree", "pcl")]):
+            ax.bar([i + (k - 1) * w for i in range(5)], [r[k] for r in rows], w, color=TREE[key], label=lab, linewidth=0)
+        ax.set_yscale("log")
+        ax.set_xticks(range(5), q)
+        ax.set_title(name, fontsize=8)
+        _clean(ax)
+    axs[0].set_ylabel("ns per query")
+    axs[0].legend(frameon=False, fontsize=7, loc="upper left")
+    fig.tight_layout(pad=0.3)
+    fig.savefig(os.path.join(OUT, "pcl.pdf"))
+
+
+def pcldepth():
+    """scripts/pcl_table.py, 'PCL depth on clustered ...', seed 1: PCL's locate and box 0.1 on clustered points as the
+    depth grows; dashed: the skip quadtree from the same run."""
+    d = [8, 10, 12, 14]
+    locate, box = [38620, 3575, 2028, 2086], [1313565, 1975163, 7649446, 16654475]
+    fig, axs = plt.subplots(1, 2, figsize=(COLW, 2.0))
+    for ax, vals, ref, title in [(axs[0], locate, 473, "locate"), (axs[1], box, 61414, "box of side 0.1")]:
+        ax.plot(d, vals, "o-", ms=3, lw=1, color=COL["pcl"], label="PCL")
+        ax.axhline(ref, color=COL["on"], lw=1, ls="--", label="skip quadtree")
+        ax.set_yscale("log")
+        ax.set_xticks(d)
+        ax.set_xlabel("PCL depth")
+        ax.set_title(title, fontsize=8)
+        _clean(ax)
+    axs[0].set_ylabel("ns per query")
+    axs[0].legend(frameon=False, fontsize=6.5, loc="upper right")
+    fig.tight_layout(pad=0.3)
+    fig.savefig(os.path.join(OUT, "pcldepth.pdf"))
+
+
+def updates():
+    """(a) findings 'Updates: which half is slow' (median of three seeds, uniform): ns per erase and per insert.
+    (b) scripts/pcl_table.py: ns per erase + insert pair, 1,000,000 points, mean of two seeds."""
+    fig, axs = plt.subplots(1, 2, figsize=(WIDE, 2.0), gridspec_kw={"width_ratios": [1, 1]})
+    a, b = axs
+    labels = ["erase\n100k", "insert\n100k", "erase\n1M", "insert\n1M"]
+    sqt, kd = [483, 359, 944, 683], [74, 608, 192, 915]
+    w = 0.34
+    a.bar([i - w / 2 for i in range(4)], sqt, w, color=TREE["sqt"], label="skip quadtree", linewidth=0)
+    a.bar([i + w / 2 for i in range(4)], kd, w, color=TREE["kd"], label="nanoflann", linewidth=0)
+    a.set_xticks(range(4), labels); a.set_ylabel("ns per call"); a.set_title("(a) uniform points", fontsize=8)
+    a.set_ylim(0, 1150)
+    a.legend(frameon=False, fontsize=7, loc="upper left")
+    pair = {"uniform": (799, 572, 258), "clustered": (839, 616, 508)}
+    for k, (lab, key) in enumerate([("skip quadtree", "sqt"), ("nanoflann", "kd"), ("PCL octree", "pcl")]):
+        b.bar([i + (k - 1) * 0.26 for i in range(2)], [pair[n][k] for n in pair], 0.26, color=TREE[key], label=lab,
+              linewidth=0)
+    b.set_xticks(range(2), list(pair)); b.set_ylabel("ns per erase + insert pair")
+    b.set_title("(b) 1,000,000 points", fontsize=8)
+    b.set_ylim(0, 1150)
+    b.legend(frameon=False, fontsize=7, loc="upper center", ncol=3, columnspacing=0.8, handlelength=1)
+    _clean(a); _clean(b)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(os.path.join(OUT, "updates.pdf"))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     shortcut()
     morton()
     ref()
+    perlevel()
+    simulated()
+    hardware()
+    kdratio()
+    pcl()
+    pcldepth()
+    updates()
