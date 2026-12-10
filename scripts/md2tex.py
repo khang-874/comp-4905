@@ -117,10 +117,26 @@ def table(rows):
         lines[2:3] = [r"\resizebox{\textwidth}{!}{%", r"\begin{tabular}{" + spec + "}"]
         lines[-2:] = [r"\end{tabular}}", r"\end{center}"]
         lines.insert(2, "")  # keep \scriptsize out of the way of resizebox
+    if BODY_MODE:  # two-column paper: a full-width float; text columns wrap, numeric ones stay narrow
+        ntext = spec.count("l")
+        w = f"{0.9 / max(ntext, 1):.3f}" if ntext else "0.2"
+        cols = "".join(r">{\raggedright\arraybackslash}p{" + w + r"\textwidth}" if c == "l" else "r" for c in spec)
+        if ntext == ncol and ncol <= 3:
+            cols = "".join(r">{\raggedright\arraybackslash}p{" + f"{0.9 / ncol:.3f}" + r"\textwidth}" for _ in spec)
+        if ntext <= 1:  # mostly numbers: fits as is, scaled down if needed
+            return "\n".join([r"\begin{table*}[t]", r"\centering", r"\scriptsize", r"\resizebox{\textwidth}{!}{%",
+                              r"\begin{tabular}{" + spec + "}", r"\toprule", fmt(head), r"\midrule"]
+                             + [fmt(r) for r in body] + [r"\bottomrule", r"\end{tabular}}", r"\end{table*}"])
+        return "\n".join([r"\begin{table*}[t]", r"\centering", r"\footnotesize", r"\begin{tabular}{" + cols + "}",
+                          r"\toprule", fmt(head), r"\midrule"] + [fmt(r) for r in body]
+                         + [r"\bottomrule", r"\end{tabular}", r"\end{table*}"])
     return "\n".join(lines)
 
 
-def convert(md):
+BODY_MODE = False
+
+
+def convert(md, body_only=False):
     lines = md.splitlines()
     out, i, title = [], 0, None
     list_stack = []  # (indent, env)
@@ -204,6 +220,8 @@ def convert(md):
             para.append(ln)
         i += 1
     flush(); close_lists()
+    if body_only:
+        return "\n".join(out) + "\n"
     head = PREAMBLE + "\\title{" + inline(title or "Report") + "}\n\\author{}\n\\date{}\n"
     return head + "\\begin{document}\n\\maketitle\n\n" + "\n".join(out) + "\n\\end{document}\n"
 
@@ -212,8 +230,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("markdown")
     ap.add_argument("-o", "--output", default="-")
+    ap.add_argument("--body", action="store_true", help="only the sections, no preamble or title (for paper/main.tex)")
     a = ap.parse_args()
-    tex = convert(open(a.markdown, encoding="utf-8").read())
+    global BODY_MODE
+    BODY_MODE = a.body
+    tex = convert(open(a.markdown, encoding="utf-8").read(), body_only=a.body)
     if a.output == "-":
         sys.stdout.write(tex)
     else:

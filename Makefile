@@ -3,7 +3,7 @@ BUILD ?= build
 PORT  ?= 8080
 HOST  ?= 127.0.0.1
 
-.PHONY: help build test check-docs serve web web-build e2e bench fmt clean
+.PHONY: help build test check-docs serve web web-build e2e bench fmt clean paper paper-watch
 
 help:
 	@echo "make build      compile the C++ backend into $(BUILD)/"
@@ -23,6 +23,12 @@ build:
 test: build check-docs
 	ctest --test-dir $(BUILD) --output-on-failure
 	cd frontend && npm install --silent && npm run check
+
+paper:
+	cd paper && latexmk -pdf main.tex
+
+paper-watch:
+	cd paper && latexmk -pdf -pvc main.tex
 
 check-docs:
 	python3 scripts/check_results.py

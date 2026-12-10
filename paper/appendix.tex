@@ -1,0 +1,106 @@
+The page has five tabs: Quadtree, Octree, Memory, Compare variants and Compare with libraries. The Quadtree, Octree and Memory tabs each have a controls column on the left; on the Quadtree tab an arrow button at the top right of the node panel collapses that panel. The tab is kept in the URL (\code{\#quadtree}, \code{\#tree3}, \code{\#memory}, \code{\#results}, \code{\#kd}); the older links \code{\#explore}, \code{\#layout}, \code{\#curves} and \code{\#compare} open the nearest tab.
+
+\textbf{Quadtree} (\code{\#quadtree}) looks at one tree and one operation at a time.
+
+\begin{enumerate}
+\item \emph{1 Tree:} choose the Points (a slider from 500 to 10,000 in steps of 500) and the Distribution, then press \textbf{Build tree}. The tree is always tower32 on arena memory with seed 1: the shape of the tree is the same in every variant, and the layouts are compared in the Memory and Compare variants tabs.
+\item \emph{2 Query:} pick one operation (locate, insert, delete, approximate range as box or ball, approximate nearest neighbour), where it happens (x and y on one row), and for the approximate ones epsilon and the range side, then press \textbf{Run query}.
+\item \emph{3 The operation:} what the operation does in words, then this run's numbers (the query point, the result, the accesses, the skip levels read, the misses) and a step slider that goes through its accesses one by one. Each shows the node, its skip level, its address and which cache level served it.
+\item The main view is the skip quadtree itself: one skip level at a time as a flat quadtree on a canvas, labelled with the level and its numbers of internal nodes and points; a strip of pictures of the levels; and a side panel that shows the quadtree of the shown level as a node diagram or a list (the "Tree view" dropdown). Misses colour the cells, and the selected operation fills the cells it has read up to the Step slider, with the cell of the current step outlined, as in the Octree tab. Hovering or selecting a node in the panel lights its cell on the canvas. Clicking the empty background of the diagram clears the selection.
+\item Both side panels can be collapsed. (The cache model and machine details of this tab's controls were removed on 2026-12-08, and the memory map and "Address over time" on 2026-11-26.)
+\end{enumerate}
+\textbf{Octree} (\code{\#tree3}) shows a small 3D tree, laid out like the Quadtree tab. Choose the points (the same slider), the distribution, the query (locate, nearest neighbour, range) and where it is (x, y and z on one row), then press \textbf{Load}. The picture shows one skip level at a time: the points and cells of that level, with the cells the query reads on that level filled in orange and the query point in blue. A strip of the levels, labelled with the level's internal nodes and points, and a node diagram or list of the shown level sit beside it. The tree is always tower32; the tab does not report cache lines. It needs WebGL.
+
+\textbf{Memory} (\code{\#memory}) compares the memory layout of the baseline with tower32 or compact32 for the same tree and query. Choose the points (up to 1,000), the distribution, the seed, the layout to compare with, the baseline's node placement (arena, malloc, scatter) and the query (x and y on one row), then press \textbf{Load}. A table beside the two pictures gives the cache lines in the tree, the lines the query reads, the missed ones and the moves over 4 KiB. Each canvas cell is one cache line, coloured by the skip level of its nodes, and the stripes in it are the nodes in the line; the lines the query reads are outlined, in order. Scroll to zoom, drag to pan, double-click to fit. Load builds both trees on the server and rebuilds the Quadtree tab's tree afterwards.
+
+\textbf{Compare variants} (\code{\#results}) puts our tree variants side by side over many runs.
+
+\begin{enumerate}
+\item The sweep form runs experiments from the page: point counts, \textbf{Dimension} (2D also measures hardware counters; 3D is simulated only), variants, operations, distributions, node placement, ideal B and M and seeds. Press \textbf{Run sweep}. Large point counts with counters take about a minute each.
+\item \emph{Result sets} lists the saved files in \code{results/} and this session's sweeps. Tick the ones to overlay. Series from different hosts carry the host name.
+\item The card's dropdown picks the view: a metric against n (misses, time, counters), where the misses are by skip level, locate cost as the tree is updated, or the update-and-query workload.
+\end{enumerate}
+\textbf{Compare with libraries} (\code{\#kd}) is the comparison with nanoflann's kd-tree and PCL's octree.
+
+\begin{enumerate}
+\item The runner has three steps. \textbf{Data:} generated points (2D or 3D) or one of "My data sets", where a CSV file of two or three columns can be uploaded. \textbf{Trees:} kd leaf size, seeds and whether PCL's octree runs too (its depth is automatic or a number up to 16). \textbf{Run:} a name for the run and the \textbf{Run comparison} button. Point counts, distributions and queries (at stored points or uniform) are chosen in the first steps.
+\item The bar chart shows the quadtree's time divided by the kd-tree's for each query kind; below 1 means ours is faster. Where PCL ran, a second amber bar gives PCL's time divided by the kd-tree's, and the "drawn against the kd-tree" menu shows the quadtree, PCL or both. The "result set" dropdown lists every comparison saved in \code{results/}.
+\item The quadtree wins from about 1,000,000 points, on clustered sets and on boxes of side 0.1; the default of 100,000 uniform points is where the kd-tree looks best. Runs are slow at that size and up: 2,000,000 points took 104 s on uniform points and 655 s on clustered ones, and the server answers nothing else meanwhile. One run needs about 1.3 GB at 2,000,000 points, and PCL at depth 16 on 1,000,000 points 1.9 GB.
+\end{enumerate}
+\subsection{Experiments from the command line}
+
+\code{build/sqt\_bench --help} lists every option. The scripts used for the report:
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.450\textwidth}>{\raggedright\arraybackslash}p{0.450\textwidth}}
+\toprule
+What & Command \\
+\midrule
+simulated and measured misses for the four layouts & \code{scripts/run\_step5\_hw.sh 2} \\
+simulated miss sweeps on five distributions and 3D & \code{scripts/run\_step5\_sweeps.sh} \\
+update split, shortcut on and off & \code{scripts/run\_step1.sh 2}, \code{scripts/run\_step2.sh} \\
+applications on GeoNames and taxi & \code{scripts/run\_step3.sh}, \code{scripts/run\_step3b.sh} \\
+tombstone & \code{scripts/run\_tombstone.sh} \\
+any one run & \code{build/sqt\_bench --mode both --dist uniform --n 100000 --variant tower32 --alloc arena --op locate --pin 2} \\
+quadtree, kd-tree and PCL octree & scripts/run\_pcl.sh \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Each command writes one \code{results/\textless{}host\textgreater{}-\textless{}time\textgreater{}.json}. Pin to one CPU, keep the machine quiet, cap memory with \code{ulimit -v}, size range boxes to the data, and wait a second between commands. Add a row to \code{docs/results-index.md} for every new family of files; \code{make check-docs} fails otherwise.
+
+\subsection{Reading a result}
+
+\begin{itemize}
+\item "L1 sim" and "LLC sim" are simulated misses per operation; "L1 hw" and "LLC hw" are counter values from the untraced tree. "n/a" means the counter could not be read; it is never zero.
+\item Times are wall-clock nanoseconds per operation (median of the repeats). Trust ratios between rows of one run more than absolute values.
+\item A label ending in "seed N" belongs to one seed; the pages group the seeds of a set and average them.
+\end{itemize}
+\section{Use of AI in this project}
+
+This project used AI throughout, to build quickly and to iterate through many different approaches. The assistant was Claude Code (Anthropic); 134 of the repository's 149 commits carry its Co-Authored-By line (counted 2026-12-01). It helped to create the tools (the benchmark runner, the web app and its views), to implement the algorithms (the five tree variants, the one-pass build, the whole-cell shortcut, the tombstone variant) and to suggest what to try next. It did not decide what the project is about. That stayed with me.
+
+\textbf{It needs supervision, on the direction and on how things look.} An assistant tends to optimize for the task in front of it and not for the longer aim. Over a long session it also loses context, and then it can start doing something different from what we set out to study. Good guard rails and good tools are what keep this under control, and they matter more than any single prompt.
+
+\textbf{An example of direction (2026-11-03).} Our first range query used the skip levels once, to find the smallest cell that contains the query, and then walked level 0 like an ordinary quadtree. That is simpler to write and to keep identical across four trees, but it is not the paper's search, and the skip levels are what the paper is about. When I asked the assistant to check the implementation against the paper, it reported the difference and offered to leave it as it was. I did not accept that. I asked for the paper's search, with the box query kept as an extra, and then for it to be ported to every variant. The excerpt below is lightly corrected for typos and shortened.
+
+\begin{quote}
+\textbf{Me:} You also said in the limitations about the simplified queries. How simplified is that? Could you check with the paper and make sure that the implementation matches the paper? Otherwise it will differ from the original paper. Furthermore, if we decide to detach from that, explain why we did so, what the benefit is and what the trade-off is.  \textbf{Assistant:} Range query: ours differs. [...] Ours uses the skip levels only to find the smallest cell containing the box, then walks level 0 directly. [...] The alternative is to implement the paper's range query in the baseline and in all three variants. That is a lot of extra work, and I'd only do it if your supervisor wants it.  \textbf{Me:} Could we implement the paper's query region of a range query instead? In essence follow the paper's ring query. Create a new method, still keep the current axis-aligned box as an extra, right? Does that sound good?  \textbf{Me (35 minutes later):} Could you try porting the paper's search to the variants, since we want to see how it performs as well, right?
+\end{quote}
+
+The paper's critical-square search is now in the baseline and in the three compact variants, and the findings compare it with the simple walk. At these sizes it reads more nodes than the simple walk (1.1 to 2.2 times as many accesses in the first measurement), which is a result in itself, and one we would not have without insisting on it.
+
+\textbf{Guard rails.} They are written down in \code{AGENTS.md}, which the assistant reads at the start of each session, and most of them are enforced by the code and not only stated:
+
+\begin{itemize}
+\item \emph{The tracer cannot be bypassed.} Node fields are private and every access goes through one wrapper that reports it, so an untraced read does not compile.
+\item \emph{Tests.} Every operation of every variant is compared with a brute-force set on all distributions, in 2D and 3D, with the tree's invariants checked, and under the address and undefined-behaviour sanitizers.
+\item \emph{Measurement rules.} Hardware counters come only from the untraced Release build; a counter that cannot be read is reported as missing, never as zero; no machine-specific compiler flags.
+\item \emph{Records.} Every decision is an entry in \code{docs/decisions.md} with its reason and evidence, every finding names the command and result files behind it, and \code{make check-docs} fails when a result file is not in the index.
+\item \emph{Switches that test an explanation.} With \code{--shortcut off}, a claim of the form "this is due to the shortcut" is one run with it on and one with it off, on the same data.
+\item \emph{Rules added after failures.} A benchmark run without a memory cap got the whole assistant session killed (2026-11-23), and the \code{--n} option was ignored for CSV input, so four result files labelled 100,000 and 1,000,000 points held 2,000,000. Both are now rules in \code{AGENTS.md}.
+\item \emph{Unattended work.} On 2026-11-22 several agents worked on separate branches while I was away. They left a handoff file (\code{docs/handoff-2026-11-22.md}) that lists what to check and what went wrong, and nothing reached \code{main} before I had read it.
+\end{itemize}
+The checks also caught the assistant's own mistakes. The rule that decides when the whole-cell shortcut fires passed every test on generated data, but it never fired on the NYC taxi data: the windows tied the kd-tree where the GeoNames windows won by 3 times. A real data set exposed a bug that generated data could not (section 3.3).
+
+\textbf{How the work changed.} At the start most of the effort went into implementation. With the assistant doing much of that, the effort moved to the questions that matter more: what to measure, whether a result is real, and what it means. The visualisation tools were part of this. Watching a query move through the skip levels, and seeing how the nodes sit in cache lines, helped me understand the algorithm.
+
+\textbf{The interface still needs a human eye.} The assistant produced working screens quickly, but not always readable ones. The tools had to be tuned so that they show the information correctly, without clutter and without confusing the reader. Some examples:
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}}
+\toprule
+First version & Changed to & Why & Commits \\
+\midrule
+box side 0.1, aspect 1 & box 10\% \ensuremath{\times} 10\% · area 1\% & A side of 0.1 is easy to read as a tenth of the area; it is a tenth of the width, which is 1\% of the area. & ee5f7ac, 987e4b5 \\
+two bars called "nearest neighbour" & the second is "nearest neighbour after updates" & Two bars with one name. & a019039, a3d4806 \\
+labels with width, area and aspect & shortened & They overflowed the axis. & 987e4b5 \\
+a memory map, Address over time, and a layout view coloured by skip level & one layout view, plain by default, at most 1,000 points & Two pictures of one thing, too busy; past about a thousand points the cache-line cells are too small to tell apart. & decision 2026-11-26 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
