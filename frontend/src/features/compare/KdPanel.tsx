@@ -110,7 +110,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
               </div>
               <KdViewControls options={options} view={{ ...view, layout }} onView={(p) => setWant({ ...view, ...p })} />
               <div className="mt-1.5 mb-1 text-xs text-muted-foreground">
-                {TITLE[metric]} of each structure, from the same queries on the same points; shorter is faster. The axis
+                {TITLE[metric]} of each structure, from the same queries on the same points; lower is better. The axis
                 is logarithmic: one gridline is ten times
                 {metric === "time" ? "" : " (a counter that is n/a for a structure leaves its bar out)"}. The skip
                 quadtree is tower32, built in one pass, exact answers; the kd-tree is nanoflann as shipped, only its
@@ -154,119 +154,129 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                       )}
                     </Note>
                   )}
-                  <ChartContainer
-                    config={config}
-                    className="aspect-auto w-full"
-                    style={{ height: 34 + data.length * (8 + drawn.length * 11) }}
-                    aria-label="Time per operation of each structure, per query"
-                  >
-                    <BarChart
-                      data={data}
-                      layout="vertical"
-                      margin={{ left: 0, right: 16, top: 4, bottom: 4 }}
-                      barCategoryGap={4}
-                      barGap={1}
+                  {/* Columns, one group per query (and size, distribution); wider than the panel scrolls sideways. */}
+                  <div className="overflow-x-auto">
+                    <ChartContainer
+                      config={config}
+                      className="aspect-auto min-w-full"
+                      style={{ height: 340, width: 70 + data.length * Math.max(110, 16 + drawn.length * 14) }}
+                      aria-label="Time per operation of each structure, per query"
                     >
-                      <CartesianGrid horizontal={false} stroke={GRID} />
-                      <XAxis
-                        type="number"
-                        scale="log"
-                        domain={[ticks[0], ticks[ticks.length - 1]]}
-                        ticks={ticks}
-                        allowDataOverflow
-                        tickFormatter={(v) => fmtMetric(metric, v)}
-                        tick={tick}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <YAxis
-                        type="category"
-                        dataKey="id"
-                        width={200}
-                        tick={({
-                          x: tx,
-                          y,
-                          payload,
-                        }: {
-                          x?: number | string;
-                          y?: number | string;
-                          payload?: { value: string };
-                        }) => {
-                          const x = Number(tx);
-                          const c = data.find((d) => d.id === payload?.value);
-                          return (
-                            <text x={x - 4} y={Number(y)} textAnchor="end" {...tick}>
-                              <tspan x={x - 4} dy="-0.15em">
-                                {c?.label}
-                              </tspan>
-                              <tspan x={x - 4} dy="1.25em" fontSize={10} opacity={0.75}>
-                                {c ? subLabel(c) : ""}
-                              </tspan>
-                            </text>
-                          );
-                        }}
-                        tickLine={false}
-                        axisLine={false}
-                        interval={0}
-                      />
-                      <ChartTooltip
-                        isAnimationActive={false}
-                        cursor={{ fill: GRID, opacity: 0.4 }}
-                        content={
-                          <ChartTooltipContent
-                            hideIndicator
-                            labelFormatter={(_, p) => {
-                              const c = p?.[0]?.payload as KdBar | undefined;
-                              return c && `${c.label} · ${fmtN(c.n)} · ${c.dist}`;
-                            }}
-                            // Called once per bar under the pointer: each call writes its own structure's line, and
-                            // the last one adds the counts.
-                            formatter={(_, __, item) => {
-                              const c = item.payload as KdBar;
-                              const st = drawn.find((x) => x.key === item.dataKey);
-                              const v = st && c[st.key];
-                              if (!st || v === undefined) return null;
-                              const present = drawn.filter((x) => c[x.key] !== undefined);
-                              const absent = drawn.filter((x) => c[x.key] === undefined);
-                              const last = present[present.length - 1]?.key === st.key;
-                              return (
-                                <div className="grid w-full gap-0.5 tabular-nums">
-                                  <div className="flex items-center gap-1.5">
-                                    <span
-                                      className="size-2.5 shrink-0 rounded-[2px]"
-                                      style={{ background: st.color }}
-                                    />
-                                    <span>
-                                      {st.label} <b>{fmtMetric(metric, v)}</b>
-                                      {st.key !== "kd" && c.kd !== undefined && c.kd > 0 && (
-                                        <> ({(v / c.kd).toFixed(2)}× the kd-tree)</>
-                                      )}
-                                    </span>
-                                  </div>
-                                  {last && (
-                                    <div className="text-muted-foreground">
-                                      {absent.length > 0 && <>n/a: {absent.map((x) => x.label).join(", ")} · </>}
-                                      {c.queries !== undefined && countLabel({ group: c.group, queries: c.queries })}
-                                      {c.results !== undefined && <> · {fmt(c.results)} results</>}
-                                      {c.runs > 1 && (
-                                        <>
-                                          {" "}
-                                          · {view.aggregate} of {c.runs} runs
-                                        </>
-                                      )}
+                      <BarChart
+                        data={data}
+                        margin={{ left: 0, right: 8, top: 8, bottom: 4 }}
+                        barCategoryGap={8}
+                        barGap={1}
+                      >
+                        <CartesianGrid vertical={false} stroke={GRID} />
+                        <YAxis
+                          type="number"
+                          scale="log"
+                          domain={[ticks[0], ticks[ticks.length - 1]]}
+                          ticks={ticks}
+                          allowDataOverflow
+                          tickFormatter={(v) => fmtMetric(metric, v)}
+                          tick={tick}
+                          tickLine={false}
+                          axisLine={false}
+                          width={62}
+                        />
+                        <XAxis
+                          type="category"
+                          dataKey="id"
+                          height={52}
+                          tick={({
+                            x: tx,
+                            y,
+                            payload,
+                          }: {
+                            x?: number | string;
+                            y?: number | string;
+                            payload?: { value: string };
+                          }) => {
+                            const x = Number(tx);
+                            const c = data.find((d) => d.id === payload?.value);
+                            // "box 10% × 10% · area 1%" on two lines, then the size and distribution (or the count)
+                            const [head, tail] = (c?.label ?? "").split(" · ");
+                            return (
+                              <text x={x} y={Number(y) + 4} textAnchor="middle" {...tick}>
+                                <tspan x={x} dy="0.71em">
+                                  {head}
+                                </tspan>
+                                {tail && (
+                                  <tspan x={x} dy="1.2em">
+                                    {tail}
+                                  </tspan>
+                                )}
+                                <tspan x={x} dy="1.25em" fontSize={10} opacity={0.75}>
+                                  {c ? subLabel(c) : ""}
+                                </tspan>
+                              </text>
+                            );
+                          }}
+                          tickLine={false}
+                          axisLine={false}
+                          interval={0}
+                        />
+                        <ChartTooltip
+                          isAnimationActive={false}
+                          cursor={{ fill: GRID, opacity: 0.4 }}
+                          content={
+                            <ChartTooltipContent
+                              hideIndicator
+                              labelFormatter={(_, p) => {
+                                const c = p?.[0]?.payload as KdBar | undefined;
+                                return c && `${c.label} · ${fmtN(c.n)} · ${c.dist}`;
+                              }}
+                              // Called once per bar under the pointer: each call writes its own structure's line, and
+                              // the last one adds the counts.
+                              formatter={(_, __, item) => {
+                                const c = item.payload as KdBar;
+                                const st = drawn.find((x) => x.key === item.dataKey);
+                                const v = st && c[st.key];
+                                if (!st || v === undefined) return null;
+                                const present = drawn.filter((x) => c[x.key] !== undefined);
+                                const absent = drawn.filter((x) => c[x.key] === undefined);
+                                const last = present[present.length - 1]?.key === st.key;
+                                return (
+                                  <div className="grid w-full gap-0.5 tabular-nums">
+                                    <div className="flex items-center gap-1.5">
+                                      <span
+                                        className="size-2.5 shrink-0 rounded-[2px]"
+                                        style={{ background: st.color }}
+                                      />
+                                      <span>
+                                        {st.label} <b>{fmtMetric(metric, v)}</b>
+                                        {st.key !== "kd" && c.kd !== undefined && c.kd > 0 && (
+                                          <> ({(v / c.kd).toFixed(2)}× the kd-tree)</>
+                                        )}
+                                      </span>
                                     </div>
-                                  )}
-                                </div>
-                              );
-                            }}
-                          />
-                        }
-                      />
-                      {drawn.map((st) => (
-                        <Bar key={st.key} dataKey={st.key} isAnimationActive={false} barSize={9} fill={st.color} />
-                      ))}
-                    </BarChart>
-                  </ChartContainer>
+                                    {last && (
+                                      <div className="text-muted-foreground">
+                                        {absent.length > 0 && <>n/a: {absent.map((x) => x.label).join(", ")} · </>}
+                                        {c.queries !== undefined && countLabel({ group: c.group, queries: c.queries })}
+                                        {c.results !== undefined && <> · {fmt(c.results)} results</>}
+                                        {c.runs > 1 && (
+                                          <>
+                                            {" "}
+                                            · {view.aggregate} of {c.runs} runs
+                                          </>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }}
+                            />
+                          }
+                        />
+                        {drawn.map((st) => (
+                          <Bar key={st.key} dataKey={st.key} isAnimationActive={false} barSize={11} fill={st.color} />
+                        ))}
+                      </BarChart>
+                    </ChartContainer>
+                  </div>
                   <Legend className="pt-1" items={drawn.map((st) => ({ color: st.color, label: st.label }))} />
                 </>
               )}

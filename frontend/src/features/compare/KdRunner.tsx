@@ -185,35 +185,6 @@ export function KdRunner(props: {
 
   return (
     <div className="flex flex-col gap-3 text-xs">
-      <div className="flex flex-col">
-        <Row label="Paper figure">
-          <Choice
-            value={figureId}
-            onChange={choosePaper}
-            options={[["none", "none"], ...KD_FIGURES.map((f): [string, string] => [f.id, f.title])]}
-            className="w-full"
-          />
-        </Row>
-        {figure && (
-          <>
-            <Note className="mt-0">
-              {figure.caption}
-              {dropNote && ` ${dropNote}`}
-            </Note>
-            {props.sets.includes(figureSet(figure)) && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="mt-1 self-start"
-                disabled={busy}
-                onClick={() => props.onShow(figureSet(figure), figure.view)}
-              >
-                Show the last run
-              </Button>
-            )}
-          </>
-        )}
-      </div>
       <Step n={1} title="Data">
         <KdDataStep
           source={source}
@@ -318,6 +289,36 @@ export function KdRunner(props: {
           </Note>
         </div>
       </Step>
+      {/* At the end: choosing a figure fills the three steps above with the paper's settings. */}
+      <div className="flex flex-col border-t pt-3">
+        <Row label="Paper figure">
+          <Choice
+            value={figureId}
+            onChange={choosePaper}
+            options={[["none", "none"], ...KD_FIGURES.map((f): [string, string] => [f.id, f.title])]}
+            className="w-full"
+          />
+        </Row>
+        {figure && (
+          <>
+            <Note className="mt-0">
+              {figure.caption}
+              {dropNote && ` ${dropNote}`}
+            </Note>
+            {props.sets.includes(figureSet(figure)) && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-1 self-start"
+                disabled={busy}
+                onClick={() => props.onShow(figureSet(figure), figure.view)}
+              >
+                Show the last run
+              </Button>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
