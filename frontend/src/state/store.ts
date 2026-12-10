@@ -173,7 +173,7 @@ export const useStore = create<State>()((set, get) => ({
       const trace = await api.op({ op, point: [x, y], eps, range_frac });
       const tree = trace.tree_version !== get().tree?.tree_version ? withRows(await api.tree()) : {};
       // The old simulation describes the old trace, so it goes with it.
-      set({ ...tree, trace, sim: null, selectedOp: 0, step: -1 });
+      set({ ...tree, trace, sim: null, ...firstStep(trace, get().tree, get().nodeRow, 0, tree), selectedOp: 0 });
       await get().simulate();
       set({
         status:
@@ -195,7 +195,9 @@ export const useStore = create<State>()((set, get) => ({
 
   selectOp(index) {
     const max = (get().trace?.ops.length ?? 1) - 1;
-    set({ selectedOp: Math.min(Math.max(0, index || 0), max), step: -1 });
+    const { trace, tree, nodeRow } = get();
+    const selectedOp = Math.min(Math.max(0, index || 0), max);
+    set(firstStep(trace, tree, nodeRow, selectedOp));
   },
 
   // Dragging Step to a node on another skip level shows that level.
@@ -224,6 +226,23 @@ export const useStore = create<State>()((set, get) => ({
   setSideView: (sideView) => set({ sideView }),
   setSideOpen: (sideOpen) => set({ sideOpen }),
 }));
+
+// A new operation opens on its first access, and the view goes to that node's skip level, so the step shown and the
+// picture agree. (`fresh` holds a tree just fetched with the trace, not yet in the store.)
+function firstStep(
+  trace: OpResponse | null,
+  stored: TreeDump | null,
+  storedRows: Map<number, number>,
+  selectedOp: number,
+  fresh: Partial<Pick<State, "tree" | "nodeRow">> = {},
+): Pick<State, "selectedOp" | "step"> & Partial<Pick<State, "viewLevel">> {
+  const tree = fresh.tree ?? stored;
+  const nodeRow = fresh.nodeRow ?? storedRows;
+  const op = trace?.ops[selectedOp];
+  if (!trace || !tree || !op || op.count === 0) return { selectedOp, step: -1 };
+  const row = nodeRow.get(trace.events.node[op.first]);
+  return row === undefined ? { selectedOp, step: 0 } : { selectedOp, step: 0, viewLevel: tree.level[row] };
+}
 
 // Absolute index of the stepped event, or -1.
 export function currentEvent(s: Pick<State, "trace" | "selectedOp" | "step">): number {

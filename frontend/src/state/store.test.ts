@@ -87,8 +87,8 @@ describe("store", () => {
     useStore.getState().setStep(1);
     expect(currentEvent(useStore.getState())).toBe(9);
     await useStore.getState().run();
-    expect([useStore.getState().selectedOp, useStore.getState().step]).toEqual([0, -1]);
-    expect(currentEvent(useStore.getState())).toBe(-1);
+    expect([useStore.getState().selectedOp, useStore.getState().step]).toEqual([0, 0]);
+    expect(currentEvent(useStore.getState())).toBe(0);
   });
 
   it("a build resets the shown level and the selection", async () => {
@@ -109,6 +109,18 @@ describe("store", () => {
     expect([useStore.getState().viewLevel, useStore.getState().step]).toEqual([5, 2]);
   });
 
+  it("a new operation opens on its first access, on that node's skip level", async () => {
+    mock.tree.mockResolvedValue({ tree_version: 1, id: [7, 9], level: [0, 2] } as unknown as TreeDump);
+    const t = trace(1);
+    t.events.node = new Array(12).fill(9); // node 9 is row 1, on skip level 2
+    mock.op.mockResolvedValue(t);
+    await useStore.getState().buildTree();
+    expect([useStore.getState().step, useStore.getState().viewLevel]).toEqual([0, 2]);
+    useStore.getState().setViewLevel(0);
+    useStore.getState().selectOp(1);
+    expect([useStore.getState().step, useStore.getState().viewLevel]).toEqual([0, 2]);
+  });
+
   it("a build keeps the chosen side view", async () => {
     await useStore.getState().buildTree();
     useStore.getState().setSideView("list");
@@ -116,11 +128,11 @@ describe("store", () => {
     expect(useStore.getState().sideView).toBe("list");
   });
 
-  it("selectOp clamps to the traced operations and clears the step", async () => {
+  it("selectOp clamps to the traced operations and opens on the first access", async () => {
     await useStore.getState().buildTree();
     useStore.getState().setStep(2);
     useStore.getState().selectOp(50);
-    expect([useStore.getState().selectedOp, useStore.getState().step]).toEqual([2, -1]);
+    expect([useStore.getState().selectedOp, useStore.getState().step]).toEqual([2, 0]);
     useStore.getState().selectOp(-4);
     expect(useStore.getState().selectedOp).toBe(0);
   });
