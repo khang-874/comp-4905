@@ -1,7 +1,6 @@
 \section{Introduction}
 \label{sec:intro}
 
-
 Asymptotic analysis is the standard tool for comparing algorithms, but it leaves a question open: why do two
 algorithms with the same bound so often run at different speeds in practice? A large part of the answer is the cache.
 A query on a spatial index is a walk. It starts at a root, reads a node, decides where to go next, and reads that
@@ -627,12 +626,7 @@ kd-tree (leaf size 20; two seeds, one PC).}
 
 \textbf{Updates.} The first version dropped the sorted arrays at the first update. An overlay of erased indices and inserted points keeps them valid for up to $n/64$ updates, and a rebuild, 22 ms at 100,000 points, rarely pays.
 
-\textbf{Real data.} On the NYC taxi pickups the shortcut gave no win, although it had on GeoNames. The first rule fired for a cell only if an even spread over the whole $2^{32}$ domain would put 8 points in it. A city is a patch of 0.2 percent of the domain, with 90 percent of the points in 1 percent of it, so the estimate stayed far below 8 even for cells holding thousands of points. The shortcut never ran, and the windows tied the kd-tree. Changing one property of the data at a time (the taxi set stretched 557 times to fill the grid, moved off its lattice, or both) showed that the size mattered and the lattice did not. Replaying 60 windows per file outside the tree showed that the most any rule could answer from the arrays was 92 to 94 percent on all three sets, while the first rule answered 75 percent on GeoNames, 35 on the stretched taxi set and 0 on the taxi set. Measuring the rule against the smallest cell that holds all points changed nothing (140,470 against 139,844 ns), which showed that the spread inside the cell mattered and led to counting occupied cells (Section~\ref{sec:shortcut}). With that rule taxi windows of 10,000 results went from 0.96 to 0.28 of the kd-tree's time, uniform points did not change, and no answer changed (0 mismatches in 23 files; the first rule, run six times from the earlier binary, was the control). Generated data could not have shown this, because every generated set was spread across the domain.
-
-\subsection{Why fewer cache misses did not make the quadtree faster}
-\label{sec:res-profile}
-
-At 1,000,000 uniform points tower32 takes about 2 times fewer L1 misses than nanoflann on a locate and 4.5 times fewer last-level misses, yet it is no faster on locate (456 ns against 448) and 1.9 times slower on nearest neighbour. The instruction count, not the misses, is the bottleneck. The table gives counters per query (the PC, a release build, queries at stored points, median of 5 passes of 20,000; three runs agreed within 4 percent on locate and 3 on nearest neighbour). The counters are multiplexed and the cycles somewhat overcounted, so time is the reliable figure.
+\textbf{Real data.} On the NYC taxi pickups the shortcut gave no win, although it had on GeoNames. The first rule fired for a cell only if an even spread over the whole $2^{32}$ domain would put 8 points in it. A city is a patch of 0.2 percent of the domain, with 90 percent of the points in 1 percent of it, so the estimate stayed far below 8 even for cells holding thousands of points, the shortcut never ran, and the windows tied the kd-tree. Stretching the taxi set 557 times to fill the grid, and moving it off its lattice, showed that the size mattered and the lattice did not. Replaying 60 windows per file outside the tree showed that no rule could answer more than 92 to 94 percent of a window from the arrays, while the first rule answered 75 percent on GeoNames, 35 on the stretched taxi set and 0 on the taxi set. Counting the occupied cells of a level instead (Section~\ref{sec:shortcut}) took taxi windows of 10,000 results from 0.96 to 0.28 of the kd-tree's time, left uniform points unchanged, and changed no answer (0 mismatches in 23 files). Generated data could not have shown this, because every generated set was spread across the domain.
 
 \begin{table*}[t]
 \centering
@@ -650,46 +644,26 @@ nearest neighbour & nanoflann & 451 & 1,813 & 2,045 & 0.89 & 13.6 & 63.4 & 15.3 
 \end{tabular}}
 \end{table*}
 
+\subsection{Why fewer cache misses did not make the quadtree faster}
+\label{sec:res-profile}
+
+At 1,000,000 uniform points tower32 takes about 2 times fewer L1 misses than nanoflann on a locate and 4.5 times fewer last-level misses, yet it is no faster on locate (456 ns against 448) and 1.9 times slower on nearest neighbour. The instruction count, not the misses, is the bottleneck. The table gives counters per query (the PC, a release build, queries at stored points, median of 5 passes of 20,000; three runs agreed within 4 percent on locate and 3 on nearest neighbour). The counters are multiplexed and the cycles somewhat overcounted, so time is the reliable figure.
+
 The kd-tree's ``locate'' is a nearest-neighbour search that must return distance 0, because nanoflann has no exact lookup. Ours is a plain membership test, so the locate row favours the quadtree a little and nearest neighbour is the fair row.
 
 Time is cycles over the clock rate, and cycles are instructions over instructions per cycle (IPC), so misses act only through the IPC. The quadtree runs about 1.3 times more instructions per cycle (1.13 against 0.86 on locate, 1.19 against 0.89 on nearest neighbour), which is what the cache buys. It pays in instructions: 1.44 times as many on locate and 2.48 times on nearest neighbour. The product ($1.44 \times 0.76 = 1.09$ and $2.48 \times 0.75 = 1.86$) matches the measured cycle ratios (1.09 and 1.85). So the quadtree wins on time only if it runs fewer than about 1.3 times the kd-tree's instructions: locate sits just outside (1.44) and nearest neighbour far outside. This is arithmetic on counters, not a bound. The kd-tree's extra misses, and dTLB misses, probably come from reading its leaf buckets through an index array and then a separate point array; this is read from the structure, not tested.
 
-\textbf{Where the instructions go.} Scratch variants of the search, run on the same data and returning exactly the answers of the real tree. They are not part of the tested code, and the rows compare with each other, not with the table above.
-
-\begin{table*}[t]
-\centering
-\scriptsize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
-\begin{tabular}{lrrr}
-\toprule
-Variant (uniform, 1,000,000 points) & Time (ns) & Instructions & Branch misses \\
-\midrule
-locate as built (walks all 22 skip levels) & 394 & 2,228 & 10.2 \\
-locate on level 0 only, from its root & 158 & 639 & 0.6 \\
-nanoflann locate & 458 & 1,886 & 15.7 \\
-nearest neighbour as built & 829 & 4,370 & 25.1 \\
-nearest neighbour without the skip-level walk & 1,307 & 8,308 & 44.6 \\
-nearest neighbour, depth first, fixed array as the stack & 688 & 3,813 & 15.7 \\
-nanoflann nearest neighbour & 451 & 1,714 & 13.9 \\
-\bottomrule
-\end{tabular}}
-\end{table*}
-
-\begin{itemize}
-\item \textbf{The skip levels are most of a locate's cost on this data.} Level 0 alone, a compressed quadtree with a mean leaf depth of 10.7, needs 3.5 times fewer instructions and almost no branch misses (0.6 against 10.2), and it is 2.5 times faster, also faster than nanoflann (187 ns against 471 and 489 on the clustered set). It is not our structure, so it shows what the skip levels cost and not a result for the skip quadtree. On a $2^{32}$ grid a compressed quadtree is at most 32 deep whatever the data, and the skip levels exist to bound the depth when it can grow with $n$; whether they pay on adversarial data is not tested.
-\item \textbf{The nearest-neighbour search is the larger gap.} About 59 percent of its instructions are the skip-level walk, which only supplies a first candidate. Dropping it makes the search much slower (1,307 ns), because the candidate prunes the search. A depth-first search that visits the nearest child first takes 688 ns instead of 829, still 1.5 times slower than nanoflann with 2.2 times its instructions.
-\item \textbf{Likely causes, read from the code and not measured.} A locate passes the same point as both ends of the query, so each step computes the quadrant and the cell test twice. Every node reference goes through a chunked pool, two dependent loads that nanoflann's pointers avoid. The nearest-neighbour search allocates a heap per query.
-\end{itemize}
+\textbf{Where the instructions go.} In scratch variants of the search, which are not part of the tested code, level 0 alone (a compressed quadtree with a mean leaf depth of 10.7) needs 3.5 times fewer instructions than the full locate and is 2.5 times faster, and also faster than nanoflann (158 ns against 394 and 458). It is not our structure, so it shows what the skip levels cost and not a result for the skip quadtree. On a $2^{32}$ grid a compressed quadtree is at most 32 deep whatever the data, and we did not test whether the skip levels pay on adversarial data. About 59 percent of the nearest-neighbour search's instructions are the skip-level walk, which only supplies a first candidate. A depth-first search that visits the nearest child first takes 688 ns instead of 829, still 1.5 times slower than nanoflann.
 
 \textbf{Laptop and PC.} The run of 2026-11-11 on the laptop (i3-1005G1, 4 MiB last-level cache) had the quadtree ahead of nanoflann on locate (ratio 0.73) and level on small boxes (0.99). On the PC (i5-10500, 12 MiB) the same code gives 1.00 and 1.19. Running the tree of that day on the PC gives the same numbers as today's tree, so the machine changed the result and the code did not.
 
-\begin{table*}[t]
+\begin{table}[H]
 \centering
 \scriptsize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
+\resizebox{\ifdim\width>\columnwidth\columnwidth\else\width\fi}{!}{%
 \begin{tabular}{lrrr}
 \toprule
-Uniform, 1,000,000 points: time of the quadtree / time of nanoflann & Laptop, 2026-11-11 & PC, binary of 2026-11-11 & PC, current binary \\
+Uniform, 1,000,000 points & Laptop, 2026-11-11 & PC, binary of 2026-11-11 & PC, current binary \\
 \midrule
 locate & 0.73 & 1.00 & 1.02 \\
 nearest neighbour & 1.63 & 1.93 & 1.85 \\
@@ -698,9 +672,9 @@ box of side 0.1 & 0.27 & 0.34 & 0.34 \\
 ball of radius 0.1 & 0.45 & 0.54 & 0.54 \\
 \bottomrule
 \end{tabular}}
-\end{table*}
+\end{table}
 
-A ratio above 1 means the kd-tree is faster. The kd-tree gained more on the PC. The likely reason is the larger last-level cache, which helps the kd-tree more because it is the one that misses, and it fits the pattern: the cache-dependent rows shrank and the shortcut row did not (clustered box 0.1: 0.06 on both). It is not tested, since the machines also differ in core, clock and memory; a run above the PC's cache size would show whether the gap closes. The counters come from the PC only, and the instruction breakdown from uniform points in 2D.
+The table gives the time of the quadtree over nanoflann's, so a ratio above 1 means the kd-tree is faster. The kd-tree gained more on the PC. The likely reason is the larger last-level cache, which helps the kd-tree more because it is the one that misses, and it fits the pattern: the cache-dependent rows shrank and the shortcut row did not (clustered box 0.1: 0.06 on both). It is not tested, since the machines also differ in core, clock and memory; a run above the PC's cache size would show whether the gap closes. The counters come from the PC only, and the instruction breakdown from uniform points in 2D.
 
 \subsection{Against PCL's octree}
 \label{sec:res-pcl}
@@ -718,43 +692,24 @@ PCL's octree is slower than the skip quadtree on every query at 1,000,000 points
 
 On uniform points the gap is 1.2 times on small boxes and balls and 3.5 to 4.8 times on locate and on large boxes and balls. PCL's \code{boxSearch} only tests whether a voxel overlaps the box. It has no ``wholly inside'' step and copies each leaf's index list, so the shortcut that separates the quadtree from nanoflann separates it from PCL too. On clustered points the automatic depth is wrong: leaves hold thousands of points, and a locate takes 38 microseconds (82 times the quadtree's), 55 on ring and 61 on zipf.
 
-\begin{figure}[!h]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\columnwidth]{figures/pcldepth.pdf}
 \caption{PCL's octree on clustered points as its depth grows (1,000,000 points, seed 1). Locate improves and a box of side 0.1 gets much worse. Dashed: the skip quadtree.}
 \label{fig:pcldepth}
 \end{figure}
 
-A deeper tree repairs locate (2.0 microseconds at depth 12, still 4.3 times the quadtree's 0.47), but a box of side 0.1 grows from 1.3 to 16.7 milliseconds against the quadtree's 61 microseconds. Ring and zipf behave the same way. On uniform points depth is not the whole story either (1,000,000 points, seed 1; the quadtree takes 446 ns to locate, 4,112 for box 0.01, 48,816 for box 0.1 and 4,597 for ball 0.01):
-
-\begin{table*}[t]
-\centering
-\scriptsize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
-\begin{tabular}{lrrrrrrr}
-\toprule
-depth & build, ms & bytes per point & locate, ns & box 0.01, ns & box 0.1, ns & ball 0.01, ns & erase + insert, ns \\
-\midrule
-6 & 43 & 21 & 11,676 & 8,135 & 156,897 & 9,797 & 278 \\
-7 & 61 & 23 & 3,666 & 5,085 & 162,211 & 7,476 & 219 \\
-8 & 121 & 28 & 1,933 & 5,126 & 237,891 & 5,841 & 263 \\
-9 & 194 & 46 & 1,625 & 8,977 & 541,777 & 9,160 & 312 \\
-10 & 217 & 101 & 1,641 & 15,702 & 1,105,289 & 15,065 & 390 \\
-\bottomrule
-\end{tabular}}
-\end{table*}
-
-At the best depth for each operation PCL takes 1.2 times the quadtree's time on box 0.01 and ball 0.01, 3.2 times on box 0.1 and 3.6 times on locate.
+A deeper tree repairs locate (2.0 microseconds at depth 12, still 4.3 times the quadtree's 0.47), but a box of side 0.1 grows from 1.3 to 16.7 milliseconds against the quadtree's 61 microseconds. Ring and zipf behave the same way. On uniform points the best depth differs by operation, and at the best depth for each PCL takes 1.2 times the quadtree's time on box 0.01 and ball 0.01, 3.2 times on box 0.1 and 3.6 times on locate.
 
 \textbf{Cache.} Hardware counters at 1,000,000 points (untraced trees, queries at stored points) show why: the quadtree has the fewest misses in every row.
 
-\begin{table*}[t]
+\begin{table}[H]
 \centering
-\footnotesize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}}
+\scriptsize
+\resizebox{\ifdim\width>\columnwidth\columnwidth\else\width\fi}{!}{%
+\begin{tabular}{lrrr}
 \toprule
-per operation & quadtree L1 / last level & nanoflann L1 / last level & PCL L1 / last level \\
+L1 / last level per operation & quadtree & nanoflann & PCL \\
 \midrule
 locate, uniform & 32.7 / 2.3 & 58.0 / 9.0 & 108.4 / 17.1 \\
 locate, clustered & 33.6 / 2.1 & 62.6 / 9.1 & 2,849.8 / 427.6 \\
@@ -763,7 +718,7 @@ box 0.1, uniform & 5,951 / 1,041 & 17,279 / 3,885 & 24,274 / 6,036 \\
 box 0.1, clustered & 25,809 / 1,459 & 149,783 / 36,318 & 183,905 / 37,123 \\
 \bottomrule
 \end{tabular}}
-\end{table*}
+\end{table}
 
 \textbf{Memory, build and updates.} PCL takes 22 to 28 bytes per point (the quadtree 56, nanoflann 14 for the index alone and about 30 with its point array) and builds in 121 ms on uniform points against 253 for the quadtree and 198 for nanoflann. Updates are where PCL wins: an erase-and-insert pair takes 258 ns against 799 on uniform points, and 0.30 to 0.78 of the quadtree's time on the other sets.
 
@@ -781,17 +736,11 @@ The erase is the slow half: 483 ns against 74 for the kd-tree at 100,000 points 
 \label{fig:updates}
 \end{figure*}
 
-\textbf{The order wears slowly.} tower32 is laid out in tower order once, when it is built. Later inserts and erases change it in place, and it is laid out again only on \code{relayout()} or \code{rebuild()} (a \code{bulk\_build} of its own points). After $n$ updates a locate has 15 percent more L1 misses at 100,000 points (9.14 to 10.55) and 16 percent more at 1,000,000 (13.18 to 15.34), still fewer than compact32's 12.38 and 17.90, and a second \code{relayout()} restores the fresh figure. Updates also cost the shortcut: after $n/64$ updates its arrays are dropped until \code{rebuild()}, so a box of side 0.1 takes 17,071 ns after $n$ update pairs against 6,907 on a fresh tree (100,000 points).
+\textbf{The order wears slowly.} tower32 is laid out in tower order once, when it is built. Later inserts and erases change it in place until \code{relayout()} or \code{rebuild()} (a \code{bulk\_build} of its own points) lays it out again. After $n$ updates a locate has 15 to 16 percent more L1 misses (9.14 to 10.55 at 100,000 points), and a second \code{relayout()} restores the fresh figure. Updates also cost the shortcut: after $n/64$ updates its arrays are dropped until \code{rebuild()}, and a box of side 0.1 takes 17,071 ns after $n$ update pairs against 6,907 on a fresh tree (100,000 points).
 
-\textbf{When a rebuild pays.} A \code{relayout()} takes 130 ms at 100,000 points and 2.3 s at 1,000,000, and it slows down as the tree outgrows the cache. \code{rebuild()} gives the same layout 5 to 8 times cheaper, with a longest pause of 28 against 157 ms at 100,000 points and 0.31 against 2.5 s at 1,000,000. With no searches, never rebuilding is cheapest. From about one locate per update a rare rebuild (every $4n$ updates) pays, and the best period shortens as searches become more frequent: $2n$ at 10 locates per update and $n/4$ at 100, where the cost per update is 36 percent below never rebuilding (1,000,000 points, laptop).
+\textbf{When a rebuild pays.} A \code{relayout()} takes 130 ms at 100,000 points and 2.3 s at 1,000,000, and \code{rebuild()} gives the same layout 5 to 8 times cheaper. With no searches, never rebuilding is cheapest. From about one locate per update a rare rebuild (every $4n$ updates) pays, and the best period shortens as searches become more frequent: $2n$ at 10 locates per update and $n/4$ at 100, where the cost per update is 36 percent below never rebuilding (1,000,000 points, laptop).
 
-\textbf{The tombstone variant.} Locating the victim is about 55 percent of our erase and unlinking the other 45, so tombstone32 skips the unlinking. An erase locates the leaf and sets one bit in the parent's child slot to mark it dead, and queries step over dead leaves. When the dead leaves exceed a fraction $f$ of all leaves (default 0.5) the tree is rebuilt with \code{bulk\_build}. A locate is the floor of this erase.
-
-\emph{Gains.} The erase is 30 to 35 percent cheaper without a rebuild: 319 against 488 ns at 100,000 points and 660 against 940 at 1,000,000, which is 72 and 203 ns above a plain locate. The simulated misses agree (10.7 L1 misses against 15.2 for tower32's erase). Without a rebuild an erase-and-insert pair ties the kd-tree at 100,000 points (337 against 337 ns) and is within 16 percent at 1,000,000 (647 against 558). Mixed with box queries (side 0.01, 100,000 points) it is 9 to 19 percent faster than tower32 without a rebuild, and nearest neighbour pays no tax: 567 to 590 ns after $n$ pairs against 719 for tower32.
-
-\emph{Costs.} After $n$ pairs the tree holds 650,000 nodes against 325,000 (100,000 points), because dead leaves and their copies stay. Large boxes (side 0.1, listing) are 1.5 to 1.6 times slower (28,001 against 17,071 ns at 100,000 points), and locates grow from 14.7 to 16.7 L1 misses after $n$ updates (1,000,000 points). Both go away after a rebuild. Dead leaves are the likely cause, but we did not separate this from the loss of the shortcut that any update causes. Rebuilding bounds the memory but gives the saving back: a rebuild costs about 220 ns per live point and is paid inside the erase that triggers it. With $f = 0.5$ a pair costs about what tower32 costs (462 against 419 ns at 100,000 points, 767 against 797 at 1,000,000), and $f = 0.25$ and 0.1 cost more (495 and 990 ns at 100,000). No threshold tried is both cheaper than tower32 and bounded in memory.
-
-So a lazy erase can reach the cost of a locate and no lower, and the tree pays in size and in slower large boxes unless it rebuilds. tombstone32 is a measured trade-off, not an improvement over tower32 in general. The timed erase at 100,000 points on the hardware (439 against 409 ns for tower32) points the other way from the simulated 30 percent fewer misses, and we did not explain it. We ran two seeds and no counters.
+\textbf{The tombstone variant.} Locating the victim is 55 percent of our erase and unlinking it the other 45, so tombstone32 skips the unlinking. An erase sets one bit in the parent's child slot to mark the leaf dead, queries step over dead leaves, and the tree is rebuilt with \code{bulk\_build} when the dead leaves exceed a fraction $f$ of all leaves (default 0.5). Without a rebuild the erase is 30 to 35 percent cheaper (319 against 488 ns at 100,000 points, 660 against 940 at 1,000,000), and an erase-and-insert pair ties the kd-tree at 100,000 points (337 against 337 ns). The price is size and speed: after $n$ pairs the tree holds twice as many nodes (650,000 against 325,000), and large boxes are 1.5 to 1.6 times slower. A rebuild bounds the memory but gives the saving back: with $f = 0.5$ a pair costs about what tower32 costs (462 against 419 ns at 100,000 points), and a smaller $f$ costs more. No threshold we tried is both cheaper than tower32 and bounded in memory, so tombstone32 is a measured trade-off and not an improvement over tower32. The timed erase at 100,000 points on the hardware (439 against 409 ns for tower32) points the other way from the simulated 30 percent fewer misses, and we did not explain it.
 
 \subsection{3D}
 
@@ -801,11 +750,11 @@ Simulated only. Uniform points, 1,000,000, locate L1 misses: baseline 40.0, comp
 
 Three ideas were built and then dropped or set aside.
 
-\textbf{A branch-free boundary walk for small queries.} A callgrind profile put about 70 percent of the remaining mispredicted branches in the boundary walk of box and ball queries. A branch-free version for untraced 2D trees cut the mispredictions of a box with about one result from 12.1 to 8.3 per query on uniform points and from 6.3 to 3.4 per result on clustered points, and the tests passed. The time did not move: a box of side 0.001 took 394 to 747 ns before and 379 to 423 ns after, within the noise. The cost of a small query is the descent to it, a chain of dependent loads through the skip levels, and not the branches of the walk. The change was reverted.
+\textbf{A branch-free boundary walk for small queries.} A callgrind profile put about 70 percent of the remaining mispredicted branches in the boundary walk of box and ball queries. A branch-free version cut the mispredictions of a small box from 12.1 to 8.3 per query on uniform points, but the time did not move (394 to 747 ns before, 379 to 423 after, within the noise). The cost of a small query is the descent to it, a chain of dependent loads through the skip levels, and not the branches of the walk. The change was reverted.
 
-\textbf{Placing a new cell next to its copy.} The idea was to keep a tower together without a rebuild, by putting a new internal node into the free half of the cache line that holds its copy one level down. Simulated locate misses were 11.49 L1 per locate with and without it: copies made by one insert are already adjacent, and a copy added by a later insert finds the neighbouring slot taken. Keeping towers together needs a global order, which is why tower32 lays out the whole tree at once. The change was removed.
+\textbf{Placing a new cell next to its copy.} The idea was to keep a tower together without a rebuild, by putting a new internal node into the free half of the cache line that holds its copy one level down. It changed nothing (11.49 simulated L1 misses per locate with and without it): copies made by one insert are already adjacent, and a copy added by a later insert finds the neighbouring slot taken. Keeping towers together needs a global order, which is why tower32 lays out the whole tree at once. The change was removed.
 
-\textbf{The paper's critical-square range search.} We implemented the paper's $\varepsilon$-approximate range search, which finds the critical squares on every skip level, beside our simpler search (one descent through the skip levels, then a walk of level 0). Both return the same points. In simulation the paper's search has more L1 misses than the simple ball query on every tree: up to 2.2 times on the baseline (93.7 against 43.0 per query, 100,000 uniform points, radius 0.5 percent) and 12 to 49 percent more on tower32. Timed against the kd-tree on the laptop (100,000 points, ball of diameter 0.1), it is 3.0 to 9.6 times slower, where our simple ball query is 2.7 to 3.0 times slower. A likely reason, not tested, is that it reads the children of every stabbing cell on every skip level, while the simple search makes one short descent. On a $2^{32}$ grid no level is deeper than 32, so the paper's bound $O(\varepsilon^{1-d} \log n + k)$ does not pay at these sizes. The search stays in the code and the tests.
+\textbf{The paper's critical-square range search.} We implemented the paper's $\varepsilon$-approximate range search, which finds the critical squares on every skip level, beside our simpler search (one descent through the skip levels, then a walk of level 0). Both return the same points. The paper's search has more L1 misses than the simple ball query on every tree (up to 2.2 times on the baseline, 12 to 49 percent more on tower32), and it is 3.0 to 9.6 times slower than the kd-tree on the laptop (100,000 points, ball of diameter 0.1), where our simple ball query is 2.7 to 3.0 times slower. A likely reason, not tested, is that it reads the children of every stabbing cell on every skip level. On a $2^{32}$ grid no level is deeper than 32, so the bound $O(\varepsilon^{1-d} \log n + k)$ does not pay at these sizes. The search stays in the code and the tests.
 
 \section{Discussion}
 \label{sec:discussion}
