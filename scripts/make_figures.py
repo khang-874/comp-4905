@@ -62,7 +62,43 @@ def morton():
     fig.savefig(os.path.join(OUT, "morton.pdf"))
 
 
+def ref():
+    """The tagged 32-bit reference of `compact` and what it buys (backend/core/include/sqt/compact_quadtree.hpp)."""
+    from matplotlib.patches import FancyArrowPatch, Rectangle
+    fig, (a, b) = plt.subplots(2, 1, figsize=(COLW, 3.5), gridspec_kw={"height_ratios": [1.15, 1]})
+    # (a) the reference and the two pools it points into
+    a.set_xlim(0, 10); a.set_ylim(0, 5.2); a.axis("off")
+    a.text(0, 5.0, "(a) a 32-bit reference", fontsize=8, weight="bold", va="top")
+    a.add_patch(Rectangle((0.6, 3.5), 1.0, 0.8, fc=COL["off"], ec="k", lw=0.6))
+    a.add_patch(Rectangle((1.6, 3.5), 5.0, 0.8, fc="white", ec="k", lw=0.6))
+    a.text(1.1, 3.9, "tag", ha="center", va="center", fontsize=7)
+    a.text(4.1, 3.9, "slot index (31 bits)", ha="center", va="center", fontsize=7)
+    a.text(0.6, 4.45, "bit 31", fontsize=6, ha="center"); a.text(6.6, 4.45, "bit 0", fontsize=6, ha="center")
+    for y, tag, name, size, c in [(1.9, "tag = 1", "leaf pool", "16-byte slots", COL["on"]),
+                                  (0.3, "tag = 0", "internal-node pool", "64-byte slots", COL["kd"])]:
+        a.add_patch(FancyArrowPatch((1.1, 3.5), (6.5, y + 0.55), arrowstyle="-|>", mutation_scale=7, lw=0.7, color="k",
+                                    connectionstyle="arc3,rad=0.0"))
+        mx, my = (1.1 + 6.5) / 2, (3.5 + y + 0.55) / 2
+        a.text(mx, my, tag, fontsize=6.5, ha="center", va="center", bbox={"fc": "white", "ec": "none", "pad": 1})
+        a.add_patch(Rectangle((6.5, y), 3.5, 1.1, fc=c, alpha=0.25, ec="k", lw=0.6))
+        a.text(8.25, y + 0.7, name, ha="center", va="center", fontsize=6.5)
+        a.text(8.25, y + 0.3, size, ha="center", va="center", fontsize=6.5)
+    # (b) what one 64-byte cache line holds
+    b.set_xlim(0, 10); b.set_ylim(0, 4); b.axis("off")
+    b.text(0, 3.9, "(b) one 64-byte cache line", fontsize=8, weight="bold", va="top")
+    b.text(0, 2.55, "baseline", fontsize=7, va="center")
+    b.add_patch(Rectangle((2.4, 2.1), 7.2, 0.9, fc=COL["kd"], alpha=0.35, ec="k", lw=0.6))
+    b.text(6.0, 2.55, "one leaf (64-byte node)", ha="center", va="center", fontsize=7)
+    b.text(0, 1.0, "compact", fontsize=7, va="center")
+    for i in range(4):
+        b.add_patch(Rectangle((2.4 + i * 1.8, 0.55), 1.8, 0.9, fc=COL["on"], alpha=0.35, ec="k", lw=0.6))
+        b.text(3.3 + i * 1.8, 1.0, "leaf", ha="center", va="center", fontsize=7)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(os.path.join(OUT, "ref.pdf"))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     shortcut()
     morton()
+    ref()

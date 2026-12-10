@@ -7,12 +7,12 @@ algorithms with the same bound so often run at different speeds in practice? A l
 A query on a spatial index is a walk. It starts at a root, reads a node, decides where to go next, and reads that
 node, and so on down to the answer. On a modern machine the cost of such a walk depends less on the work done at each
 node than on where the node sits in memory: a node already in the cache is read in a few cycles, while one that is not
-costs a trip to main memory that is orders of magnitude slower. Two structures that visit the same number of nodes can
+costs a trip to main memory that is orders of magnitude slower~\needcite. Two structures that visit the same number of nodes can
 therefore differ a great deal in speed, and the number of nodes visited, which is what a running-time analysis counts,
 cannot tell them apart.
 
 The skip quadtree of Eppstein, Goodrich and Sun~\cite{eppstein2008skip} is a good place to look at this. It is a
-compressed quadtree over the points, plus a stack of sparser copies of it, built the way a skip list is built, so that a
+compressed quadtree over the points, plus a stack of sparser copies of it, built the way a skip list is built~\needcite, so that a
 search can start on the sparsest copy and move to a denser one whenever it has gone as far as it can. Point location,
 insertion and deletion take $O(\log n)$ expected time in any fixed dimension. Because the structure is pointer-based, a
 search descends through about $\log n$ levels and, at each level, follows a pointer from a cell to its copy one level
@@ -38,7 +38,7 @@ The contributions are:
   differ only in how nodes are stored;
 \item a proof that the tower layout touches $O(\log(n/B))$ blocks per point location, and that this is tight for that
   layout;
-\item a comparison with nanoflann and PCL's octree on generated point sets and on two real ones (GeoNames and NYC taxi
+\item a comparison with nanoflann~\needcite{} and PCL's octree~\needcite{} on generated point sets and on two real ones (GeoNames and NYC taxi
   pickups);
 \item a web tool for looking at the trees, the traces and the results.
 \end{itemize}
@@ -103,20 +103,164 @@ pointer.
 \item \emph{Range query (ours).} \todo{revisit: how ours differs from the paper, and how to say so} The skip levels are used once, to find the smallest stored cell that contains the query box or ball. Below it the search walks level 0 only, so it has none of the paper's $O(\log n + \varepsilon^{1-d})$ bound (Section~\ref{sec:analysis}). A cell that lies wholly inside the query is reported as one block in tower32 (Section~\ref{sec:shortcut}). The paper's search with critical squares is implemented too and measured, but it is not the one used in the comparisons.
 \item \emph{Nearest neighbour (ours, simplified).} \todo{revisit: what the simplification is, and how to say so} The skip levels locate the query and give a first candidate. A best-first search over level 0 then stops when no cell can beat the candidate by a factor of 1 + eps.
 \end{itemize}
-\textbf{What a layout is.} The algorithm decides which nodes a query reads and in what order. The layout decides where those nodes sit in memory. Reading a node costs a cache miss when its cache line is not in the cache, so a layout changes what a query costs but not which nodes it reads. Four choices make up a layout in this project:
 
-\begin{enumerate}
-\item \emph{How a node is stored.} The baseline has one 64-byte node type for cells and points alike (corner, level, parent, \code{down}, four 8-byte child pointers). \code{compact} keeps 64-byte internal nodes but uses 32-bit references with one bit that says "the target is a leaf", so a leaf can be a point with its two links, 16 bytes, in a pool of its own. \code{compact32} also drops the \code{parent} and \code{level} fields: an internal node fits in 32 bytes and a leaf is the 8-byte point alone. Two internal nodes then share one 64-byte cache line.
-\item \emph{Where nodes sit.} In allocation order (a node is placed where it was created), or in \emph{tower order}: all the copies of one cell, one per level, stored next to each other. A search takes about two nodes per level, the copy of the cell one level lower and then one child, and in allocation order those two are usually far apart.
-\item \emph{Extra arrays.} tower32 also keeps the points sorted in Morton order, which is what answers a whole cell as one run (Section~\ref{sec:shortcut}).
-\item \emph{What an erase does.} tombstone32 marks the leaf dead with one bit in its parent's child slot and leaves the tree as it is, instead of unlinking it.
-\end{enumerate}
-A search is a chain of dependent loads: it cannot know the next node before the current one has arrived. In the baseline a locate reads about 36 nodes at 100,000 points, each in its own cache line, so it can miss up to 36 times. The algorithm cannot be made to read fewer nodes without changing it; a layout can make several of them share a line or sit in a line that is already loaded. That is the whole idea of the project, and the variants in Section~\ref{sec:variants} are the ways we tried it.
-
-\subsection{The tree and its variants}
+\subsection{Memory layouts}
 \label{sec:variants}
 
+\subsubsection{What a layout is}
+
+By \emph{layout} we mean how a structure's nodes are arranged in memory: how large each node is, which fields it holds,
+and at which address each node sits relative to the others. The program decides this, through the format of its nodes
+and the allocator that places them. The algorithm decides which nodes a query reads and in what order, and the layout decides where those nodes sit~\needcite.
+A node costs a cache miss when its cache line is not already in the cache, so a layout changes what a query costs but
+not which nodes it reads. This matters because a search is a chain of dependent loads: it cannot know the next node
+before the current one has arrived, so a miss cannot be hidden behind other work~\needcite. The algorithm cannot be made to read
+fewer nodes without being changed. A layout can make several of the nodes it reads share a cache line, or sit in a line
+that is already loaded. That is the whole idea of this project, and the variants below are the ways we tried it. We built
+them iteratively, changing one thing at a time. This lets us judge each idea on its own, makes progress easy to track
+and follow, and is the usual engineering practice of improving a system in small steps~\needcite. The same operations
+run on all of the variants.
+
+\subsubsection{The baseline}
+
+The baseline follows the paper as directly as we could. Every cell and every point is the same 64-byte node: the corner
+and level of the cell, a \code{parent} pointer, the \code{down} pointer to its copy one level lower, and four 8-byte
+child pointers.
+
+We need a baseline for three reasons. It is the reference that every later gain is measured against. It is also where
+we first found out where the misses come from. At 100,000 uniform points a point location reads 36.4 distinct nodes,
+and no two of them share a 64-byte block, so every node read costs a whole block. A query reads about two nodes per skip
+level, and in the simulator each level of the lower part of the tree costs about two L1 misses until the level is small
+enough to stay in the cache; in total a location costs 20.75 L1 misses. The tree takes about 20.8~MB, against a
+4~MiB last-level cache, so it cannot fit.
+
+The third reason is that the baseline's layout is not one we chose: where its nodes sit is whatever the allocator gives
+them, so the allocator is part of the experiment. To measure the effect of a layout we must control where nodes are
+placed and be able to repeat a run, and the system allocator gives us neither. We therefore run the baseline under three
+allocators, each there for a different reason.
+\begin{itemize}
+\item \code{malloc} is what an ordinary program gets. It shows the cost of the layout nobody chose. With glibc, 64-byte
+  nodes end up 80 bytes apart, so most of them straddle two cache lines, and the result depends on the C library, so it
+  cannot be reproduced exactly on another machine.
+\item \code{arena} hands out 64-byte slots aligned to a cache line, in address order, so that memory order is allocation
+  order. It removes the alignment accident of \code{malloc} and is deterministic. It is the reference layout, and the
+  results below use it unless they say otherwise.
+\item \code{scatter} hands out the same slots in random order, a model of a heavily fragmented heap, such as a long-lived
+  program that has inserted and erased many points. It is the layout the baseline gets when nothing keeps related nodes
+  together, and it shows how much the order of the nodes matters.
+\end{itemize}
+Comparing the three separates what comes from the allocator (alignment and order) from what comes from the node format
+and the tower order that the variants change. The variants keep their nodes in pools of their own, so they use
+\code{arena} only.
+
+The variants that follow were chosen from estimates made with a what-if tool, described in Section~\ref{sec:tools}, before
+any of them was written.
+
+\subsubsection{compact: smaller references and leaves}
+
+In the baseline, leaves caused 6.2 of the 20.75 L1 misses, and a leaf was a full 64-byte node. \code{compact} attacks
+this with a different kind of reference.
+
+\textbf{The reference.} The baseline names a node by its 8-byte pointer. \code{compact} names it by a 32-bit
+\emph{reference}, shown in Fig.~\ref{fig:ref}(a). The top bit is a tag that says whether the target is a leaf. The other
+31 bits are the index of a slot in a pool. There are two pools of fixed-size slots, one for leaves and one for internal
+nodes, and the tag says which of the two the index belongs to.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/ref.pdf}
+\caption{(a) A 32-bit reference in \code{compact}: one tag bit and a slot index. The tag chooses the pool, and
+the pools hold slots of different sizes. (b) A 64-byte cache line holds one leaf in the baseline and four in
+\code{compact}.}
+\label{fig:ref}
+\end{figure}
+
+\textbf{Why an index, and why a pool.} The aim is a 4-byte reference. On a 64-bit machine an address needs 8 bytes, so a
+32-bit reference cannot be an address. It names the node by its position instead: the node is the $i$-th slot of a
+pool, a standard technique for allocating many objects of one size~\needcite. Four terms describe this.
+\begin{itemize}
+\item A \emph{slot} is a fixed-size piece of memory that holds exactly one node: 16 bytes for a leaf, 64 bytes for an
+  internal node.
+\item A \emph{chunk} is a contiguous block of 4096 slots, 64~KiB of leaf slots or 256~KiB of internal-node slots,
+  taken from the system and aligned to a 4096-byte page.
+\item A slot's \emph{index} is its position counted across all the chunks of its pool: slot 0 is the first slot of the
+  first chunk, and slot 4096 is the first slot of the second.
+\item A \emph{pool} is all the chunks of one kind of node, plus the bookkeeping that hands slots out. We keep one pool
+  for leaves and one for internal nodes, which is why the tag bit can choose between them.
+\end{itemize}
+
+The bookkeeping is two small arrays. The \emph{chunk table} holds the address of each chunk. The \emph{free stack}
+holds one index for each slot that is not in use, so it is empty when every slot is full and has 4096 entries when a
+chunk has just been added. To allocate a node, the pool pops an index off the free stack. To
+free one, it pushes the index back, so a freed slot is the first to be reused. When the free stack is empty, the pool
+takes a new chunk and pushes its 4096 indices in reverse, so that the first slots handed out come in address order. To
+turn an index $i$ into an address, the pool reads chunk $\lfloor i/4096 \rfloor$ from the chunk table and adds
+$(i \bmod 4096)$ times the slot size.
+
+We use chunks and not one large array so that a node never moves. An array that grows has to be copied into a larger
+block, which would move every node and cost a copy of the whole tree. A pool that is full adds a chunk and leaves the
+others where they are.
+
+Reading the chunk table is not free: following a reference now costs one table lookup that a pointer does not need. The table is tiny,
+one 8-byte entry per 4096 slots, about 2~KB for a million leaves, so it stays in the L1 cache, and the lookup is far
+cheaper than the cache miss it helps to avoid. \todo{check: the tracer records the node a search visits, not this
+table read, so the simulated miss counts leave it out while the hardware counters include it. Say so in Method.} A pool
+also has a second effect that is not about the index: it has no per-node header or padding, and nodes of one kind lie
+back to back. A general allocator such as \code{malloc} gives 64-byte nodes 80 bytes apart, so most straddle two cache
+lines, and it gives no say over which nodes end up near each other.
+
+\textbf{What it buys.} Take a point location in the baseline. About 10 of the nodes it reads are leaves, and these reads
+cause 6.2 of the 20.75 L1 misses. A leaf is read only to compare its point with the query, yet the read loads a 64-byte
+node. Three things change in \code{compact}.
+\begin{enumerate}
+\item The same read touches less memory. A leaf is a point and two links, 16 bytes, so the leaves of the whole tree take
+  a quarter of the space and four of them share a cache line (Fig.~\ref{fig:ref}(b)). More of them stay in the cache,
+  and a line that is loaded for one leaf may already hold the next one.
+\item A search learns what a child is without loading it. In the baseline the kind of a child, leaf or internal node, is
+  stored in the child, so the search has to read it to find out. With the tag, the answer is in the reference the search
+  already holds, and a leaf is read only where its point is needed.
+\item A reference is half the size, 4 bytes instead of 8. The internal nodes stay at 64 bytes in \code{compact}, but
+  smaller references are part of what lets \code{compact32} shrink them.
+\end{enumerate}
+This is the largest single step, from 20.75 to 14.33 L1 misses per location.
+
+The tag bit is related to an idea in skip lists with Foresight (Cory, Sulimany and Petrank, 2026), which store the key
+of a node's successor inside the node, so that a search can decide whether to follow a link without loading what it
+points to~\needcite. Foresight pays for a whole key in every node. We pay one bit in every reference, which is enough to
+choose between the 16-byte leaf and the larger internal node before the access. There is also no copy to keep in step
+when the structure changes.
+
+\subsubsection{compact32: smaller nodes}
+
+With the tag in place, the \code{parent} and \code{level} fields are no longer needed, and \code{compact32} drops them.
+An internal node fits in 32 bytes and a leaf is the 8-byte point alone, so two internal nodes share one 64-byte cache
+line. A location now costs 11.49 L1 misses.
+
+\subsubsection{tower32: tower order}
+
+A search takes about two nodes per level: the copy of the cell one level lower, and then one child. In allocation order
+those two are usually far apart. \code{tower32} stores all the copies of one cell, one per level, next to each other, so
+that the step down a level stays in the same cache line more often. A location now costs 9.10 L1 misses. This is the
+tree used in every comparison in this report.
+
+The order is not kept by the tree itself. A call to \code{relayout()}, or a one-pass \code{bulk\_build}, writes it, and
+updates slowly wear it away, so a rebuild is worth its cost only when searches are frequent (Section~\ref{sec:res-updates}).
+\code{tower32} also keeps the points sorted in Morton order, which the whole-cell shortcut of the next section uses.
+
+\subsubsection{tombstone32: a lazy erase}
+
+\code{tombstone32} is not a layout change; it changes what an erase does. Instead of unlinking a leaf, it sets one bit
+in the parent's child slot and leaves the tree as it is, and it rebuilds once half the leaves are dead. An erase becomes
+30 to 35 percent cheaper, and later queries pay for the dead leaves they pass (Section~\ref{sec:res-updates}).
+
+\subsubsection{Summary}
+
+Table~\ref{tab:variants} lists the variants side by side. All of them pass the same randomized tests: a brute-force
+comparison of every operation and of the invariants, in 2D and 3D, under ASan and UBSan.
+
 \begin{table*}[t]
+\caption{The variants, from the baseline to the last. Outcomes are simulated L1 misses per point location.}
+\label{tab:variants}
 \centering
 \footnotesize
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}}
@@ -131,18 +275,6 @@ tombstone32 & as tower32 & an erase sets one bit in the parent's slot instead of
 \bottomrule
 \end{tabular}
 \end{table*}
-
-\textbf{The reference tag and related work.} Skip lists with Foresight (Cory, Sulimany and Petrank, 2026) store the key of a node's successor inside the node, so
-that a search can decide whether to follow a link without loading what the link points to. Our reference tag in \code{compact} is the same
-idea in a lighter form. Foresight pays for a whole key in every node. We pay one bit in every reference, which says
-whether the target is a leaf. That bit is enough to choose between the 16-byte leaf and the larger internal node before
-the access, so a leaf is never read only to find out what it is. There is also no copy to keep in step when the structure
-changes, and the tag lets us drop the \code{parent} and \code{level} fields, which is what makes the 16-byte leaves, and
-later the 32-byte nodes, possible. \needcite
-
-\textbf{Layouts that were estimated, not built.} The what-if tool (\code{sqt\_bench --mode layout}) rewrites the recorded trace of the baseline to the addresses another order would give, with chosen node and leaf sizes, and replays it through the cache model. Its orders are \code{built} (allocation order; it reproduces the baseline), \code{bfs} and \code{dfs} (one skip level after another, each level in breadth-first or depth-first order) and \code{tower-dfs} (level 0 in depth-first order, each cell followed by its copies). These are not trees: the access pattern stays the baseline's. The tool is how the tower order was chosen before tower32 was written.
-
-All variants pass the same randomized tests: a brute-force comparison of every operation and the invariants, in 2D and 3D, under ASan and UBSan.
 
 \subsection{The whole-cell shortcut}
 \label{sec:shortcut}
@@ -159,7 +291,7 @@ kd-tree (leaf size 20; two seeds, one PC).}
 
 With the shortcut off the quadtree is level with the kd-tree at 1,000,000 points and 1.4 to 1.6 times slower at 100,000. The win is the shortcut, not the layout: a kd-tree whose subtrees kept their points in a sorted array could do the same.
 
-\textbf{Morton order} (also called Z-order) gives each point one number by interleaving the bits of its x and y. Sorting by that number visits the grid in a recursive Z, so points that are close in space stay close in the list, and every quadtree cell is one unbroken run of it.
+\textbf{Morton order}~\needcite{} (also called Z-order) gives each point one number by interleaving the bits of its x and y. Sorting by that number visits the grid in a recursive Z, so points that are close in space stay close in the list, and every quadtree cell is one unbroken run of it.
 
 \begin{figure}[t]
 \centering
@@ -214,6 +346,14 @@ we time and read hardware counters from, and with one that records every node re
 simulator. Keeping the two builds apart matters: hardware numbers are never taken from a traced tree.
 \code{perf\_event\_open} counters give the measured misses, \code{sqt\_bench} runs the experiments, and the same
 experiment code serves both the command line and the web tool, so the two report the same numbers.
+
+\textbf{Estimating a layout before building it.} Before writing any tree, we estimated what a layout could gain with a what-if tool (\code{sqt\_bench --mode layout}).
+It takes the recorded trace of the baseline, rewrites each address to the one another order would give, with chosen node
+and leaf sizes, and replays the result through the cache model. Its orders are \code{built} (allocation order, which
+reproduces the baseline), \code{bfs} and \code{dfs} (one skip level after another, each in breadth-first or depth-first
+order) and \code{tower-dfs} (level 0 in depth-first order, each cell followed by its copies). These are not trees: the
+access pattern stays the baseline's. The estimates said two things. Smaller nodes pay, and so does keeping the copies of
+a cell together. The order of the cells inside one level matters little. The variants follow from that.
 
 The web tool (\code{sqt\_server} and a React site) has five tabs: one to build a tree and step through an operation, with
 the cells it reads coloured by whether they missed the cache; one for the 3D tree; one for how the nodes sit in
