@@ -201,10 +201,11 @@ We use chunks and not one large array so that a node never moves. An array that 
 block, which would move every node and cost a copy of the whole tree. A pool that is full adds a chunk and leaves the
 others where they are.
 
-Reading the chunk table is not free: following a reference now costs one table lookup that a pointer does not need. The table is tiny,
-one 8-byte entry per 4096 slots, about 2~KB for a million leaves, so it stays in the L1 cache, and the lookup is far
-cheaper than the cache miss it helps to avoid. \todo{check: the tracer records the node a search visits, not this
-table read, so the simulated miss counts leave it out while the hardware counters include it. Say so in Method.} A pool
+Reading the chunk table is an extra step that a pointer does not need, but it adds almost no cache misses. The table is
+tiny, one 8-byte entry per 4096 slots, about 2~KB for a million leaves, and a search reads it at almost every step, so
+its lines are used constantly and stay in the L1 cache. What the step costs is a little time: one more dependent load,
+served by the cache, on every hop. The cache simulator does not count this read, because the tracer records which node fields a search touches and not
+how an index becomes an address; the hardware counters do count it (Section~\ref{sec:method}). A pool
 also has a second effect that is not about the index: it has no per-node header or padding, and nodes of one kind lie
 back to back. A general allocator such as \code{malloc} gives 64-byte nodes 80 bytes apart, so most straddle two cache
 lines, and it gives no say over which nodes end up near each other.
@@ -460,7 +461,8 @@ The cost falls by about one level, one or two blocks, each time B is multiplied 
 \label{sec:method}
 
 \todo{Background (Cache models used) promises: how simulated misses and measured misses are each obtained, and that
-they are not the same quantity. Say it here in a short paragraph, before the bullets.}
+they are not the same quantity. Say it here in a short paragraph, before the bullets. Include: the simulator leaves out the
+chunk-table read of \code{compact} and later variants, which the hardware counters include.}
 
 \begin{itemize}
 \item \textbf{Misses.} Simulated misses come from replaying the trace of 20,000 operations (the first fifth warm up) through the machine model. Measured misses come from the counters on the untraced tree: 200,000 operations, median of 5 repeats, pinned to one CPU, governor \code{performance}. They are different quantities.
