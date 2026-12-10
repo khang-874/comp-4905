@@ -70,6 +70,21 @@ export function KdPanel({ sources }: { sources: Source[] }) {
   const withRatio = data.filter((b) => b.ratio !== undefined);
   // the most lines a name under a column takes, for the height of the label area
   const labelRows = Math.max(1, ...data.map((b) => labelLines(b.label).length));
+  const labelH = 22 + 13 * labelRows;
+  const chartH = 300 + 13 * labelRows;
+  const margin = { left: 0, right: 8, top: 8, bottom: 4 };
+  const yAxis = {
+    type: "number" as const,
+    scale: "log" as const,
+    domain: [ticks[0], ticks[ticks.length - 1]],
+    ticks,
+    allowDataOverflow: true,
+    tickFormatter: (v: number) => fmtMetric(metric, v),
+    tick,
+    tickLine: false,
+    axisLine: false,
+    width: 62,
+  };
   const subLabel = (b: KdBar) =>
     several ? `${fmtN(b.n)} · ${b.dist}` : countLabel({ group: b.group, queries: b.queries });
 
@@ -158,126 +173,125 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                     </Note>
                   )}
                   {/* Columns, one group per query (and size, distribution); wider than the panel scrolls sideways. */}
-                  <div className="overflow-x-auto">
+                  {/* The value axis is a chart of its own, pinned on the left; the columns scroll sideways beside it.
+                      Both have the same height, margins and label area, so their gridlines line up. */}
+                  <div className="flex">
                     <ChartContainer
                       config={config}
-                      className="aspect-auto min-w-full"
-                      style={{
-                        height: 300 + 13 * labelRows,
-                        width: 70 + data.length * Math.max(110, 16 + drawn.length * 14),
-                      }}
-                      aria-label="Time per operation of each structure, per query"
+                      className="aspect-auto shrink-0"
+                      style={{ height: chartH, width: 62 }}
                     >
-                      <BarChart
-                        data={data}
-                        margin={{ left: 0, right: 8, top: 8, bottom: 4 }}
-                        barCategoryGap={8}
-                        barGap={1}
-                      >
-                        <CartesianGrid vertical={false} stroke={GRID} />
-                        <YAxis
-                          type="number"
-                          scale="log"
-                          domain={[ticks[0], ticks[ticks.length - 1]]}
-                          ticks={ticks}
-                          allowDataOverflow
-                          tickFormatter={(v) => fmtMetric(metric, v)}
-                          tick={tick}
-                          tickLine={false}
-                          axisLine={false}
-                          width={62}
-                        />
-                        <XAxis
-                          type="category"
-                          dataKey="id"
-                          height={22 + 13 * labelRows}
-                          tick={({
-                            x: tx,
-                            y,
-                            payload,
-                          }: {
-                            x?: number | string;
-                            y?: number | string;
-                            payload?: { value: string };
-                          }) => {
-                            const x = Number(tx);
-                            const c = data.find((d) => d.id === payload?.value);
-                            // the name wrapped to the column's width, then the size and distribution (or the count)
-                            return (
-                              <text x={x} y={Number(y) + 4} textAnchor="middle" {...tick}>
-                                {labelLines(c?.label ?? "").map((line, i) => (
-                                  <tspan key={i} x={x} dy={i ? "1.2em" : "0.71em"}>
-                                    {line}
-                                  </tspan>
-                                ))}
-                                <tspan x={x} dy="1.25em" fontSize={10} opacity={0.75}>
-                                  {c ? subLabel(c) : ""}
-                                </tspan>
-                              </text>
-                            );
-                          }}
-                          tickLine={false}
-                          axisLine={false}
-                          interval={0}
-                        />
-                        <ChartTooltip
-                          isAnimationActive={false}
-                          cursor={{ fill: GRID, opacity: 0.4 }}
-                          content={
-                            <ChartTooltipContent
-                              hideIndicator
-                              labelFormatter={(_, p) => {
-                                const c = p?.[0]?.payload as KdBar | undefined;
-                                return c && `${c.label} · ${fmtN(c.n)} · ${c.dist}`;
-                              }}
-                              // Called once per bar under the pointer: each call writes its own structure's line, and
-                              // the last one adds the counts.
-                              formatter={(_, __, item) => {
-                                const c = item.payload as KdBar;
-                                const st = drawn.find((x) => x.key === item.dataKey);
-                                const v = st && c[st.key];
-                                if (!st || v === undefined) return null;
-                                const present = drawn.filter((x) => c[x.key] !== undefined);
-                                const absent = drawn.filter((x) => c[x.key] === undefined);
-                                const last = present[present.length - 1]?.key === st.key;
-                                return (
-                                  <div className="grid w-full gap-0.5 tabular-nums">
-                                    <div className="flex items-center gap-1.5">
-                                      <span
-                                        className="size-2.5 shrink-0 rounded-[2px]"
-                                        style={{ background: st.color }}
-                                      />
-                                      <span>
-                                        {st.label} <b>{fmtMetric(metric, v)}</b>
-                                        {st.key !== "kd" && c.kd !== undefined && c.kd > 0 && (
-                                          <> ({(v / c.kd).toFixed(2)}× the kd-tree)</>
-                                        )}
-                                      </span>
-                                    </div>
-                                    {last && (
-                                      <div className="text-muted-foreground">
-                                        {absent.length > 0 && <>n/a: {absent.map((x) => x.label).join(", ")} · </>}
-                                        {c.queries !== undefined && countLabel({ group: c.group, queries: c.queries })}
-                                        {c.results !== undefined && <> · {fmt(c.results)} results</>}
-                                        {c.runs > 1 && (
-                                          <>
-                                            {" "}
-                                            · {view.aggregate} of {c.runs} runs
-                                          </>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              }}
-                            />
-                          }
-                        />
-                        {drawn.map((st) => (
-                          <Bar key={st.key} dataKey={st.key} isAnimationActive={false} barSize={11} fill={st.color} />
-                        ))}
+                      <BarChart data={data} margin={margin}>
+                        <YAxis {...yAxis} />
+                        <XAxis dataKey="id" height={labelH} tick={false} tickLine={false} axisLine={false} />
                       </BarChart>
                     </ChartContainer>
+                    <div className="min-w-0 flex-1 overflow-x-auto">
+                      <ChartContainer
+                        config={config}
+                        className="aspect-auto min-w-full"
+                        style={{
+                          height: chartH,
+                          width: 8 + data.length * Math.max(110, 16 + drawn.length * 14),
+                        }}
+                        aria-label="Time per operation of each structure, per query"
+                      >
+                        <BarChart data={data} margin={margin} barCategoryGap={8} barGap={1}>
+                          <CartesianGrid vertical={false} stroke={GRID} />
+                          <YAxis {...yAxis} hide />
+                          <XAxis
+                            type="category"
+                            dataKey="id"
+                            height={labelH}
+                            tick={({
+                              x: tx,
+                              y,
+                              payload,
+                            }: {
+                              x?: number | string;
+                              y?: number | string;
+                              payload?: { value: string };
+                            }) => {
+                              const x = Number(tx);
+                              const c = data.find((d) => d.id === payload?.value);
+                              // the name wrapped to the column's width, then the size and distribution (or the count)
+                              return (
+                                <text x={x} y={Number(y) + 4} textAnchor="middle" {...tick}>
+                                  {labelLines(c?.label ?? "").map((line, i) => (
+                                    <tspan key={i} x={x} dy={i ? "1.2em" : "0.71em"}>
+                                      {line}
+                                    </tspan>
+                                  ))}
+                                  <tspan x={x} dy="1.25em" fontSize={10} opacity={0.75}>
+                                    {c ? subLabel(c) : ""}
+                                  </tspan>
+                                </text>
+                              );
+                            }}
+                            tickLine={false}
+                            axisLine={false}
+                            interval={0}
+                          />
+                          <ChartTooltip
+                            isAnimationActive={false}
+                            cursor={{ fill: GRID, opacity: 0.4 }}
+                            content={
+                              <ChartTooltipContent
+                                hideIndicator
+                                labelFormatter={(_, p) => {
+                                  const c = p?.[0]?.payload as KdBar | undefined;
+                                  return c && `${c.label} · ${fmtN(c.n)} · ${c.dist}`;
+                                }}
+                                // Called once per bar under the pointer: each call writes its own structure's line, and
+                                // the last one adds the counts.
+                                formatter={(_, __, item) => {
+                                  const c = item.payload as KdBar;
+                                  const st = drawn.find((x) => x.key === item.dataKey);
+                                  const v = st && c[st.key];
+                                  if (!st || v === undefined) return null;
+                                  const present = drawn.filter((x) => c[x.key] !== undefined);
+                                  const absent = drawn.filter((x) => c[x.key] === undefined);
+                                  const last = present[present.length - 1]?.key === st.key;
+                                  return (
+                                    <div className="grid w-full gap-0.5 tabular-nums">
+                                      <div className="flex items-center gap-1.5">
+                                        <span
+                                          className="size-2.5 shrink-0 rounded-[2px]"
+                                          style={{ background: st.color }}
+                                        />
+                                        <span>
+                                          {st.label} <b>{fmtMetric(metric, v)}</b>
+                                          {st.key !== "kd" && c.kd !== undefined && c.kd > 0 && (
+                                            <> ({(v / c.kd).toFixed(2)}× the kd-tree)</>
+                                          )}
+                                        </span>
+                                      </div>
+                                      {last && (
+                                        <div className="text-muted-foreground">
+                                          {absent.length > 0 && <>n/a: {absent.map((x) => x.label).join(", ")} · </>}
+                                          {c.queries !== undefined &&
+                                            countLabel({ group: c.group, queries: c.queries })}
+                                          {c.results !== undefined && <> · {fmt(c.results)} results</>}
+                                          {c.runs > 1 && (
+                                            <>
+                                              {" "}
+                                              · {view.aggregate} of {c.runs} runs
+                                            </>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                }}
+                              />
+                            }
+                          />
+                          {drawn.map((st) => (
+                            <Bar key={st.key} dataKey={st.key} isAnimationActive={false} barSize={11} fill={st.color} />
+                          ))}
+                        </BarChart>
+                      </ChartContainer>
+                    </div>
                   </div>
                   <Legend className="pt-1" items={drawn.map((st) => ({ color: st.color, label: st.label }))} />
                 </>
