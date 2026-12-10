@@ -6,6 +6,7 @@ import {
   decadeTicks,
   depthOf,
   fmtMetric,
+  labelLines,
   fmtNs,
   kdDefaultView,
   kdBars,
@@ -329,6 +330,15 @@ describe("mixed workload", () => {
 });
 
 describe("kd chart axis", () => {
+  it("wraps a query's name into short lines under its column, at words and at ' · '", () => {
+    expect(labelLines("box 10% × 10% · area 1%")).toEqual(["box 10% × 10%", "area 1%"]);
+    expect(labelLines("erase + insert pairs (n pairs)")).toEqual(["erase + insert", "pairs (n pairs)"]);
+    expect(labelLines("nearest neighbour after updates")).toEqual(["nearest", "neighbour after", "updates"]);
+    expect(labelLines("find a stored point")).toEqual(["find a stored", "point"]);
+    expect(labelLines("insert")).toEqual(["insert"]);
+    for (const l of labelLines("box 0.316% × 0.0316% · area 0.0001%")) expect(l.length).toBeLessThanOrEqual(20);
+  });
+
   it("writes a counter without a unit and a time with one", () => {
     expect(fmtMetric("time", 1500)).toBe("1.5 µs");
     expect(fmtMetric("l1", 0.25)).toBe("0.25");

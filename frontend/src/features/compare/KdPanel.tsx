@@ -17,6 +17,7 @@ import {
   countLabel,
   decadeTicks,
   fmtMetric,
+  labelLines,
   kdBars,
   kdDepthSeries,
   kdEntries,
@@ -67,6 +68,8 @@ export function KdPanel({ sources }: { sources: Source[] }) {
   const tick = { fontSize: 11, fill: INK_2 };
   const several = view.ns.length > 1 || view.dists.length > 1;
   const withRatio = data.filter((b) => b.ratio !== undefined);
+  // the most lines a name under a column takes, for the height of the label area
+  const labelRows = Math.max(1, ...data.map((b) => labelLines(b.label).length));
   const subLabel = (b: KdBar) =>
     several ? `${fmtN(b.n)} · ${b.dist}` : countLabel({ group: b.group, queries: b.queries });
 
@@ -159,7 +162,10 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                     <ChartContainer
                       config={config}
                       className="aspect-auto min-w-full"
-                      style={{ height: 340, width: 70 + data.length * Math.max(110, 16 + drawn.length * 14) }}
+                      style={{
+                        height: 300 + 13 * labelRows,
+                        width: 70 + data.length * Math.max(110, 16 + drawn.length * 14),
+                      }}
                       aria-label="Time per operation of each structure, per query"
                     >
                       <BarChart
@@ -184,7 +190,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                         <XAxis
                           type="category"
                           dataKey="id"
-                          height={52}
+                          height={22 + 13 * labelRows}
                           tick={({
                             x: tx,
                             y,
@@ -196,18 +202,14 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                           }) => {
                             const x = Number(tx);
                             const c = data.find((d) => d.id === payload?.value);
-                            // "box 10% × 10% · area 1%" on two lines, then the size and distribution (or the count)
-                            const [head, tail] = (c?.label ?? "").split(" · ");
+                            // the name wrapped to the column's width, then the size and distribution (or the count)
                             return (
                               <text x={x} y={Number(y) + 4} textAnchor="middle" {...tick}>
-                                <tspan x={x} dy="0.71em">
-                                  {head}
-                                </tspan>
-                                {tail && (
-                                  <tspan x={x} dy="1.2em">
-                                    {tail}
+                                {labelLines(c?.label ?? "").map((line, i) => (
+                                  <tspan key={i} x={x} dy={i ? "1.2em" : "0.71em"}>
+                                    {line}
                                   </tspan>
-                                )}
+                                ))}
                                 <tspan x={x} dy="1.25em" fontSize={10} opacity={0.75}>
                                   {c ? subLabel(c) : ""}
                                 </tspan>

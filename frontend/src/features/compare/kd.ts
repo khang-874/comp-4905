@@ -532,6 +532,23 @@ export function fmtNs(ns: number): string {
   return `${v >= 100 ? v.toFixed(0) : +v.toPrecision(2)} ${unit}`;
 }
 
+// A query's name as the lines written under its column: a break at each " · ", then words filled up to `max`
+// characters (a longer word keeps its own line), so a name never runs into the next column.
+export function labelLines(label: string, max = 15): string[] {
+  const lines: string[] = [];
+  for (const part of label.split(" · ")) {
+    let line = "";
+    for (const w of part.split(" ")) {
+      if (line && line.length + 1 + w.length > max) {
+        lines.push(line);
+        line = w;
+      } else line = line ? `${line} ${w}` : w;
+    }
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+
 // A value of the shown metric: a time with its unit, a counter (misses per operation) as a plain number.
 export function fmtMetric(metric: KdMetric, v: number): string {
   if (metric === "time") return fmtNs(v);
