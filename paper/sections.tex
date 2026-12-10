@@ -479,10 +479,6 @@ on a lattice'' and ``the data is a city'' can be told apart. Appendix~\ref{app:c
 \section{Results}
 \label{sec:results}
 
-\todo{Background (Cache models used) promises: show how far simulated and measured misses are apart (measured L1 is
-1.3 to 2.0 times the simulated at 100,000 points, 1.7 to 2.4 at 1,000,000; see the hardware subsection). Make sure one
-place states it plainly and cross-reference it.}
-
 \subsection{The layout, simulated}
 \label{sec:res-sim}
 
@@ -542,7 +538,7 @@ In the baseline every visited node is in its own block, so every visit can miss.
 
 A likely reading of the 2 misses per level in the baseline, which we did not test directly, is the node that the \code{down} link leads to and the further node on the same level that the search visits (36.4 nodes over 19 levels is 1.9 per level). The tower order puts the copies of a cell next to each other, so the node reached through \code{down} is in the block the search already holds: tower32 touches 18.5 blocks over 19 levels, about one per level, and the curve drops to about 1 miss per level. The compact leaf matters as much: leaves caused 6.5 of the baseline's 22.1 L1 misses (29 percent), and in tower32 a leaf is 8 bytes and is rarely read at all (0.54 accesses per locate against 9.7), so it causes 0.5.
 
-The model is read off one distribution, one size and the simulator, so it is an explanation that fits, not a derivation. The simulator is a set-associative model of the machine, and real counters report 1.3 to 2.4 times its misses (Section~\ref{sec:res-hw}, unexplained). It also shows that the layout changes the constant, not the growth: misses still grow by about one level per doubling of $n$ (Section~\ref{sec:analysis}).
+The model is read off one distribution, one size and the simulator, so it is an explanation that fits, not a derivation. The simulator is a set-associative model of the machine, and real counters report more misses than it does (how many more is in Section~\ref{sec:res-hw}). It also shows that the layout changes the constant, not the growth: misses still grow by about one level per doubling of $n$ (Section~\ref{sec:analysis}).
 
 \subsection{The layout, on the hardware}
 \label{sec:res-hw}
@@ -574,10 +570,10 @@ taxi, 1,000,000 & 53 / 47 & 38 & 28 & 63 \\
 
 The time saved grows with the set: 21 percent at 100,000 points against 38 to 41 at 1,000,000.
 
+\textbf{Simulated against measured.} The two kinds of misses (Section~\ref{sec:method}) are not equal. The measured L1 misses are 1.3 to 2.0 times the simulated ones at 100,000 points and 1.7 to 2.4 times at 1,000,000, on four layouts and three point sets. The gap grows with $n$, so it is not a fixed cost. The counters see everything the thread does, and the simulator replays only the accesses to tree nodes: it leaves out the stack, the query array, the allocator's own data, instruction fetches, hardware prefetching, other processes, and the chunk-table read of the pool-based variants. We did not find which of these makes up the gap. The two are therefore used for different questions: the simulator to reason about block transfers, and the counters to compare variants with each other on one machine. Where they can be compared, they agree on the size of the saving: the simulator predicts the measured L1 saving within 12 points for locate and erase.
+
 \begin{itemize}
-\item The simulator predicts the L1 saving within 12 points for locate and erase.
 \item The hardware removes far more last-level misses than the simulator: 68 to 93 percent against 41 to 79 at 1,000,000 points. A prefetcher that likes the tower order is the suspect; it was not tested.
-\item Measured L1 misses are 1.3 to 2.0 times the simulated ones at 100,000 points and 1.7 to 2.4 at 1,000,000. The gap grows with n, so it is not a fixed cost.
 \item At 100,000 points tower32's erase saves 29 to 36 percent of L1 misses and about 90 percent of last-level misses, yet only 5, 2 and -3 percent of time (22 to 25 percent at 1,000,000). Unexplained.
 \item Counters were first readable on the night of 2026-11-22, after \code{perf\_event\_paranoid} was lowered. Earlier PC runs are simulated and timed only.
 \end{itemize}
