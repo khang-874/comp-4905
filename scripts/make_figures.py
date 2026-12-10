@@ -126,18 +126,23 @@ def simulated():
     """findings 'Compact32 and tower32': simulated L1 / last-level misses per locate, uniform points."""
     l1 = {"baseline": (20.75, 29.21), "compact": (14.33, 20.41), "compact32": (11.49, 16.50), "tower32": (9.10, 13.16)}
     ll = {"baseline": (4.79, 13.28), "compact": (2.78, 8.71), "compact32": (1.80, 6.72), "tower32": (1.74, 5.41)}
-    fig, axs = plt.subplots(1, 2, figsize=(COLW, 2.0))
+    fig, axs = plt.subplots(1, 2, figsize=(COLW, 2.1))
     for ax, data, title in [(axs[0], l1, "L1 misses"), (axs[1], ll, "last-level misses")]:
         w = 0.2
         for k, (name, vals) in enumerate(data.items()):
-            ax.bar([i + (k - 1.5) * w for i in range(2)], vals, w, color=VARIANT[name], label=name, linewidth=0)
+            xs = [i + (k - 1.5) * w for i in range(2)]
+            ax.bar(xs, vals, w, color=VARIANT[name], label=name, linewidth=0)
+            for x, v in zip(xs, vals):
+                ax.annotate(f"{v:.2f}", (x, v), xytext=(0, 2.5), textcoords="offset points", ha="center", va="bottom", fontsize=5, rotation=90)
+        ax.set_ylim(0, max(max(v) for v in data.values()) * 1.28)
         ax.set_xticks(range(2), ["100,000", "1,000,000"])
         ax.set_xlabel("points")
         ax.set_title(title, fontsize=8)
         _clean(ax)
     axs[0].set_ylabel("misses per locate")
-    axs[1].legend(frameon=False, fontsize=6, loc="upper left")
-    fig.tight_layout(pad=0.3)
+    handles, labels = axs[0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=6, loc="lower center", ncol=4, handlelength=1.2, columnspacing=1.2)
+    fig.tight_layout(pad=0.3, rect=(0, 0.08, 1, 1))
     fig.savefig(os.path.join(OUT, "simulated.pdf"))
 
 

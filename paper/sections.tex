@@ -480,26 +480,12 @@ on a lattice'' and ``the data is a city'' can be told apart. Tests compare the c
 \subsection{The layout, simulated}
 \label{sec:res-sim}
 
-Simulated L1 / last-level misses per locate, uniform points:
-
-\begin{table*}[t]
-\centering
-\footnotesize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}}
-\toprule
-n & baseline & compact & compact32 & tower32 \\
-\midrule
-100,000 & 20.75 / 4.79 & 14.33 / 2.78 & 11.49 / 1.80 & 9.10 / 1.74 \\
-1,000,000 & 29.21 / 13.28 & 20.41 / 8.71 & 16.50 / 6.72 & 13.16 / 5.41 \\
-\bottomrule
-\end{tabular}}
-\end{table*}
+Figure~\ref{fig:simulated} gives the simulated misses of one locate on uniform points, for the four layouts.
 
 \begin{figure}[!h]
 \centering
 \includegraphics[width=\columnwidth]{figures/simulated.pdf}
-\caption{Simulated misses per point location on uniform points, at 100,000 and 1,000,000 points: L1 (left) and last level (right), for the four layouts.}
+\caption{Simulated misses per point location on uniform points, at 100,000 and 1,000,000 points: L1 (left) and last level (right), for the four layouts. The values are written on the bars.}
 \label{fig:simulated}
 \end{figure}
 
