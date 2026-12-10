@@ -7,6 +7,7 @@ that holds the command, the result files and what the numbers do not show.
 \begin{table*}[t]
 \centering
 \footnotesize
+\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}}
 \toprule
 \# & Question & What we tried & What we found & Findings section \\
@@ -25,9 +26,9 @@ that holds the command, the result files and what the numbers do not show.
 12 & More distributions, 3D, real counters & simulated sweeps on five more distributions and in 3D; hardware counters on four layouts & the layout gain holds and shows on the hardware; in 3D the tower order adds nothing & Step 5: miss sweeps on five distributions, and 3D; Step 5, hardware \\
 13 & A second library & PCL's octree in the kd comparison & slower on every query at 1,000,000 points, faster at updates & The skip quadtree against PCL's octree \\
 14 & Why are fewer misses not faster? & counters per query (\code{--mode profile}); the 2026-11-11 binary rerun on the PC & the quadtree runs more instructions; the machine, not the code, changed the earlier result & Why fewer misses did not make the quadtree faster; The advantage of 2026-11-11 on the PC \\
-15 & Can the cache cost be $O(\log_{B} n)$? & a proof of the tower layout's bound & not with the tower layout: it touches $O(\log(n/B))$ blocks, tight for that layout; other layouts are future work & \code{docs/cache-analysis.md} \\
+15 & Can the cache cost be $O(\log_{B} n)$? & a proof of the tower layout's bound & not with the tower layout: it touches $O(\log(n/B))$ blocks, tight for that layout; other layouts are future work & \code{docs/\allowbreak cache-analysis.md} \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
 The page has five tabs: Quadtree, Octree, Memory, Compare variants and Compare with libraries. The Quadtree, Octree and Memory tabs each have a controls column on the left; on the Quadtree tab an arrow button at the top right of the node panel collapses that panel. The tab is kept in the URL (\code{\#quadtree}, \code{\#tree3}, \code{\#memory}, \code{\#results}, \code{\#kd}); the older links \code{\#explore}, \code{\#layout}, \code{\#curves} and \code{\#compare} open the nearest tab.
@@ -66,6 +67,7 @@ The page has five tabs: Quadtree, Octree, Memory, Compare variants and Compare w
 \begin{table*}[t]
 \centering
 \footnotesize
+\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.450\textwidth}>{\raggedright\arraybackslash}p{0.450\textwidth}}
 \toprule
 What & Command \\
@@ -78,7 +80,7 @@ tombstone & \code{scripts/run\_tombstone.sh} \\
 any one run & \code{build/sqt\_bench --mode both --dist uniform --n 100000 --variant tower32 --alloc arena --op locate --pin 2} \\
 quadtree, kd-tree and PCL octree & scripts/run\_pcl.sh \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
 Each command writes one \code{results/\textless{}host\textgreater{}-\textless{}time\textgreater{}.json}. Pin to one CPU, keep the machine quiet, cap memory with \code{ulimit -v}, size range boxes to the data, and wait a second between commands. Add a row to \code{docs/results-index.md} for every new family of files; \code{make check-docs} fails otherwise.
@@ -124,6 +126,7 @@ The checks also caught the assistant's own mistakes. The rule that decides when 
 \begin{table*}[t]
 \centering
 \footnotesize
+\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}}
 \toprule
 First version & Changed to & Why & Commits \\
@@ -133,6 +136,6 @@ two bars called "nearest neighbour" & the second is "nearest neighbour after upd
 labels with width, area and aspect & shortened & They overflowed the axis. & 987e4b5 \\
 a memory map, Address over time, and a layout view coloured by skip level & one layout view, plain by default, at most 1,000 points & Two pictures of one thing, too busy; past about a thousand points the cache-line cells are too small to tell apart. & decision 2026-11-26 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 

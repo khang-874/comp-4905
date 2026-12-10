@@ -482,6 +482,7 @@ Simulated L1 / last-level misses per locate, uniform points:
 \begin{table*}[t]
 \centering
 \footnotesize
+\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}}
 \toprule
 n & baseline & compact & compact32 & tower32 \\
@@ -489,7 +490,7 @@ n & baseline & compact & compact32 & tower32 \\
 100,000 & 20.75 / 4.79 & 14.33 / 2.78 & 11.49 / 1.80 & 9.10 / 1.74 \\
 1,000,000 & 29.21 / 13.28 & 20.41 / 8.71 & 16.50 / 6.72 & 13.16 / 5.41 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
 \begin{figure}[!h]
@@ -511,6 +512,7 @@ tower32 against the baseline. L1 columns are percent fewer misses, simulated / m
 \begin{table*}[t]
 \centering
 \footnotesize
+\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.328\textwidth}>{\raggedright\arraybackslash}p{0.328\textwidth}rrr}
 \toprule
 Set, n & Locate L1 & Locate time & nn time & Range time \\
@@ -520,7 +522,7 @@ uniform, 1,000,000 & 55 / 49 & 41 & 26 & 38 \\
 GeoNames, 1,000,000 & 53 / 46 & 38 & 30 & 54 \\
 taxi, 1,000,000 & 53 / 47 & 38 & 28 & 63 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
 \begin{figure}[!h]
@@ -546,6 +548,7 @@ Ratio of the quadtree's time to nanoflann's (below 1: the quadtree is faster), G
 \begin{table*}[t]
 \centering
 \footnotesize
+\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.450\textwidth}>{\raggedright\arraybackslash}p{0.450\textwidth}}
 \toprule
 Query & Ratio \\
@@ -557,7 +560,7 @@ map window, about 1,000 points & 0.87 \\
 map window, about 10,000 points & 0.25 (0.33 before the rule change) \\
 heat map $32 \times$ 32 & 1.3 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
 At 100,000 points the quadtree is further behind on every row except the 10,000-result window. On clustered points at 1,000,000, a box of side 0.1 takes 0.04 of the kd-tree's time, side 0.01 takes 0.43 and a thin box (aspect 100) 0.31; on uniform points the same boxes take 0.35, 1.19 and 0.92. The win grows with how clustered the set is (ring and zipf most; the grid behaves like uniform).
@@ -625,6 +628,7 @@ At 1,000,000 uniform points tower32 takes about 2 times fewer L1 misses than nan
 \begin{table*}[t]
 \centering
 \footnotesize
+\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.140\textwidth}>{\raggedright\arraybackslash}p{0.140\textwidth}rrrrrrrr}
 \toprule
 Query & Tree & Time (ns) & Instructions & Cycles & Instructions per cycle & Branch misses & L1d misses & dTLB misses & Last-level misses \\
@@ -634,7 +638,7 @@ locate & nanoflann & 448 & 1,799 & 2,094 & 0.86 & 14.2 & 62.3 & 13.5 & 9.4 \\
 nearest neighbour & tower32 & 857 & 4,502 & 3,786 & 1.19 & 27.5 & 49.4 & 5.5 & 3.9 \\
 nearest neighbour & nanoflann & 451 & 1,813 & 2,045 & 0.89 & 13.6 & 63.4 & 15.3 & 9.6 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
 The kd-tree's "locate" is a nearest-neighbour search that must return distance 0, because nanoflann has no exact lookup. Ours is a plain membership test, so the locate row favours the quadtree a little and the nearest-neighbour row is the fair one.
@@ -748,6 +752,7 @@ Uniform, 1,000,000 points, seed 1; the quadtree takes 446 ns to locate, 4,112 fo
 \begin{table*}[t]
 \centering
 \footnotesize
+\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}}
 \toprule
 per operation & quadtree L1 / last level & nanoflann L1 / last level & PCL L1 / last level \\
@@ -758,7 +763,7 @@ box 0.01, uniform & 280.5 / 52.8 & 373.8 / 84.7 & 506.9 / 115.8 \\
 box 0.1, uniform & 5,951 / 1,041 & 17,279 / 3,885 & 24,274 / 6,036 \\
 box 0.1, clustered & 25,809 / 1,459 & 149,783 / 36,318 & 183,905 / 37,123 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
 \textbf{Memory and build.} 22 to 28 bytes per point (the quadtree 56, nanoflann 14 for the index alone and about 30 with its point array); a build takes 121 ms on uniform points against 253 for the quadtree and 198 for nanoflann. Updates are where PCL wins: an erase-and-insert pair takes 258 ns against 799 on uniform points, and 0.30 to 0.78 of the quadtree's time on the other sets.
