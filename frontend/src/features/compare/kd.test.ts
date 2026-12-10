@@ -4,16 +4,21 @@ import type { Source } from "@/features/curves/metrics";
 import {
   countLabel,
   decadeTicks,
+  depthOf,
   fmtNs,
   kdCompare,
+  kdDefaultView,
   kdEntries,
+  kdFitView,
   kdKeyOfDoc,
   kdResolve,
+  kdSetOptions,
   kdSets,
   leafOf,
   sizeLabel,
   mixedChoices,
   mixedSeries,
+  shortcutOf,
 } from "./kd";
 
 const row = (group: string, what: string, structure: string, detail: string, ns: number, results?: number): KdRow => ({
@@ -25,10 +30,10 @@ const row = (group: string, what: string, structure: string, detail: string, ns:
   results_per_op: results,
 });
 
-const kdRun = (dist: string, mode: string, leaf: number | undefined, rows: KdRow[]): Run =>
+const kdRun = (dist: string, mode: string, leaf: number | undefined, rows: KdRow[], kd: object = {}, n = 1000): Run =>
   ({
-    config: { n: 1000, dist, alloc: "arena", query_mode: mode },
-    kd: { n: 1000, kd_leaf: leaf, pinned_cpu: 0, rows },
+    config: { n, dist, alloc: "arena", query_mode: mode },
+    kd: { n, kd_leaf: leaf, pinned_cpu: 0, rows, ...kd },
   }) as unknown as Run;
 
 const source = (runs: Run[], shown = false, label = "", created = "2026-01-01T00:00:00"): Source => ({
@@ -343,5 +348,68 @@ describe("kd chart axis", () => {
     expect(decadeTicks([446, 236319])).toEqual([100, 1000, 10000, 100000, 1000000]);
     expect(decadeTicks([1000])).toEqual([1000, 10000]);
     expect(decadeTicks([])).toEqual([1, 10]);
+  });
+});
+
+describe("kd view", () => {
+  const r = (n: number, dist: string, rows: KdRow[], kd: object = {}) => kdRun(dist, "data", 10, rows, kd, n);
+
+  it("two runs that differ only in the shortcut are two entries of one set", () => {
+    const src = source(
+      [r(1000, "uniform", [], { shortcut: true }), r(1000, "uniform", [], { shortcut: false })],
+      false,
+      "s",
+    );
+    const e = kdEntries([src]);
+    expect(e).toHaveLength(2);
+    expect(e.map((x) => x.shortcut).sort()).toEqual([false, true]);
+    const sets = kdSets(e);
+    expect(sets).toHaveLength(1);
+    expect(sets[0].entries).toHaveLength(2);
+  });
+
+  it("an old file without shortcut or pcl_depth reads as shortcut on, depth 0", () => {
+    const run = r(1000, "uniform", []);
+    expect(shortcutOf(run)).toBe(true);
+    expect(depthOf(run)).toBe(0);
+    expect(depthOf(r(1000, "uniform", [], { pcl_depth: 6 }))).toBe(6);
+  });
+
+  const box = row("box", "box side 0.1", "sqt", "eps 0.0", 1);
+  const loc = row("locate", "locate", "sqt", "", 1);
+  const set = source(
+    [r(1000, "uniform", [box, loc]), r(100, "clustered", [box, loc], { pcl_depth: 6 })],
+    false,
+    "p seed 1",
+  );
+
+  it("kdSetOptions lists sizes ascending, distributions, query modes, leaves, depths and the queries in group order", () => {
+    const o = kdSetOptions([set], "p");
+    expect(o.ns).toEqual([100, 1000]);
+    expect([...o.dists].sort()).toEqual(["clustered", "uniform"]);
+    expect(o.queryModes).toEqual(["data"]);
+    expect(o.leaves).toEqual([10]);
+    expect(o.depths).toEqual([0, 6]);
+    expect(o.queries.map((q) => q.id)).toEqual(["locate|locate", "box|box side 0.1"]);
+    expect(o.queries[1].label).toBe("box 10% × 10% · area 1%");
+    expect(o.queries[1].group).toBe("box");
+  });
+
+  it("kdFitView drops values the set lacks and falls back when nothing is left", () => {
+    const o = kdSetOptions([set], "p");
+    const d = kdDefaultView(o);
+    expect(d).toMatchObject({
+      ns: [100],
+      queryMode: "data",
+      leaf: 10,
+      metric: "time",
+      layout: "bars",
+      aggregate: "mean",
+    });
+    expect(d.queries).toEqual(o.queries.map((q) => q.id));
+    const v = kdFitView(o, { ns: [5], dists: ["zipf", o.dists[0]], queries: ["nope|x"] });
+    expect(v.ns).toEqual([100]);
+    expect(v.dists).toEqual([o.dists[0]]);
+    expect(v.queries).toEqual(d.queries);
   });
 });

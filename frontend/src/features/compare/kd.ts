@@ -26,8 +26,12 @@ const setOf = (doc: { label: string }) =>
 // distribution, with "3D" after it for 3D points (absent in 2D, as in the result files).
 const distOf = (run: Run) => run.config.dataset ?? (run.config.dim === 3 ? `${run.config.dist} 3D` : run.config.dist);
 
+// Files made before the shortcut and PCL's depth were recorded had the shortcut on and no PCL octree.
+export const shortcutOf = (r: Run) => r.kd?.shortcut ?? true;
+export const depthOf = (r: Run) => r.kd?.pcl_depth ?? 0;
+
 const keyOf = (set: string, run: Run, leaf: number) =>
-  [set, run.config.n, distOf(run), run.config.query_mode ?? "uniform", leaf].join("|");
+  [set, run.config.n, distOf(run), run.config.query_mode ?? "uniform", leaf, shortcutOf(run), depthOf(run)].join("|");
 
 // Every run with a kd comparison. The "kdfast" files come from a boundary-walk experiment that was not kept
 // (docs/findings.md, "Small queries"), so they are left out.
@@ -53,6 +57,8 @@ export interface KdEntry {
   dist: string;
   queryMode: string;
   leaf: number;
+  shortcut: boolean;
+  depth: number; // levels of PCL's octree (0 when it was off)
   seeds: number[];
 }
 
@@ -68,6 +74,8 @@ export function kdEntries(sources: Source[]): KdEntry[] {
       dist: distOf(run),
       queryMode: run.config.query_mode ?? "uniform",
       leaf,
+      shortcut: shortcutOf(run),
+      depth: depthOf(run),
       seeds: [],
     };
     if (e.created < created) e.created = created;
@@ -123,6 +131,94 @@ export function kdResolve(set: KdSet, pick: KdPick) {
 export function kdKeyOfDoc(doc: { label: string; runs: Run[] }): string | undefined {
   const run = doc.runs.find((r) => r.kd);
   return run && keyOf(setOf(doc), run, leafOf(run, doc.label));
+}
+
+export type KdMetric = "time" | "l1" | "llc";
+
+// What the tab shows of one result set: which sizes and distributions are ticked, the one query mode, leaf size and
+// PCL depth, which queries, and how they are drawn.
+export interface KdView {
+  ns: number[];
+  dists: string[];
+  queryMode: string;
+  leaf: number;
+  depth?: number; // PCL depth for the bars layout, when the set has several
+  queries: string[]; // ticked query ids "group|what"
+  metric: KdMetric;
+  layout: "bars" | "depth";
+  aggregate: "mean" | "median";
+  ratios?: boolean;
+}
+
+export interface KdSetOptions {
+  ns: number[];
+  dists: string[];
+  queryModes: string[];
+  leaves: number[];
+  depths: number[];
+  queries: { id: string; group: string; label: string }[];
+}
+
+const distinct = <T>(xs: T[]) => [...new Set(xs)];
+const ascending = (xs: number[]) => [...xs].sort((a, b) => a - b);
+
+// What the runs of one set offer to tick.
+export function kdSetOptions(sources: Source[], set: string): KdSetOptions {
+  const runs = kdRuns(sources).filter((m) => m.set === set);
+  const rank = (g: string) => (KD_GROUPS.includes(g) ? KD_GROUPS.indexOf(g) : KD_GROUPS.length);
+  const found = new Map<string, { id: string; group: string; label: string }>();
+  for (const { run } of runs)
+    for (const r of run.kd?.rows ?? []) {
+      const id = `${r.group}|${r.what}`;
+      if (!found.has(id))
+        found.set(id, {
+          id,
+          group: r.group,
+          label: r.group === "after updates" ? "nearest neighbour after updates" : sizeLabel(r.what),
+        });
+    }
+  return {
+    ns: ascending(distinct(runs.map((m) => m.run.config.n))),
+    dists: distinct(runs.map((m) => distOf(m.run))).sort(),
+    queryModes: distinct(runs.map((m) => m.run.config.query_mode ?? "uniform")),
+    leaves: ascending(distinct(runs.map((m) => m.leaf))),
+    depths: ascending(distinct(runs.map((m) => depthOf(m.run)))),
+    queries: [...found.values()].sort((a, b) => rank(a.group) - rank(b.group)), // stable: first appearance within a group
+  };
+}
+
+export function kdDefaultView(o: KdSetOptions): KdView {
+  return {
+    ns: o.ns.slice(0, 1),
+    dists: o.dists.slice(0, 1),
+    queryMode: o.queryModes[0],
+    leaf: o.leaves[0],
+    queries: o.queries.map((q) => q.id),
+    metric: "time",
+    layout: "bars",
+    aggregate: "mean",
+  };
+}
+
+// A wanted view cut to what the set has; a list left empty by that, or a value the set lacks, takes the default's.
+export function kdFitView(o: KdSetOptions, want: Partial<KdView>): KdView {
+  const d = kdDefaultView(o);
+  const keep = <T>(wanted: T[] | undefined, have: T[], fallback: T[]) => {
+    const k = (wanted ?? []).filter((x) => have.includes(x));
+    return k.length ? k : fallback;
+  };
+  const one = <T>(wanted: T | undefined, have: T[], fallback: T) =>
+    wanted !== undefined && have.includes(wanted) ? wanted : fallback;
+  return {
+    ...d,
+    ...want,
+    ns: keep(want.ns, o.ns, d.ns),
+    dists: keep(want.dists, o.dists, d.dists),
+    queryMode: one(want.queryMode, o.queryModes, d.queryMode),
+    leaf: one(want.leaf, o.leaves, d.leaf),
+    depth: want.depth !== undefined && o.depths.includes(want.depth) ? want.depth : undefined,
+    queries: keep(want.queries, d.queries, d.queries),
+  };
 }
 
 // A fraction as a percentage with two or three significant digits: 0.001 -> "0.1%".
