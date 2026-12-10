@@ -77,11 +77,22 @@ apart they are.
 
 \subsection{The algorithm and the layout, in general}
 
-This section says what the data structure does and what a memory layout is, before the variants (3.2) and the analysis (section 4). The algorithm is the paper's; where something is ours, it says so.
+This section describes the data structure, the memory layouts we built for it, and the shortcut for large range
+queries. The algorithm is the paper's.
 
-\textbf{What is stored.} Points on a $2^{32}$ by $2^{32}$ integer grid. A \emph{cell} is an aligned square of side 2\textasciicircum{}k, stored as its lowest corner and k. The compressed quadtree of a point set keeps only the cells that matter: the root, and every cell whose points lie in at least two of its four quadrants. A chain of cells with one non-empty quadrant is skipped. Every internal node therefore has at least two children, and the tree has $O(n)$ nodes whatever the distribution of the points.
+\textbf{Why we reimplemented it.} An implementation of the skip quadtree already exists, \code{dminor/skip-quadtree}
+(2013)~\needcite. It is the only one we found, and it does not fit this project. One of the main attractions of the
+skip quadtree is that it is dynamic: points can be inserted and erased without rebuilding the tree. This implementation
+is static. The tree is built once from an array of points, and it offers point location and approximate nearest
+neighbour but no insertion, no erase and no range query. We need all of these, since the comparison with a kd-tree is
+made on updates and range queries as much as on location. It also has no way to record which nodes an operation reads,
+and recording every access is the point of this report: the cache simulator replays that record. Adding both would have
+meant changing most of its code. We therefore wrote the algorithms of the paper again, together with the tracer and the
+simulator, so that we could change how nodes are stored without touching the algorithm. We read its source but did not
+compile or run it, so we make no claim about its speed.
 
-\textbf{The skip levels.} The skip quadtree is a stack of such trees. Level 0 holds all n points. A point of level i-1 is kept on level i with probability 1/2, so level i holds about n/2\textasciicircum{}i points and there are about log2 n levels. A cell that exists on level i exists on level i-1 too, and the two copies are linked by a \code{down} pointer. The sparse levels play the part of the express lanes of a skip list.
+\textbf{Notation.} A cell is stored as its lowest corner and the exponent $k$ of its side $2^k$. Level $i$ holds about $n/2^i$ points, and the two copies of a cell on adjacent levels are linked by a \code{down}
+pointer.
 
 \textbf{The operations.}
 
@@ -89,33 +100,34 @@ This section says what the data structure does and what a memory layout is, befo
 \item \emph{Point location.} Start at the root of the sparsest level and go down to the smallest cell that contains the query. Follow \code{down} to the same cell one level lower and continue from there, until level 0. Expected $O(\log n)$ steps (the paper's theorem).
 \item \emph{Insert.} Flip a fair coin until it fails to choose how many levels the point reaches, then insert it into each of those levels, from the sparsest down, linking each new cell to its copy one level lower.
 \item \emph{Erase.} Remove the point from the sparsest level first, so that no \code{down} pointer ever refers to a node that was freed.
-\item \emph{Range query (ours).} The skip levels are used once, to find the smallest stored cell that contains the query box or ball. Below it the search walks level 0 only, so it has none of the paper's $O(\log n + \varepsilon^{1-d})$ bound (Section~\ref{sec:analysis}). A cell that lies wholly inside the query is reported as one block in tower32 (section 3.3). The paper's search with critical squares is implemented too and measured, but it is not the one used in the comparisons.
-\item \emph{Nearest neighbour (ours, simplified).} The skip levels locate the query and give a first candidate. A best-first search over level 0 then stops when no cell can beat the candidate by a factor of 1 + eps.
+\item \emph{Range query (ours).} \todo{revisit: how ours differs from the paper, and how to say so} The skip levels are used once, to find the smallest stored cell that contains the query box or ball. Below it the search walks level 0 only, so it has none of the paper's $O(\log n + \varepsilon^{1-d})$ bound (Section~\ref{sec:analysis}). A cell that lies wholly inside the query is reported as one block in tower32 (Section~\ref{sec:shortcut}). The paper's search with critical squares is implemented too and measured, but it is not the one used in the comparisons.
+\item \emph{Nearest neighbour (ours, simplified).} \todo{revisit: what the simplification is, and how to say so} The skip levels locate the query and give a first candidate. A best-first search over level 0 then stops when no cell can beat the candidate by a factor of 1 + eps.
 \end{itemize}
 \textbf{What a layout is.} The algorithm decides which nodes a query reads and in what order. The layout decides where those nodes sit in memory. Reading a node costs a cache miss when its cache line is not in the cache, so a layout changes what a query costs but not which nodes it reads. Four choices make up a layout in this project:
 
 \begin{enumerate}
 \item \emph{How a node is stored.} The baseline has one 64-byte node type for cells and points alike (corner, level, parent, \code{down}, four 8-byte child pointers). \code{compact} keeps 64-byte internal nodes but uses 32-bit references with one bit that says "the target is a leaf", so a leaf can be a point with its two links, 16 bytes, in a pool of its own. \code{compact32} also drops the \code{parent} and \code{level} fields: an internal node fits in 32 bytes and a leaf is the 8-byte point alone. Two internal nodes then share one 64-byte cache line.
 \item \emph{Where nodes sit.} In allocation order (a node is placed where it was created), or in \emph{tower order}: all the copies of one cell, one per level, stored next to each other. A search takes about two nodes per level, the copy of the cell one level lower and then one child, and in allocation order those two are usually far apart.
-\item \emph{Extra arrays.} tower32 also keeps the points sorted in Morton order, which is what answers a whole cell as one run (section 3.3).
+\item \emph{Extra arrays.} tower32 also keeps the points sorted in Morton order, which is what answers a whole cell as one run (Section~\ref{sec:shortcut}).
 \item \emph{What an erase does.} tombstone32 marks the leaf dead with one bit in its parent's child slot and leaves the tree as it is, instead of unlinking it.
 \end{enumerate}
-A search is a chain of dependent loads: it cannot know the next node before the current one has arrived. In the baseline a locate reads about 36 nodes at 100,000 points, each in its own cache line, so it can miss up to 36 times. The algorithm cannot be made to read fewer nodes without changing it; a layout can make several of them share a line or sit in a line that is already loaded. That is the whole idea of the project, and the variants in 3.2 are the ways we tried it.
+A search is a chain of dependent loads: it cannot know the next node before the current one has arrived. In the baseline a locate reads about 36 nodes at 100,000 points, each in its own cache line, so it can miss up to 36 times. The algorithm cannot be made to read fewer nodes without changing it; a layout can make several of them share a line or sit in a line that is already loaded. That is the whole idea of the project, and the variants in Section~\ref{sec:variants} are the ways we tried it.
 
 \subsection{The tree and its variants}
+\label{sec:variants}
 
 \begin{table*}[t]
 \centering
 \footnotesize
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}}
 \toprule
-Variant & Internal node / leaf (2D) & What changes from the row above & Idea it tests & Outcome (simulated L1 misses per locate, 100,000 uniform points, section 6.1) \\
+Variant & Internal node / leaf (2D) & What changes from the row above & Idea it tests & Outcome (simulated L1 misses per locate, 100,000 uniform points, Section~\ref{sec:res-sim}) \\
 \midrule
 baseline & 64 B / 64 B (one node type; 104 B in 3D) & the paper's structure, with 64-bit pointers & none: the reference & 20.75 \\
 compact & 64 B / 16 B & 32-bit references; a tag bit in each says "leaf", so a leaf is a point and two links in a pool of its own & smaller leaves, and knowing a leaf without loading it & 14.33, the largest single step \\
 compact32 & 32 B / 8 B (64 B / 12 B in 3D) & \code{parent} and the stored \code{level} dropped; two internal nodes per cache line & smaller nodes & 11.49 \\
-tower32 & as compact32 & \code{relayout()} or \code{bulk\_build} stores each cell's copies on all levels next to each other; also the Morton-order arrays of the whole-cell shortcut (3.3) & tower order & 9.10; the tree of every comparison \\
-tombstone32 & as tower32 & an erase sets one bit in the parent's slot instead of unlinking; a rebuild when half the leaves are dead & a cheaper erase & erase 30 to 35 percent cheaper; later queries pay (6.6) \\
+tower32 & as compact32 & \code{relayout()} or \code{bulk\_build} stores each cell's copies on all levels next to each other; also the Morton-order arrays of the whole-cell shortcut (Section~\ref{sec:shortcut}) & tower order & 9.10; the tree of every comparison \\
+tombstone32 & as tower32 & an erase sets one bit in the parent's slot instead of unlinking; a rebuild when half the leaves are dead & a cheaper erase & erase 30 to 35 percent cheaper; later queries pay (Section~\ref{sec:res-updates}) \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -133,18 +145,30 @@ later the 32-byte nodes, possible. \needcite
 All variants pass the same randomized tests: a brute-force comparison of every operation and the invariants, in 2D and 3D, under ASan and UBSan.
 
 \subsection{The whole-cell shortcut}
+\label{sec:shortcut}
 
-A range query that finds a stored cell wholly inside the box does not need to walk it. tower32 keeps the points in Morton order in two sorted arrays and answers the cell with one run. This is why large range queries are fast, and it is a trick, not a layout effect: the chart below shows it. The same arrays are the overlay that keeps queries valid through up to n/64 updates.
+A range query that finds a stored cell wholly inside the box does not need to walk it. tower32 keeps the points in Morton order in two sorted arrays and answers the cell with one run. This is why large range queries are fast, and it is a trick, not a layout effect: Fig.~\ref{fig:shortcut} shows it. The same arrays are the overlay that keeps queries valid through up to n/64 updates.
 
-[embedded content: Median ns per box query, seeds 1 and 2, leaf 20; findings 'Separating the whole-cell shortcut from the layout']
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/shortcut.pdf}
+\caption{Median time of a box query of side 0.1 of the domain, with the whole-cell shortcut off and on, against the
+kd-tree (leaf size 20; two seeds, one PC).}
+\label{fig:shortcut}
+\end{figure}
 
 With the shortcut off the quadtree is level with the kd-tree at 1,000,000 points and 1.4 to 1.6 times slower at 100,000. The win is the shortcut, not the layout: a kd-tree whose subtrees kept their points in a sorted array could do the same.
 
 \textbf{Morton order} (also called Z-order) gives each point one number by interleaving the bits of its x and y. Sorting by that number visits the grid in a recursive Z, so points that are close in space stay close in the list, and every quadtree cell is one unbroken run of it.
 
-[embedded content: Morton order on a $4 \times$ 4 grid]
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.55\columnwidth]{figures/morton.pdf}
+\caption{Morton order on a $4 \times 4$ grid. The shaded quadrant is the run of cells 4 to 7.}
+\label{fig:morton}
+\end{figure}
 
-In the grid, the highlighted quadrant holds cells 4 to 7, which sit next to each other in the sorted array.
+In Fig.~\ref{fig:morton}, the shaded quadrant holds cells 4 to 7, which sit next to each other in the sorted array.
 
 \textbf{A lesson worth a paragraph.} The shortcut's first rule fired for a cell only if the cell would hold at least 8 points under an even spread over the whole $2^{32}$ domain. Real data is not spread that way: a city fills about 0.2 percent of the domain, so a cell inside it is small compared with the domain and its even-spread estimate stays far below 8 even when it holds thousands of real points. The test failed for every cell, the shortcut never ran, and each window was answered by walking level 0, as the kd-tree does, so the NYC taxi windows tied the kd-tree where GeoNames won by 3 times. After checking that the data was valid we changed the rule to "the occupied cells of that level hold at least 8 points on average". Taxi windows of 10,000 results went from 0.96 to 0.28 of the kd-tree's time, uniform did not change (there the even-spread guess is right), and no answer changed (0 mismatches in 23 files). The real data set exposed a bug that generated data could not.
 
@@ -183,8 +207,19 @@ In the grid, the highlighted quadrant holds cells 4 to 7, which sit next to each
 \textbf{Costs and limits.} 16 more bytes per point (72 against 56) and a one-pass build (22 ms at 100,000 points). Only untraced 2D trees use it, so the simulated and 3D results never include it. The arrays are dropped after n/64 updates until \code{rebuild()}. The threshold 8 was not tuned.
 
 \subsection{Tools}
+\label{sec:tools}
 
-An access tracer (\code{NullTracer} and \code{RecordingTracer}), a cache simulator, \code{perf\_event\_open} counters, \code{sqt\_bench} (the experiments), \code{sqt\_server} and a React site. The tree is generic in the dimension; 3D is wired for the simulated modes, the sweeps, the kd comparison and a small 3D view.
+The tree is instrumented through a tracer. The same code is compiled with a tracer that does nothing, which is the tree
+we time and read hardware counters from, and with one that records every node read and write, which feeds the cache
+simulator. Keeping the two builds apart matters: hardware numbers are never taken from a traced tree.
+\code{perf\_event\_open} counters give the measured misses, \code{sqt\_bench} runs the experiments, and the same
+experiment code serves both the command line and the web tool, so the two report the same numbers.
+
+The web tool (\code{sqt\_server} and a React site) has five tabs: one to build a tree and step through an operation, with
+the cells it reads coloured by whether they missed the cache; one for the 3D tree; one for how the nodes sit in
+memory; and two that compare the variants with each other and with the kd-tree and PCL's octree. The tree is generic in
+the dimension. 3D is wired for the simulated modes, the sweeps, the kd-tree comparison and the 3D view; hardware
+counters and the application workloads are 2D.
 
 \section{Analysis: running time and cache cost}
 \label{sec:analysis}
@@ -203,7 +238,7 @@ What is proved, what is argued and what is only measured differ, so each claim b
 \end{itemize}
 \textbf{Cache cost (ideal-cache model, 64-byte blocks).}
 
-A search costs at most one miss per node it visits, so the expected number of misses is $O(\log n)$ for every variant. That is the bound for every variant; a sharper one for tower32 is proved at the end of this section. The question is the constant, and whether the cost could instead be $O(\log_{B} n)$, as it is in a B-tree. Simulated numbers for one locate, 100,000 uniform points, the PC's machine model (L1 32 KiB; the laptop's 48 KiB L1 gives the 20.75 of section 6.1):
+A search costs at most one miss per node it visits, so the expected number of misses is $O(\log n)$ for every variant. That is the bound for every variant; a sharper one for tower32 is proved at the end of this section. The question is the constant, and whether the cost could instead be $O(\log_{B} n)$, as it is in a B-tree. Simulated numbers for one locate, 100,000 uniform points, the PC's machine model (L1 32 KiB; the laptop's 48 KiB L1 gives the 20.75 of Section~\ref{sec:res-sim}):
 
 \begin{table*}[t]
 \centering
@@ -304,6 +339,7 @@ they are not the same quantity. Say it here in a short paragraph, before the bul
 place states it plainly and cross-reference it.}
 
 \subsection{The layout, simulated}
+\label{sec:res-sim}
 
 Simulated L1 / last-level misses per locate, uniform points:
 
@@ -415,7 +451,7 @@ The kd-tree's "locate" is a nearest-neighbour search that must return distance 0
 \item Locate: $1.44 \times$ 0.76 = 1.09, which matches the measured cycle ratio 2,292 / 2,094 = 1.09 (the wall-clock ratio is 1.02, a tie within the noise of the overcounted cycles). Nearest neighbour: $2.48 \times$ 0.75 = 1.86, matching 3,786 / 2,045 = 1.85 (wall clock 1.90).
 \item Conclusion: with the layout as it is, the quadtree wins on time only if it executes fewer than about 1.3 times the kd-tree's instructions. Locate sits just outside that (1.44); nearest neighbour is far outside it. Steps 1 to 4 are arithmetic on measured counters, not a bound: they show where the time goes, and they do not prove that no layout could win.
 \end{enumerate}
-The miss counts themselves follow the model of section 4 (a level of the tree keeps missing until it fits in the cache). Our locate touches about one block per node on the path, and the tower layout puts the copies of one cell next to each other; nanoflann's leaf buckets are read through an index array and then a separate point array, which is a likely source of its extra misses and its dTLB misses. This explanation is read from the structure, not tested separately.
+The miss counts themselves follow the model of Section~\ref{sec:analysis} (a level of the tree keeps missing until it fits in the cache). Our locate touches about one block per node on the path, and the tower layout puts the copies of one cell next to each other; nanoflann's leaf buckets are read through an index array and then a separate point array, which is a likely source of its extra misses and its dTLB misses. This explanation is read from the structure, not tested separately.
 
 \textbf{Where our instructions go.} Three scratch variants of the search, run on the same data in an earlier scratch run of the same measurement, before the profile mode existed (its as-built locate took 394 ns where the profile mode takes 456, so compare rows within this table, not across the two). Each variant returned exactly the answers of the real tree on 40,000 locates and 20,000 nearest-neighbour queries. None of them is in the repository.
 
@@ -522,6 +558,7 @@ box 0.1, clustered & 25,809 / 1,459 & 149,783 / 36,318 & 183,905 / 37,123 \\
 \textbf{Correctness and limits.} The quadtree matched nanoflann's counts in all 672 comparison rows. PCL's box and ball counts differ in a few sampled queries, because quantised coordinates and the voxel test let points up to 255 units beyond an edge in (the findings give the counts per distribution). Not tested: PCL's other octree classes and its FLANN kd-tree, 3D use, a nanoflann leaf-size sweep next to PCL, a depth sweep with more than one seed (depths were chosen by hand), and simulated misses for PCL.
 
 \subsection{Updates}
+\label{sec:res-updates}
 
 The erase is the slow half: 483 ns against 74 for the kd-tree at 100,000 points (6.5 times) and 944 against 192 at 1,000,000 (5 times), because nanoflann only marks the point removed. Our insert is faster (359 against 608 ns, and 683 against 915).
 
