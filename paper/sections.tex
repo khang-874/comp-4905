@@ -201,7 +201,7 @@ We use chunks and not one large array so that a node never moves. An array that 
 block, which would move every node and cost a copy of the whole tree. A pool that is full adds a chunk and leaves the
 others where they are.
 
-Reading the chunk table is an extra step that a pointer does not need, but it adds almost no cache misses. The table is
+\todo{second pass: "adds almost no cache misses" is argued, not measured. Measure it, or soften it.} Reading the chunk table is an extra step that a pointer does not need, but it adds almost no cache misses. The table is
 tiny, one 8-byte entry per 4096 slots, about 2~KB for a million leaves, and a search reads it at almost every step, so
 its lines are used constantly and stay in the L1 cache. What the step costs is a little time: one more dependent load,
 served by the cache, on every hop. The cache simulator does not count this read, because the tracer records which node fields a search touches and not
@@ -254,43 +254,17 @@ updates slowly wear it away, so a rebuild is worth its cost only when searches a
 in the parent's child slot and leaves the tree as it is, and it rebuilds once half the leaves are dead. An erase becomes
 30 to 35 percent cheaper, and later queries pay for the dead leaves they pass (Section~\ref{sec:res-updates}).
 
-\subsubsection{Summary}
-
-Table~\ref{tab:variants} lists the variants side by side. All of them pass the same randomized tests: a brute-force
-comparison of every operation and of the invariants, in 2D and 3D, under ASan and UBSan.
-
-\begin{table*}[t]
-\caption{The variants, from the baseline to the last. Outcomes are simulated L1 misses per point location.}
-\label{tab:variants}
-\centering
-\footnotesize
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}>{\raggedright\arraybackslash}p{0.180\textwidth}}
-\toprule
-Variant & Internal node / leaf (2D) & What changes from the row above & Idea it tests & Outcome (simulated L1 misses per locate, 100,000 uniform points, Section~\ref{sec:res-sim}) \\
-\midrule
-baseline & 64 B / 64 B (one node type; 104 B in 3D) & the paper's structure, with 64-bit pointers & none: the reference & 20.75 \\
-compact & 64 B / 16 B & 32-bit references; a tag bit in each says "leaf", so a leaf is a point and two links in a pool of its own & smaller leaves, and knowing a leaf without loading it & 14.33, the largest single step \\
-compact32 & 32 B / 8 B (64 B / 12 B in 3D) & \code{parent} and the stored \code{level} dropped; two internal nodes per cache line & smaller nodes & 11.49 \\
-tower32 & as compact32 & \code{relayout()} or \code{bulk\_build} stores each cell's copies on all levels next to each other; also the Morton-order arrays of the whole-cell shortcut (Section~\ref{sec:shortcut}) & tower order & 9.10; the tree of every comparison \\
-tombstone32 & as tower32 & an erase sets one bit in the parent's slot instead of unlinking; a rebuild when half the leaves are dead & a cheaper erase & erase 30 to 35 percent cheaper; later queries pay (Section~\ref{sec:res-updates}) \\
-\bottomrule
-\end{tabular}
-\end{table*}
+All the variants pass the same randomized tests: a brute-force comparison of every operation and of the invariants, in
+2D and 3D, under ASan and UBSan.
 
 \subsection{The whole-cell shortcut}
 \label{sec:shortcut}
 
-A range query that finds a stored cell wholly inside the box does not need to walk it. tower32 keeps the points in Morton order in two sorted arrays and answers the cell with one run. This is why large range queries are fast, and it is a trick, not a layout effect: Fig.~\ref{fig:shortcut} shows it. The same arrays are the overlay that keeps queries valid through up to n/64 updates.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/shortcut.pdf}
-\caption{Median time of a box query of side 0.1 of the domain, with the whole-cell shortcut off and on, against the
-kd-tree (leaf size 20; two seeds, one PC).}
-\label{fig:shortcut}
-\end{figure}
-
-With the shortcut off the quadtree is level with the kd-tree at 1,000,000 points and 1.4 to 1.6 times slower at 100,000. The win is the shortcut, not the layout: a kd-tree whose subtrees kept their points in a sorted array could do the same.
+A range query that finds a stored cell wholly inside the box does not need to walk it. \code{tower32} keeps the points in
+Morton order in two sorted arrays and answers such a cell with one run of them. This is why large range queries are
+fast. It is a trick and not an effect of the layout, as Section~\ref{sec:shortcut-found} shows. Updates are handled by an
+overlay, a short list of erased and inserted points kept beside the arrays, which keeps queries correct through up to
+$n/64$ updates.
 
 \textbf{Morton order}~\needcite{} (also called Z-order) gives each point one number by interleaving the bits of its x and y. Sorting by that number visits the grid in a recursive Z, so points that are close in space stay close in the list, and every quadtree cell is one unbroken run of it.
 
@@ -303,41 +277,20 @@ With the shortcut off the quadtree is level with the kd-tree at 1,000,000 points
 
 In Fig.~\ref{fig:morton}, the shaded quadrant holds cells 4 to 7, which sit next to each other in the sorted array.
 
-\textbf{A lesson worth a paragraph.} The shortcut's first rule fired for a cell only if the cell would hold at least 8 points under an even spread over the whole $2^{32}$ domain. Real data is not spread that way: a city fills about 0.2 percent of the domain, so a cell inside it is small compared with the domain and its even-spread estimate stays far below 8 even when it holds thousands of real points. The test failed for every cell, the shortcut never ran, and each window was answered by walking level 0, as the kd-tree does, so the NYC taxi windows tied the kd-tree where GeoNames won by 3 times. After checking that the data was valid we changed the rule to "the occupied cells of that level hold at least 8 points on average". Taxi windows of 10,000 results went from 0.96 to 0.28 of the kd-tree's time, uniform did not change (there the even-spread guess is right), and no answer changed (0 mismatches in 23 files). The real data set exposed a bug that generated data could not.
+\textbf{When a cell is answered from the arrays.} Two binary searches cost more than walking a small subtree, so small
+cells are still walked. A cell is answered from the arrays when the occupied cells of its level hold at least 8 points
+on average. \code{bulk\_build} fills a table with the number of occupied cells at each level in one pass over the sorted
+keys: two neighbouring keys lie in different cells of level $k$ exactly when their exclusive or has more than $2k$ bits (in 2D).
+For uniform points this is the same as asking whether an even spread over the whole domain would put 8 points in the
+cell, and for clustered points it follows the clusters. The first version of the rule counted the domain and not the
+data, and it never fired on a real point set that fills a small part of it (Section~\ref{sec:shortcut-found}). The
+threshold 8 was not tuned.
 
-\textbf{How the shortcut was found.} Seven questions, in the order we asked them (\code{docs/shortcut.md} has the full story):
-
-\begin{table*}[t]
-\centering
-\footnotesize
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.300\textwidth}>{\raggedright\arraybackslash}p{0.300\textwidth}>{\raggedright\arraybackslash}p{0.300\textwidth}}
-\toprule
-\# & Question & Answer \\
-\midrule
-1 & Why are large boxes 2 to 3 times slower than the kd-tree? & Not the work (about 37 instructions per result in both) but the branches: 1.44 mispredictions per result against 0.23, in the walk over subtrees wholly inside the box. \\
-2 & Can the walk be made branch-free? & Yes: mispredictions fell from 1.44 to 0.03 per result and counting from 17.5 to 10.0 ns per result. The gap to the kd-tree shrank by a third and did not close: a chain of dependent loads remained, and prefetching the children did not help. \\
-3 & Can the subtree be skipped altogether? & Yes, with one run of the Morton order and two binary searches. Clustered box of side 0.1: 0.25 of the kd-tree's time, down from 2.18. \\
-4 & Do updates ruin it? & The first version dropped the sorted arrays at the first update. An overlay (erased indices, inserted points) keeps them valid for up to n/64 updates. \\
-5 & Is the win the layout or the shortcut? & The shortcut: with it off the quadtree is level with the kd-tree on large boxes at 1,000,000 points. \\
-6 & Why did the win vanish on the NYC taxi data? & The threshold rule assumed an even spread over the whole $2^{32}$ domain. A city fills 0.2 percent of it, so the shortcut never fired (0 percent of a window's points). \\
-7 & Does the fix hold? & The rule now counts occupied cells: taxi windows went from 0.96 to 0.28 of the kd-tree's time, uniform did not change, and 23 files show 0 mismatches. \\
-\bottomrule
-\end{tabular}
-\end{table*}
-
-\textbf{The investigation tricks, worth reusing.}
-
-\begin{itemize}
-\item A switch, not a rewrite: \code{--shortcut off} builds no arrays, so every claim of the form "X is due to the shortcut" is one run with the switch on and one off, on the same data and seed.
-\item Hardware counters (\code{perf\_event\_open}) around the queries split time into work (instructions per result), stalls (cycles per result) and mispredictions. This showed the problem was branches, not work.
-\item Ruling explanations out one by one, each with a small program: node order in memory, a small-tree control (the same walk on 3,000 points ran at 2 ns per leaf because the predictor memorised the pattern), prefetching, and an iterative walk without removing the branches.
-\item Changing one property of the data at a time (\code{scripts/taxi\_controls.py}): the taxi set stretched to fill the grid, moved off its lattice, and both. The lattice was irrelevant, the size mattered.
-\item Replaying the query outside the tree (\code{scripts/window\_decomposition.py}): cut each window into whole cells and count the points in cells of at least 8. The most any rule could answer from the arrays was 92 to 94 percent on all three sets; the old rule answered 75 (GeoNames), 35 (stretched taxi) and 0 (taxi).
-\item Controls on both sides of a change: six runs of the old rule from the old binary, then the new rule, with every answer compared against the kd-tree's.
-\item Checking the data before blaming the tree, and keeping a first fix that measured null as evidence (measuring the rule against the smallest cell that holds all points changed nothing).
-\item A test that can fail: removing the subtraction of erased indices makes the overlay tests fail, and a dense-corner test pins the new rule.
-\end{itemize}
-\textbf{Costs and limits.} 16 more bytes per point (72 against 56) and a one-pass build (22 ms at 100,000 points). Only untraced 2D trees use it, so the simulated and 3D results never include it. The arrays are dropped after n/64 updates until \code{rebuild()}. The threshold 8 was not tuned.
+\textbf{Costs and limits.} The arrays cost 16 more bytes per point (72 bytes per point against 56) and a one-pass build (22 ms at
+100,000 points). Only untraced 2D trees use them, so the simulated and 3D results never include the shortcut. The arrays
+are dropped after $n/64$ updates until \code{rebuild()}, so the shortcut suits a tree that is built, queried often and updated in
+bursts. While they are kept, the cost of a query grows with the size of the overlay: 36~\textmu s with up to 100 entries
+and 225~\textmu s with 1,000 on the nested data, because each whole cell does its own two searches.
 
 \subsection{Tools}
 \label{sec:tools}
@@ -355,6 +308,10 @@ reproduces the baseline), \code{bfs} and \code{dfs} (one skip level after anothe
 order) and \code{tower-dfs} (level 0 in depth-first order, each cell followed by its copies). These are not trees: the
 access pattern stays the baseline's. The estimates said two things. Smaller nodes pay, and so does keeping the copies of
 a cell together. The order of the cells inside one level matters little. The variants follow from that.
+
+Three instruments serve the investigations of Section~\ref{sec:method}: the switch \code{--shortcut off}, which builds no
+arrays, and two scripts, \code{taxi\_controls.py}, which changes one property of a data set at a time, and
+\code{window\_decomposition.py}, which replays a window query outside the tree.
 
 The web tool (\code{sqt\_server} and a React site) has five tabs: one to build a tree and step through an operation, with
 the cells it reads coloured by whether they missed the cache; one for the 3D tree; one for how the nodes sit in
@@ -473,6 +430,42 @@ chunk-table read of \code{compact} and later variants, which the hardware counte
 \item \textbf{Application workloads.} Nearest stored point, eps-neighbourhood, map windows of about 100, 1,000 and 10,000 points, a $32 \times$ 32 heat map, and moving points.
 \item \textbf{Noise.} Two or three seeds per configuration. The simulator is not bit-deterministic (about 4 percent between runs of one binary), so differences below 5 percent are read as nothing. The counters are multiplexed: each event counts about 83 percent of the time (cycles 65 percent) and is scaled up.
 \end{itemize}
+
+\subsection{How we found causes}
+\label{sec:causes}
+
+Several results below claim a cause, for example that a gain comes from the shortcut and not from the layout. We
+checked each cause in the following ways.
+\begin{itemize}
+\item \emph{A switch, not a rewrite.} \code{--shortcut off} builds no arrays, so off is the tree as it was before the
+  shortcut, in time and in memory. Any claim of the form ``X is due to the shortcut'' is then one run with the switch on
+  and one off, on the same data and seed.
+\item \emph{Counters that split the time.} \code{perf\_event\_open} around the queries separates work (instructions per
+  result), stalls (cycles per result) and mispredictions. This is what showed that large boxes were slow because of
+  branches and not because of work.
+\item \emph{Ruling out explanations one by one,} each with a small program and not a redesign. The visit order in memory
+  was forward within two nodes in 75 percent of steps, so node order was not the cause. A small-tree control ran the
+  same walk on 3,000 points at 2 ns per leaf, because the branch predictor memorised the pattern, and at 10,000 points
+  and more it could not. Prefetching and an iterative walk that kept the branches were tried and did not help.
+\item \emph{Changing one property of the data at a time.} The taxi set was stretched 557 times to fill the grid, moved
+  off its lattice, and both. This separated ``the data is small'', ``the data is on a lattice'' and ``the data is a
+  city''. The lattice did not matter and the size did.
+\item \emph{Replaying the query outside the tree.} Each of 60 windows per file was cut into whole cells, and we counted
+  the points in cells of at least 8. The most any rule could answer from the arrays was 92 to 94 percent on all three
+  sets. The first rule answered 75 percent on GeoNames, 35 on the stretched taxi set and 0 on the taxi set. This
+  pointed at the rule without touching the tree.
+\item \emph{Checking the data before blaming the tree.} The coordinates were valid. The set was a patch of 0.18 percent
+  of the domain, with 90 percent of the points in 1 percent of it and 115,904 distinct x values.
+\item \emph{Keeping a fix that measured nothing.} Measuring the rule against the smallest cell that holds all points
+  changed the time from 140,470 to 139,844 ns, which showed that the spread inside the cell mattered and led to counting
+  occupied cells.
+\item \emph{Controls on both sides of a change.} Six runs of the first rule from the binary built before the change,
+  then the new rule, with every answer compared against the kd-tree's.
+\item \emph{A test that can fail.} Tests compare counts and lists with the tree built by insertion and with brute force,
+  through updates. Removing the subtraction of erased indices makes them fail. A test with a dense core in a corner and
+  scattered points pins the new rule.
+\end{itemize}
+
 \section{Results}
 \label{sec:results}
 
@@ -560,6 +553,51 @@ At 100,000 points the quadtree is further behind on every row except the 10,000-
 [embedded content: Mean of 2 seeds, leaf 20, from the pcl kd runs; findings 'The skip quadtree against PCL's octree']
 
 \textbf{Honest summary.} The kd-tree wins nearest neighbour and small queries. The quadtree wins large windows, and that win is the shortcut, which a kd-tree with a sorted array per subtree could copy. The memory cost is 56 bytes per point (72 with the whole-cell shortcut's arrays, section 3.3) against 21 for the kd-tree's index plus its points.
+
+\subsection{Why large boxes were slow, and the whole-cell shortcut}
+\label{sec:shortcut-found}
+
+In the first comparison with nanoflann the quadtree was 2 to 3 times slower than the kd-tree on large boxes. We asked
+five questions about this, in order, and each answer led to the next.
+
+\textbf{Why slow?} Not the work: both trees run about 37 instructions per result. The quadtree has 1.44 branch
+mispredictions per result against 0.23 for the kd-tree, in the walk over subtrees that lie wholly inside the box.
+
+\textbf{Can the walk be made branch-free?} Yes. An iterative walk that uses arithmetic on the tag bit of the child
+reference cut mispredictions from 1.44 to 0.03 per result and counting from 17.5 to 10.0 ns per result. The gap to the
+kd-tree shrank by a third and did not close, at 36 cycles per result against 20. What remained was a chain of dependent
+loads, and prefetching the children did not help (13.9 against 13.6 ns per leaf).
+
+\textbf{Can the subtree be skipped altogether?} Yes: a subtree is one run of the Morton order, found with two binary
+searches (Section~\ref{sec:shortcut}). On a clustered box of side 0.1 the quadtree takes 0.25 of the kd-tree's time, down
+from 2.18, and 0.06 on the nested set. Small boxes do not change.
+
+\textbf{Is the win the layout or the shortcut?} The shortcut. With it switched off the quadtree is level with the
+kd-tree on large boxes at 1,000,000 points and 1.4 to 1.6 times slower at 100,000; with it on it is 1.1 to 30 times
+faster (Fig.~\ref{fig:shortcut}). The win is also a statement about nanoflann's box search, which tests every point of
+every bucket it reaches and has no step for a bucket that lies wholly inside. A kd-tree that stored its points in tree
+order could do the same, and we did not build one. The simulated misses never include the shortcut, because a traced
+tree walks, so on against off is a contrast in time only.
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\columnwidth]{figures/shortcut.pdf}
+\caption{Median time of a box query of side 0.1 of the domain, with the whole-cell shortcut off and on, against the
+kd-tree (leaf size 20; two seeds, one PC).}
+\label{fig:shortcut}
+\end{figure}
+
+\textbf{Do updates ruin it?} The first version dropped the sorted arrays at the first update. An overlay of erased
+indices and inserted points keeps them valid for up to $n/64$ updates, and a rebuild, 22 ms at 100,000 points, rarely
+pays.
+
+\textbf{Real data exposed a bug.} On the NYC taxi pickups the shortcut gave no win, although it had on GeoNames. The
+first rule fired for a cell only if an even spread over the whole $2^{32}$ domain would put 8 points in it. A city fills
+about 0.2 percent of the domain, so a cell inside it is small and its even-spread estimate stays far below 8 even when it
+holds thousands of real points. The test failed for every cell, the shortcut never ran, and each window was answered by
+walking level 0, as the kd-tree does, so the windows tied the kd-tree. With the occupied-cells rule (Section~\ref{sec:shortcut}) taxi windows of 10,000 results went from
+0.96 to 0.28 of the kd-tree's time, uniform points did not change, and no answer changed (0 mismatches in 23 files).
+Generated data could not have shown this, because every generated set was spread across the domain.
 
 \subsection{Why fewer cache misses did not make the quadtree faster}
 
