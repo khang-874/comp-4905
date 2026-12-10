@@ -62,26 +62,7 @@ The page has five tabs: Quadtree, Octree, Memory, Compare variants and Compare w
 \end{enumerate}
 \subsection{Experiments from the command line}
 
-\code{build/sqt\_bench --help} lists every option. The scripts used for the report:
-
-\begin{table*}[t]
-\centering
-\footnotesize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.450\textwidth}>{\raggedright\arraybackslash}p{0.450\textwidth}}
-\toprule
-What & Command \\
-\midrule
-simulated and measured misses for the four layouts & \code{scripts/run\_step5\_hw.sh 2} \\
-simulated miss sweeps on five distributions and 3D & \code{scripts/run\_step5\_sweeps.sh} \\
-update split, shortcut on and off & \code{scripts/run\_step1.sh 2}, \code{scripts/run\_step2.sh} \\
-applications on GeoNames and taxi & \code{scripts/run\_step3.sh}, \code{scripts/run\_step3b.sh} \\
-tombstone & \code{scripts/run\_tombstone.sh} \\
-any one run & \code{build/sqt\_bench --mode both --dist uniform --n 100000 --variant tower32 --alloc arena --op locate --pin 2} \\
-quadtree, kd-tree and PCL octree & scripts/run\_pcl.sh \\
-\bottomrule
-\end{tabular}}
-\end{table*}
+\code{build/sqt\_bench --help} lists every option, and the repository's \code{README.md} lists the scripts used for the report.
 
 Each command writes one \code{results/\textless{}host\textgreater{}-\textless{}time\textgreater{}.json}. Pin to one CPU, keep the machine quiet, cap memory with \code{ulimit -v}, size range boxes to the data, and wait a second between commands. Add a row to \code{docs/results-index.md} for every new family of files; \code{make check-docs} fails otherwise.
 
@@ -157,21 +138,5 @@ The checks also caught the assistant's own mistakes. The rule that decides when 
 
 \textbf{How the work changed.} At the start most of the effort went into implementation. With the assistant doing much of that, the effort moved to the questions that matter more: what to measure, whether a result is real, and what it means. The visualisation tools were part of this. Watching a query move through the skip levels, and seeing how the nodes sit in cache lines, helped me understand the algorithm.
 
-\textbf{The interface still needs a human eye.} The assistant produced working screens quickly, but not always readable ones. The tools had to be tuned so that they show the information correctly, without clutter and without confusing the reader. Some examples:
-
-\begin{table*}[t]
-\centering
-\footnotesize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}>{\raggedright\arraybackslash}p{0.225\textwidth}}
-\toprule
-First version & Changed to & Why & Commits \\
-\midrule
-box side 0.1, aspect 1 & box 10\% \ensuremath{\times} 10\% · area 1\% & A side of 0.1 is easy to read as a tenth of the area; it is a tenth of the width, which is 1\% of the area. & ee5f7ac, 987e4b5 \\
-two bars called "nearest neighbour" & the second is "nearest neighbour after updates" & Two bars with one name. & a019039, a3d4806 \\
-labels with width, area and aspect & shortened & They overflowed the axis. & 987e4b5 \\
-a memory map, Address over time, and a layout view coloured by skip level & one layout view, plain by default, at most 1,000 points & Two pictures of one thing, too busy; past about a thousand points the cache-line cells are too small to tell apart. & decision 2026-11-26 \\
-\bottomrule
-\end{tabular}}
-\end{table*}
+\textbf{The interface still needs a human eye.} The assistant produced working screens quickly, but not always readable ones. The tools had to be tuned so that they show the information correctly, without clutter and without confusing the reader. For example, a memory map and a layout view coloured by skip level showed the same thing and were too busy, so we kept one layout view, plain by default and limited to 1,000 points, because past that the cache-line cells are too small to tell apart.
 
