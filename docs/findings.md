@@ -1696,8 +1696,8 @@ it is no faster on locate and slower on nearest neighbour. Where does the time g
 
 **Command.** `sqt_bench --mode profile --n 1000000 --dist uniform --kd-leaf 20 --pin 2 --seed 1` under `ulimit -v 4000000`
 (and `--dist clustered`). Queries are 20,000 stored points; each figure is the median of 5 passes, per query. Files:
-labels `profile uniform` (3 runs of the same command; the first, `results/khang-tran-pc-2026-11-25T00-27-11.json`, is
-quoted) and `profile clustered`. The level-0 tree has 22 skip levels above it, with mean leaf depth 10.68 (max 14)
+labels `profile uniform` (`results/khang-tran-pc-2026-11-25T00-27-11.json`; two repeats of the same command were deleted
+on 2026-12-10) and `profile clustered`. The level-0 tree has 22 skip levels above it, with mean leaf depth 10.68 (max 14)
 on uniform and 13.17 (max 17) on clustered.
 
 | uniform, per query | ns | instructions | cycles | IPC | branch misses | L1d misses | dTLB misses | last-level misses |
