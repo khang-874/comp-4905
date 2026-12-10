@@ -484,6 +484,34 @@ describe("kd bars and depth series", () => {
     expect(bars[4].query).toBe("locate|locate");
   });
 
+  it("a view with cases draws only those (query, distribution) pairs, as a paper panel does", () => {
+    const runs = ["uniform", "clustered"].map((d) => r(100, d, [q1("sqt", 1), q1("kd", 2), q2("sqt", 1), q2("kd", 2)]));
+    const bars = kdBars(
+      [source(runs, false, "s")],
+      "s",
+      view({
+        dists: ["uniform", "clustered"],
+        cases: ["box|box side 0.1|uniform", "locate|locate|uniform", "locate|locate|clustered"],
+      }),
+    );
+    expect(bars.map((b) => [b.query, b.dist])).toEqual([
+      ["box|box side 0.1", "uniform"],
+      ["locate|locate", "uniform"],
+      ["locate|locate", "clustered"],
+    ]);
+  });
+
+  it("bySize groups the bars by point count first, then by query", () => {
+    const runs = [100, 1000].map((n) => r(n, "uniform", [q1("sqt", 1), q1("kd", 2), q2("sqt", 1), q2("kd", 2)]));
+    const bars = kdBars([source(runs, false, "s")], "s", view({ ns: [100, 1000], bySize: true }));
+    expect(bars.map((b) => [b.n, b.query])).toEqual([
+      [100, "box|box side 0.1"],
+      [100, "locate|locate"],
+      [1000, "box|box side 0.1"],
+      [1000, "locate|locate"],
+    ]);
+  });
+
   it("shortcut off and on are separate series, never averaged", () => {
     const on = r(100, "uniform", [q1("sqt", 10), q1("kd", 20)], { shortcut: true });
     const off = r(100, "uniform", [q1("sqt", 40), q1("kd", 20)], { shortcut: false });

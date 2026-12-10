@@ -16,6 +16,22 @@ const grid = (ns: number[], dists: string[], seeds: number[], depths: number[], 
 const both = ["uniform", "clustered"];
 const view = (v: object) => ({ queryMode: "data", leaf: 20, metric: "time", layout: "bars", aggregate: "mean", ...v });
 const PCL_RUNS = grid([M], both, [1, 2], [0], [true]);
+const TRIO = ["sqt", "kd", "pcl"];
+// panels (c) and (d) of fig:pcl: no box of side 0.01 on clustered points
+const COUNTER_CASES = [
+  "locate|find a stored point|uniform",
+  "locate|find a stored point|clustered",
+  "box|box side 0.01, aspect 1|uniform",
+  "box|box side 0.1, aspect 1|uniform",
+  "box|box side 0.1, aspect 1|clustered",
+];
+const PCL_TIME_QUERIES = [
+  "locate|find a stored point",
+  "nn|nearest neighbour",
+  "box|box side 0.01, aspect 1",
+  "box|box side 0.1, aspect 1",
+  "ball|ball diameter 0.01",
+];
 const L1_QUERIES = ["locate|find a stored point", "box|box side 0.01, aspect 1", "box|box side 0.1, aspect 1"];
 
 const EXPECTED: Record<string, { figure: string; runLabel: string; pcl: boolean; view: object; runs: Tuple[] }> = {
@@ -28,6 +44,7 @@ const EXPECTED: Record<string, { figure: string; runLabel: string; pcl: boolean;
       ns: [M],
       dists: both,
       queries: ["box|box side 0.01, aspect 1", "box|box side 0.1, aspect 1", "box|box side 0.1, aspect 100"],
+      structures: ["kd", "sqt"],
     }),
   },
   shortcut: {
@@ -35,9 +52,28 @@ const EXPECTED: Record<string, { figure: string; runLabel: string; pcl: boolean;
     runLabel: "shortcut",
     pcl: false,
     runs: grid([100000, M], both, [1, 2], [0], [false, true]),
-    view: view({ ns: [100000, M], dists: both, queries: ["box|box side 0.1, aspect 1"] }),
+    view: view({
+      ns: [100000, M],
+      dists: both,
+      queries: ["box|box side 0.1, aspect 1"],
+      structures: ["kd", "sqtOff", "sqt"],
+    }),
   },
-  "pcl-time": {
+  "pcl-a": {
+    figure: "fig:pcl",
+    runLabel: "pcl",
+    pcl: true,
+    runs: PCL_RUNS,
+    view: view({ ns: [M], dists: ["uniform"], queries: PCL_TIME_QUERIES, structures: TRIO }),
+  },
+  "pcl-b": {
+    figure: "fig:pcl",
+    runLabel: "pcl",
+    pcl: true,
+    runs: PCL_RUNS,
+    view: view({ ns: [M], dists: ["clustered"], queries: PCL_TIME_QUERIES, structures: TRIO }),
+  },
+  "pcl-l1": {
     figure: "fig:pcl",
     runLabel: "pcl",
     pcl: true,
@@ -45,35 +81,32 @@ const EXPECTED: Record<string, { figure: string; runLabel: string; pcl: boolean;
     view: view({
       ns: [M],
       dists: both,
-      queries: [
-        "locate|find a stored point",
-        "nn|nearest neighbour",
-        "box|box side 0.01, aspect 1",
-        "box|box side 0.1, aspect 1",
-        "ball|ball diameter 0.01",
-      ],
+      queries: L1_QUERIES,
+      metric: "l1",
+      cases: COUNTER_CASES,
+      structures: TRIO,
     }),
-  },
-  "pcl-l1": {
-    figure: "fig:pcl",
-    runLabel: "pcl",
-    pcl: true,
-    runs: PCL_RUNS,
-    view: view({ ns: [M], dists: both, queries: L1_QUERIES, metric: "l1" }),
   },
   "pcl-llc": {
     figure: "fig:pcl",
     runLabel: "pcl",
     pcl: true,
     runs: PCL_RUNS,
-    view: view({ ns: [M], dists: both, queries: L1_QUERIES, metric: "llc" }),
+    view: view({
+      ns: [M],
+      dists: both,
+      queries: L1_QUERIES,
+      metric: "llc",
+      cases: COUNTER_CASES,
+      structures: TRIO,
+    }),
   },
   "updates-pair": {
     figure: "fig:updates",
     runLabel: "pcl",
     pcl: true,
     runs: PCL_RUNS,
-    view: view({ ns: [M], dists: both, queries: ["update|erase + insert pairs (n pairs)"] }),
+    view: view({ ns: [M], dists: both, queries: ["update|erase + insert pairs (n pairs)"], structures: TRIO }),
   },
   "updates-split": {
     figure: "fig:updates",
@@ -85,6 +118,8 @@ const EXPECTED: Record<string, { figure: string; runLabel: string; pcl: boolean;
       dists: ["uniform"],
       queries: ["update split|erase", "update split|insert"],
       aggregate: "median",
+      bySize: true,
+      structures: ["sqt", "kd"],
     }),
   },
   pcldepth: {
@@ -114,6 +149,7 @@ const EXPECTED: Record<string, { figure: string; runLabel: string; pcl: boolean;
         "box|box side 0.1, aspect 1",
         "ball|ball diameter 0.1",
       ],
+      structures: ["sqt", "kd"],
     }),
   },
 };
@@ -123,9 +159,9 @@ describe("paper presets", () => {
     expect(offered(["baseline", "tower32", "tombstone32"], ["tower32", "baseline"])).toEqual(["baseline", "tower32"]);
   });
 
-  it("has the nine figures in order, unique titles, one-sentence captions without LaTeX", () => {
+  it("has the ten figures in order, unique titles, one-sentence captions without LaTeX", () => {
     expect(KD_FIGURES.map((f) => f.id)).toEqual(Object.keys(EXPECTED));
-    expect(new Set(KD_FIGURES.map((f) => f.title)).size).toBe(9);
+    expect(new Set(KD_FIGURES.map((f) => f.title)).size).toBe(10);
     for (const f of KD_FIGURES) {
       expect(f.caption.endsWith(".")).toBe(true);
       expect(f.caption.includes("\\")).toBe(false);

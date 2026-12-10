@@ -120,6 +120,10 @@ export interface KdView {
   metric: KdMetric;
   layout: "bars" | "depth";
   aggregate: "mean" | "median";
+  // Set by a paper preset so that the chart is the paper's figure; any change in the controls drops `cases`.
+  cases?: string[]; // only these "group|what|dist" pairs (a figure that shows a query on one distribution only)
+  bySize?: boolean; // group the bars by point count first, then by query (fig:updates a)
+  structures?: string[]; // the structures drawn, in this order (keys of KdBar: sqt, sqtOff, tomb, kd, pcl)
 }
 
 export interface KdSetOptions {
@@ -391,6 +395,7 @@ export function kdBars(sources: Source[], set: string, view: KdView): KdBar[] {
     const tomb = val(c.vals.tomb);
     const pcl = val(c.vals.pcl);
     if ([sqt, sqtOff, kd, tomb, pcl].every((x) => x === undefined)) continue;
+    if (view.cases && !view.cases.includes(`${c.id}|${c.dist}`)) continue;
     const base = sqt ?? sqtOff;
     bars.push({
       id: `${c.id}|${c.n}|${c.dist}`,
@@ -411,10 +416,10 @@ export function kdBars(sources: Source[], set: string, view: KdView): KdBar[] {
     });
   }
   const qOrder = new Map(view.queries.map((q, i) => [q, i]));
+  const byQuery = (a: KdBar, b: KdBar) => (qOrder.get(a.query) ?? 0) - (qOrder.get(b.query) ?? 0);
   return bars.sort(
     (a, b) =>
-      (qOrder.get(a.query) ?? 0) - (qOrder.get(b.query) ?? 0) ||
-      a.n - b.n ||
+      (view.bySize ? a.n - b.n || byQuery(a, b) : byQuery(a, b) || a.n - b.n) ||
       view.dists.indexOf(a.dist) - view.dists.indexOf(b.dist),
   );
 }

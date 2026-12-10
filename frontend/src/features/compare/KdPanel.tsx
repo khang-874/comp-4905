@@ -61,7 +61,11 @@ export function KdPanel({ sources }: { sources: Source[] }) {
     [sources, set, layout, drawnView],
   );
   const metric = view.metric;
-  const drawn = STRUCTURES.filter((s) => data.some((c) => c[s.key] !== undefined));
+  // a paper preset names the structures and their order (the figure's); otherwise all, in the default order
+  const order = view.structures
+    ? view.structures.flatMap((k) => STRUCTURES.filter((s) => s.key === k))
+    : [...STRUCTURES];
+  const drawn = order.filter((s) => data.some((c) => c[s.key] !== undefined));
   const ticks = decadeTicks(data.flatMap((c) => drawn.map((s) => c[s.key] ?? 0)));
   const config: ChartConfig = Object.fromEntries(drawn.map((s) => [s.key, { label: s.label, color: s.color }]));
   const tick = { fontSize: 11, fill: INK_2 };
@@ -123,7 +127,20 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                   />
                 </ViewRow>
               </div>
-              <KdViewControls options={options} view={{ ...view, layout }} onView={(p) => setWant({ ...view, ...p })} />
+              <KdViewControls
+                options={options}
+                view={{ ...view, layout }}
+                onView={(p) => {
+                  // ticking a query, size or distribution by hand leaves the paper's exact cases
+                  const hand = "queries" in p || "ns" in p || "dists" in p;
+                  setWant({ ...view, ...p, ...(hand ? { cases: undefined } : {}) });
+                }}
+              />
+              {view.cases && layout === "bars" && (
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Only the cases of the paper's figure are drawn; change a checklist to draw every combination.
+                </div>
+              )}
               <div className="mt-1.5 mb-1 text-xs text-muted-foreground">
                 {TITLE[metric]} of each structure, from the same queries on the same points; lower is better. The axis
                 is logarithmic: one gridline is ten times

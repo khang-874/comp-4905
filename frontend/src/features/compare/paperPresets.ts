@@ -63,7 +63,18 @@ const view = (v: Partial<KdView> & Pick<KdView, "queries">): Partial<KdView> => 
   ...v,
 });
 
-// pcl-time, pcl-l1, pcl-llc and updates-pair are all read from the same runs (labels "pcl seed 1/2", as
+// The structures of fig:pcl and fig:updates (b), in the figure's order.
+const TRIO = ["sqt", "kd", "pcl"];
+// Panels (c) and (d) of fig:pcl show these five cases only (no box of side 0.01 on clustered points).
+const COUNTER_CASES = [
+  `${LOCATE}|uniform`,
+  `${LOCATE}|clustered`,
+  `${BOX_S}|uniform`,
+  `${BOX_L}|uniform`,
+  `${BOX_L}|clustered`,
+];
+
+// pcl-a, pcl-b, pcl-l1, pcl-llc and updates-pair are all read from the same runs (labels "pcl seed 1/2", as
 // scripts/run_pcl.sh makes them).
 const PCL_PLAN = plan({ sizes: [M], dists: both, seeds: [1, 2], pcl: true });
 
@@ -78,7 +89,8 @@ export const KD_FIGURES: KdFigure[] = [
     runLabel: "kdratio",
     plan: plan({ sizes: [M], dists: both, seeds: [1, 2] }),
     // "box side 0.1, aspect 100" is the thin box whose ratios (0.92 uniform, 0.31 clustered) the text quotes.
-    view: view({ queries: [BOX_S, BOX_L, "box|box side 0.1, aspect 100"] }),
+    // The figure draws the kd-tree's bar first.
+    view: view({ queries: [BOX_S, BOX_L, "box|box side 0.1, aspect 100"], structures: ["kd", "sqt"] }),
   },
   {
     // Shortcut off and on, no PCL (the figure has none, and PCL on 1,000,000 clustered points costs 6 times the time).
@@ -88,37 +100,56 @@ export const KD_FIGURES: KdFigure[] = [
     caption: "Time of a box query of side 0.1 with the whole-cell shortcut off and on, against the kd-tree.",
     runLabel: "shortcut",
     plan: plan({ sizes: [100000, M], dists: both, seeds: [1, 2], shortcuts: [false, true] }),
-    view: view({ ns: [100000, M], queries: [BOX_L] }),
+    // The figure's order: kd-tree, shortcut off, shortcut on.
+    view: view({ ns: [100000, M], queries: [BOX_L], structures: ["kd", "sqtOff", "sqt"] }),
   },
   {
-    // Part 1 of scripts/run_pcl.sh: PCL at its automatic depth (8 at 1,000,000 points).
-    id: "pcl-time",
+    // Part 1 of scripts/run_pcl.sh: PCL at its automatic depth (8 at 1,000,000 points). Panel (a): uniform points
+    // only, as the figure draws one panel per distribution.
+    id: "pcl-a",
     figure: "fig:pcl",
-    title: "PCL octree, time per query (fig. pcl a, b)",
-    caption: "(a, b) Time per query of the quadtree, nanoflann and PCL's octree on uniform and clustered points.",
+    title: "PCL octree, time per query, uniform (fig. pcl a)",
+    caption: "(a) Time per query of the quadtree, nanoflann and PCL's octree on uniform points.",
     runLabel: "pcl",
     plan: PCL_PLAN,
-    view: view({ queries: [LOCATE, NN, BOX_S, BOX_L, "ball|ball diameter 0.01"] }),
+    view: view({
+      dists: ["uniform"],
+      queries: [LOCATE, NN, BOX_S, BOX_L, "ball|ball diameter 0.01"],
+      structures: TRIO,
+    }),
+  },
+  {
+    // Part 1 of scripts/run_pcl.sh: PCL at its automatic depth (8 at 1,000,000 points). Panel (b): clustered points
+    // only, as the figure draws one panel per distribution.
+    id: "pcl-b",
+    figure: "fig:pcl",
+    title: "PCL octree, time per query, clustered (fig. pcl b)",
+    caption: "(b) Time per query of the quadtree, nanoflann and PCL's octree on clustered points.",
+    runLabel: "pcl",
+    plan: PCL_PLAN,
+    view: view({
+      dists: ["clustered"],
+      queries: [LOCATE, NN, BOX_S, BOX_L, "ball|ball diameter 0.01"],
+      structures: TRIO,
+    }),
   },
   {
     id: "pcl-l1",
     figure: "fig:pcl",
     title: "PCL octree, L1 misses (fig. pcl c)",
-    // A superset of the paper's panel (c): it also draws the box of side 0.01 on clustered points.
     caption: "(c) L1 misses per operation from hardware counters, of the quadtree, nanoflann and PCL's octree.",
     runLabel: "pcl",
     plan: PCL_PLAN,
-    view: view({ queries: [LOCATE, BOX_S, BOX_L], metric: "l1" }),
+    view: view({ queries: [LOCATE, BOX_S, BOX_L], metric: "l1", cases: COUNTER_CASES, structures: TRIO }),
   },
   {
     id: "pcl-llc",
     figure: "fig:pcl",
     title: "PCL octree, last-level misses (fig. pcl d)",
-    // A superset of the paper's panel (d): it also draws the box of side 0.01 on clustered points.
     caption: "(d) Last-level cache misses per operation from hardware counters, of the same three structures.",
     runLabel: "pcl",
     plan: PCL_PLAN,
-    view: view({ queries: [LOCATE, BOX_S, BOX_L], metric: "llc" }),
+    view: view({ queries: [LOCATE, BOX_S, BOX_L], metric: "llc", cases: COUNTER_CASES, structures: TRIO }),
   },
   {
     id: "updates-pair",
@@ -127,7 +158,7 @@ export const KD_FIGURES: KdFigure[] = [
     caption: "(b) Time of an erase followed by an insert at 1,000,000 points, mean of two seeds.",
     runLabel: "pcl",
     plan: PCL_PLAN,
-    view: view({ queries: ["update|erase + insert pairs (n pairs)"] }),
+    view: view({ queries: ["update|erase + insert pairs (n pairs)"], structures: TRIO }),
   },
   {
     // run_step1.sh --overlay on: the shortcut's overlay is on, as shortcuts [true] here.
@@ -142,6 +173,8 @@ export const KD_FIGURES: KdFigure[] = [
       dists: ["uniform"],
       queries: ["update split|erase", "update split|insert"],
       aggregate: "median",
+      bySize: true, // the figure's order: erase 100k, insert 100k, erase 1M, insert 1M
+      structures: ["sqt", "kd"],
     }),
   },
   {
@@ -167,6 +200,7 @@ export const KD_FIGURES: KdFigure[] = [
     view: view({
       dists: ["uniform"],
       queries: [LOCATE, NN, BOX_S, BOX_L, "ball|ball diameter 0.1"],
+      structures: ["sqt", "kd"],
     }),
   },
 ];
