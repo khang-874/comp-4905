@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planRuns } from "./kdPlan";
-import { figureSet, KD_FIGURES, offered, PAPER_SWEEP_QUICK } from "./paperPresets";
+import { figureMatches, figureSet, KD_FIGURES, offered, PAPER_SWEEP_QUICK } from "./paperPresets";
 
 const fig = (id: string) => KD_FIGURES.find((f) => f.id === id)!;
 const M = 1000000;
@@ -150,5 +150,27 @@ describe("paper presets", () => {
     const p = PAPER_SWEEP_QUICK;
     expect(p.sizes.length * p.variants.length * p.ops.length * p.dists.length).toBeLessThanOrEqual(200);
     expect(p.ops).toContain("locate"); // the updates measurement needs it
+  });
+});
+
+describe("figureMatches", () => {
+  const f = fig("pcldepth");
+  it("holds for the figure's own plan, in any order", () => {
+    expect(figureMatches(f.plan, f)).toBe(true);
+    expect(figureMatches({ ...f.plan, depths: [...f.plan.depths].reverse() }, f)).toBe(true);
+  });
+  it("fails when any setting differs", () => {
+    expect(figureMatches({ ...f.plan, sizes: [100000] }, f)).toBe(false);
+    expect(figureMatches({ ...f.plan, dists: ["uniform"] }, f)).toBe(false);
+    expect(figureMatches({ ...f.plan, depths: [8] }, f)).toBe(false);
+    expect(figureMatches({ ...f.plan, seeds: [1, 2] }, f)).toBe(false);
+    expect(figureMatches({ ...f.plan, shortcuts: [false, true] }, f)).toBe(false);
+    expect(figureMatches({ ...f.plan, leaves: [10] }, f)).toBe(false);
+    expect(figureMatches({ ...f.plan, modes: ["uniform"] }, f)).toBe(false);
+    expect(figureMatches({ ...f.plan, pcl: false }, f)).toBe(false);
+  });
+  it("ignores the depths when the figure has no PCL", () => {
+    const g = fig("kdratio");
+    expect(figureMatches({ ...g.plan, depths: [8] }, g)).toBe(true);
   });
 });

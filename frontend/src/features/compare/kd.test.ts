@@ -12,7 +12,6 @@ import {
   kdDepthSeries,
   kdEntries,
   kdFitView,
-  kdKeyOfDoc,
   kdSetOptions,
   kdSets,
   leafOf,
@@ -178,13 +177,6 @@ describe("kd comparison", () => {
       ["b", 1],
       ["a", 3],
     ]);
-  });
-
-  it("finds the entry of a result document that was just fetched", () => {
-    const doc = { label: "kd data seed 1 (run from the page)", runs: [scaled(1, 1, "nested", 40)] };
-    const sets = [source(doc.runs, false, doc.label)];
-    expect(kdKeyOfDoc(doc)).toBe(kdEntries(sets)[0].key);
-    expect(kdKeyOfDoc({ label: "", runs: [] })).toBeUndefined();
   });
 });
 

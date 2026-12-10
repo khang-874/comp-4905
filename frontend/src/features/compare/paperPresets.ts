@@ -172,3 +172,28 @@ export const KD_FIGURES: KdFigure[] = [
 export function offered(wanted: string[], available: string[]): string[] {
   return wanted.filter((w) => available.includes(w));
 }
+
+const sameSet = <T extends string | number | boolean>(a: T[], b: T[]) => {
+  const x = [...new Set(a)].sort();
+  const y = [...new Set(b)].sort();
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+};
+
+// Whether a form's plan still is the figure's: the same sizes, distributions, queries, seeds, leaves, PCL and depths
+// (the depths only count with PCL on) and shortcuts, in any order. A form changed by hand no longer is, and must not
+// write into the paper set.
+export function figureMatches(plan: PlanInput, f: KdFigure): boolean {
+  const g = f.plan;
+  return (
+    plan.source === g.source &&
+    plan.dim === g.dim &&
+    plan.pcl === g.pcl &&
+    sameSet(plan.sizes, g.sizes) &&
+    sameSet(plan.dists, g.dists) &&
+    sameSet(plan.modes, g.modes) &&
+    sameSet(plan.seeds, g.seeds) &&
+    sameSet(plan.leaves, g.leaves) &&
+    sameSet(plan.shortcuts, g.shortcuts) &&
+    (!g.pcl || sameSet(plan.depths, g.depths))
+  );
+}

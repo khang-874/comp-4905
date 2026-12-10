@@ -12,16 +12,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmtN } from "@/lib/format";
 import { useStore } from "@/state/store";
-import { kdKeyOfDoc } from "./kd";
+import type { KdView } from "./kd";
 import { KdDataStep } from "./KdDataStep";
-import { clampSizes, defaultRunName, estimateSeconds, planRuns } from "./kdPlan";
+import { clampSizes, defaultRunName, estimateSeconds, planRuns, type PlanInput } from "./kdPlan";
+import { figureMatches, figureSet, KD_FIGURES, offered } from "./paperPresets";
 
 const NONE: string[] = []; // a stable value for the store selector
 const byNumber = (a: string, b: string) => Number(a) - Number(b);
 const MODES = ["data", "uniform"];
+const byValue = (a: string[]) => [...a].sort(byNumber);
 const modeText = (m: string) => (m === "data" ? "at stored points" : "at random points");
 
-export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: string | undefined): void }) {
+const SHORTCUTS = ["off", "on"]; // the order the plan runs them in
+
+export function KdRunner(props: {
+  onResult(doc: ResultDoc): void;
+  onShow(set: string, view: Partial<KdView>): void;
+  sets: string[]; // the result sets already loaded
+}) {
   const allDists = useStore((s) => s.machine?.distributions ?? NONE);
   const [source, setSource] = useState<"generated" | "dataset">("generated");
   const [datasets, setDatasets] = useState<DatasetInfo[]>([]);
@@ -37,6 +45,9 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
   const [pcl, setPcl] = useState(["PCL octree"]); // pressed = PCL's octree runs beside the two trees
   const [depthOptions, setDepthOptions] = useState(["0", "8", "10", "12"]);
   const [depths, setDepths] = useState(["0"]); // PCL octree depth, 0 = automatic (about the kd leaf size per voxel)
+  const [shortcutChoice, setShortcuts] = useState(["on"]); // tower32's whole-cell shortcut
+  const [figureId, setFigureId] = useState("none");
+  const [dropNote, setDropNote] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -55,7 +66,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
   // The distributions arrive with the machine description; until the first is chosen, nothing is.
   const chosenDists = dists.filter((d) => allDists.includes(d));
   const usePcl = pcl.length > 0;
-  const combos = planRuns({
+  const planInput: PlanInput = {
     source,
     sizes: sizes.map(Number),
     dists: chosenDists,
@@ -66,8 +77,49 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
     leaves: leaves.map(Number),
     pcl: usePcl,
     depths: depths.map(Number),
-    shortcuts: [true],
-  });
+    shortcuts: SHORTCUTS.filter((v) => shortcutChoice.includes(v)).map((v) => v === "on"),
+  };
+  const combos = planRuns(planInput);
+  const figure = KD_FIGURES.find((f) => f.id === figureId);
+  // The form no longer is the figure's once any setting changed by hand: forget the figure, and its name so that a
+  // changed form never writes into the paper's set.
+  if (
+    figure &&
+    !figureMatches(planInput, { ...figure, plan: { ...figure.plan, dists: offered(figure.plan.dists, allDists) } })
+  ) {
+    // adjusting the component's own state while rendering, which React allows
+    setFigureId("none");
+    setDropNote("");
+    setName((n) => (n === figureSet(figure) ? "" : n));
+  }
+
+  const choosePaper = (id: string) => {
+    setFigureId(id);
+    setDropNote("");
+    const f = KD_FIGURES.find((x) => x.id === id);
+    if (!f) return;
+    const p = f.plan;
+    const ds = offered(p.dists, allDists);
+    if (ds.length < p.dists.length)
+      setDropNote(`This server lacks ${p.dists.filter((d) => !ds.includes(d)).join(", ")}; those are left out.`);
+    const sz = p.sizes.map(String);
+    const lf = p.leaves.map(String);
+    const dp = p.depths.map(String);
+    setSource("generated");
+    setSizeOptions((o) => byValue([...new Set([...o, ...sz])]));
+    setSizes(sz);
+    setDists(ds);
+    setDimChoice(p.dim === 3 ? "3" : "2");
+    setModes(p.modes);
+    setSeeds(p.seeds.map(String));
+    setLeafOptions((o) => byValue([...new Set([...o, ...lf])]));
+    setLeaves(lf);
+    setPcl(p.pcl ? ["PCL octree"] : []);
+    setDepthOptions((o) => byValue([...new Set([...o, ...dp])]));
+    setDepths(dp);
+    setShortcuts(SHORTCUTS.filter((v) => p.shortcuts.includes(v === "on")));
+    setName(figureSet(f));
+  };
   const dropped = source === "dataset" && dataset ? clampSizes(sizes.map(Number), dataset.max_n).dropped : [];
   const total = estimateSeconds(combos, usePcl);
 
@@ -84,7 +136,7 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
     try {
       for (const c of combos) {
         setMsg(
-          `Running ${fmtN(c.n)} points, ${c.dataset ?? c.dist}${c.dim === 3 && !c.dataset ? " 3D" : ""}, queries ${modeText(c.mode)}, leaf ${c.leaf}${usePcl ? `, PCL depth ${c.depth || "auto"}` : ""}, seed ${c.seed} (${done + 1} of ${combos.length})…`,
+          `Running ${fmtN(c.n)} points, ${c.dataset ?? c.dist}${c.dim === 3 && !c.dataset ? " 3D" : ""}, queries ${modeText(c.mode)}, leaf ${c.leaf}${usePcl ? `, PCL depth ${c.depth || "auto"}` : ""}${c.shortcut ? "" : ", shortcut off"}, seed ${c.seed} (${done + 1} of ${combos.length})…`,
         );
         const doc = await api.kd({
           n: c.n,
@@ -99,7 +151,10 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
           label: `${label} seed ${c.seed}`,
         });
         props.onResult(doc);
-        props.onRan(kdKeyOfDoc(doc));
+        props.onShow(
+          label,
+          figure?.view ?? { ns: [c.n], dists: [c.dataset ?? c.dist], queryMode: c.mode, leaf: c.leaf },
+        );
         done++;
       }
       setMsg("");
@@ -130,6 +185,35 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
 
   return (
     <div className="flex flex-col gap-3 text-xs">
+      <div className="flex flex-col">
+        <Row label="Paper figure">
+          <Choice
+            value={figureId}
+            onChange={choosePaper}
+            options={[["none", "none"], ...KD_FIGURES.map((f): [string, string] => [f.id, f.title])]}
+            className="w-full"
+          />
+        </Row>
+        {figure && (
+          <>
+            <Note className="mt-0">
+              {figure.caption}
+              {dropNote && ` ${dropNote}`}
+            </Note>
+            {props.sets.includes(figureSet(figure)) && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-1 self-start"
+                disabled={busy}
+                onClick={() => props.onShow(figureSet(figure), figure.view)}
+              >
+                Show the last run
+              </Button>
+            )}
+          </>
+        )}
+      </div>
       <Step n={1} title="Data">
         <KdDataStep
           source={source}
@@ -188,6 +272,9 @@ export function KdRunner(props: { onResult(doc: ResultDoc): void; onRan(key: str
               onChange={setLeaves}
               extra={<AddSize onAdd={addTo(setLeafOptions, setLeaves)} what="a leaf size" example="e.g. 30" />}
             />
+          </Row>
+          <Row label="Shortcut">
+            <Chips names={SHORTCUTS} value={shortcutChoice} onChange={(v) => v.length && setShortcuts(v)} />
           </Row>
           <Row label="PCL octree">
             <Chips names={["PCL octree"]} value={pcl} onChange={setPcl} text={() => "run it too"} />

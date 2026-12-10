@@ -75,13 +75,11 @@ export function KdPanel({ sources }: { sources: Source[] }) {
       <ControlsCard>
         <KdRunner
           onResult={add}
-          onRan={(k) => {
-            // show the entry that was just run: its set first, then its settings
-            const e = sets.flatMap((x) => x.entries).find((x) => x.key === k);
-            if (!e) return;
-            setWantSet(e.set);
-            setWant({ ns: [e.n], dists: [e.dist], queryMode: e.queryMode, leaf: e.leaf });
+          onShow={(set, v) => {
+            setWantSet(set);
+            setWant(v);
           }}
+          sets={sets.map((x) => x.set)}
         />
       </ControlsCard>
       <Panel className="min-h-0 min-w-0 flex-1" title="Against nanoflann's kd-tree and PCL's octree">

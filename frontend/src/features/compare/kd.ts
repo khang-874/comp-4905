@@ -106,12 +106,6 @@ export function kdSets(entries: KdEntry[]): KdSet[] {
   return [...by.values()].sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
 }
 
-// The entry a freshly fetched result document holds, so the tab can show it at once.
-export function kdKeyOfDoc(doc: { label: string; runs: Run[] }): string | undefined {
-  const run = doc.runs.find((r) => r.kd);
-  return run && keyOf(setOf(doc), run, leafOf(run, doc.label));
-}
-
 export type KdMetric = "time" | "l1" | "llc";
 
 // What the tab shows of one result set: which sizes and distributions are ticked, the one query mode, leaf size and
