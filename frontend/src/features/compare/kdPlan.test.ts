@@ -11,6 +11,7 @@ const base: PlanInput = {
   pcl: false,
   depths: [0, 8],
   dim: 2,
+  shortcuts: [true],
 };
 
 describe("kd run plan", () => {
@@ -19,6 +20,12 @@ describe("kd run plan", () => {
     expect(runs).toHaveLength(8);
     expect(runs.every((r) => r.depth === 0 && r.dataset === undefined)).toBe(true);
     expect(planRuns({ ...base, pcl: true })).toHaveLength(16);
+  });
+
+  it("planRuns crosses shortcuts", () => {
+    const runs = planRuns({ ...base, sizes: [1000], dists: ["uniform"], modes: ["data"], shortcuts: [false, true] });
+    expect(runs.map((r) => r.shortcut)).toEqual([false, true]);
+    expect(runs.every((r) => r.n === 1000)).toBe(true);
   });
 
   it("runs a data set at the sizes it allows, whatever distributions are ticked", () => {
@@ -57,13 +64,22 @@ describe("kd run plan", () => {
 
   it("estimates the seconds like the old runner: by size, six times longer for PCL on big skewed sets", () => {
     expect(
-      estimateSeconds([{ n: 100000, dist: "uniform", dim: 2, mode: "data", seed: 1, leaf: 20, depth: 0 }], false),
+      estimateSeconds(
+        [{ n: 100000, dist: "uniform", dim: 2, mode: "data", seed: 1, leaf: 20, depth: 0, shortcut: true }],
+        false,
+      ),
     ).toBe(6);
     expect(
-      estimateSeconds([{ n: 1000000, dist: "clustered", dim: 2, mode: "data", seed: 1, leaf: 20, depth: 0 }], true),
+      estimateSeconds(
+        [{ n: 1000000, dist: "clustered", dim: 2, mode: "data", seed: 1, leaf: 20, depth: 0, shortcut: true }],
+        true,
+      ),
     ).toBe(300);
     expect(
-      estimateSeconds([{ n: 1000000, dist: "clustered", dim: 2, mode: "data", seed: 1, leaf: 20, depth: 0 }], false),
+      estimateSeconds(
+        [{ n: 1000000, dist: "clustered", dim: 2, mode: "data", seed: 1, leaf: 20, depth: 0, shortcut: true }],
+        false,
+      ),
     ).toBe(50);
   });
 

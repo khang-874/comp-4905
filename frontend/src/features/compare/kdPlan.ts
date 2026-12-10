@@ -12,6 +12,7 @@ export interface PlanInput {
   leaves: number[];
   pcl: boolean;
   depths: number[]; // PCL octree depths, 0 = automatic; used only when pcl is on
+  shortcuts: boolean[]; // tower32's whole-cell shortcut off and/or on
 }
 
 export interface PlanRun {
@@ -23,6 +24,7 @@ export interface PlanRun {
   seed: number;
   leaf: number;
   depth: number;
+  shortcut: boolean;
 }
 
 // The sizes a data set can hold (it needs n stored and n held-out points) and those it cannot.
@@ -42,16 +44,19 @@ export function planRuns(p: PlanInput): PlanRun[] {
       p.modes.flatMap((mode) =>
         p.seeds.flatMap((seed) =>
           p.leaves.flatMap((leaf) =>
-            depths.map((depth) => ({
-              n,
-              dist,
-              dim,
-              mode,
-              seed,
-              leaf,
-              depth,
-              ...(onFile ? { dataset: p.dataset!.name } : {}),
-            })),
+            depths.flatMap((depth) =>
+              p.shortcuts.map((shortcut) => ({
+                n,
+                dist,
+                dim,
+                mode,
+                seed,
+                leaf,
+                depth,
+                shortcut,
+                ...(onFile ? { dataset: p.dataset!.name } : {}),
+              })),
+            ),
           ),
         ),
       ),

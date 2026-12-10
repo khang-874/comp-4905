@@ -1,9 +1,10 @@
-// The settings the report's experiments use, at a quick size, for the "Paper settings (quick)" buttons of the Compare
-// variants and Compare with libraries tabs. A reader who cloned the repository presses one button to choose the
+// The settings the report's experiments use, at a quick size, for the "Paper settings (quick)" button of the Compare
+// variants tab and the figure presets of the Compare with libraries tab. A reader who cloned the repository presses one button to choose the
 // paper's settings, then runs them on their own machine (minutes at these sizes). The full sizes (100,000 and
 // 1,000,000 points, two seeds, a quiet machine) are run with the scripts in scripts/; see the report's section 9.3.
 // Plain data and functions, no React.
 
+import type { KdView } from "./kd";
 import type { PlanInput } from "./kdPlan";
 
 // Compare variants: the five variants on the operations of report sections 6.1 and 6.2. Smaller sizes than the paper's
@@ -17,20 +18,154 @@ export const PAPER_SWEEP_QUICK = {
   seeds: 1,
 };
 
-// Compare with libraries: tower32 against nanoflann (report section 6.3, findings "Against a kd-tree") with the tuned
-// leaf size 20 (findings "Tuning the kd-tree's leaf size"), and PCL's octree at its automatic depth (section 6.5, as
-// part 1 of scripts/run_pcl.sh).
-export const PAPER_KD_QUICK: PlanInput = {
+// Compare with libraries: one preset per figure of the paper's kd comparison. Each has the runs that make the figure
+// (plan, in the paper's order of sizes, distributions and seeds) and how the tab shows them (view). The settings are the
+// ones the result files and scripts behind the figure used (docs/results-index.md); a reader runs a preset on their own
+// machine and compares with the paper's numbers.
+export interface KdFigure {
+  id: string;
+  figure: string; // the paper's LaTeX label
+  title: string; // the name in the dropdown
+  caption: string; // the paper's caption, in one sentence
+  runLabel: string; // the run label without the seed: runs are named "<runLabel> seed <s>"
+  plan: PlanInput;
+  view: Partial<KdView>;
+}
+
+// The name the runs of a figure make up as one result set.
+export const figureSet = (f: KdFigure) => `paper ${f.runLabel}`;
+
+const M = 1000000;
+const both = ["uniform", "clustered"];
+const plan = (p: Partial<PlanInput> & Pick<PlanInput, "sizes" | "dists" | "seeds">): PlanInput => ({
   source: "generated",
-  sizes: [100000],
-  dists: ["uniform", "clustered"],
   dim: 2,
-  modes: ["data", "uniform"], // queries at stored points and at random points
-  seeds: [1],
+  modes: ["data"],
   leaves: [20],
-  pcl: true,
-  depths: [0], // automatic depth
-};
+  pcl: false,
+  depths: [0],
+  shortcuts: [true],
+  ...p,
+});
+
+const LOCATE = "locate|find a stored point";
+const NN = "nn|nearest neighbour";
+const BOX_S = "box|box side 0.01, aspect 1";
+const BOX_L = "box|box side 0.1, aspect 1";
+const view = (v: Partial<KdView> & Pick<KdView, "queries">): Partial<KdView> => ({
+  ns: [M],
+  dists: both,
+  queryMode: "data",
+  leaf: 20,
+  metric: "time",
+  layout: "bars",
+  aggregate: "mean",
+  ...v,
+});
+
+// pcl-time, pcl-l1, pcl-llc and updates-pair are all read from the same runs (labels "pcl seed 1/2", as
+// scripts/run_pcl.sh makes them).
+const PCL_PLAN = plan({ sizes: [M], dists: both, seeds: [1, 2], pcl: true });
+
+export const KD_FIGURES: KdFigure[] = [
+  {
+    // Result files "kd1m 20 data seed *" (uniform and clustered), mean of two seeds.
+    id: "kdratio",
+    figure: "fig:kdratio",
+    title: "Box queries, uniform and clustered (fig. kdratio)",
+    caption: "Time of three box queries on nanoflann and the skip quadtree, uniform and clustered points.",
+    runLabel: "kdratio",
+    plan: plan({ sizes: [M], dists: both, seeds: [1, 2] }),
+    // "box side 0.1, aspect 100" is the thin box whose ratios (0.92 uniform, 0.31 clustered) the text quotes.
+    view: view({ queries: [BOX_S, BOX_L, "box|box side 0.1, aspect 100"] }),
+  },
+  {
+    // Shortcut off and on, no PCL (the figure has none, and PCL on 1,000,000 clustered points costs 6 times the time).
+    id: "shortcut",
+    figure: "fig:shortcut",
+    title: "Whole-cell shortcut off and on (fig. shortcut)",
+    caption: "Time of a box query of side 0.1 with the whole-cell shortcut off and on, against the kd-tree.",
+    runLabel: "shortcut",
+    plan: plan({ sizes: [100000, M], dists: both, seeds: [1, 2], shortcuts: [false, true] }),
+    view: view({ ns: [100000, M], queries: [BOX_L] }),
+  },
+  {
+    // Part 1 of scripts/run_pcl.sh: PCL at its automatic depth (8 at 1,000,000 points).
+    id: "pcl-time",
+    figure: "fig:pcl",
+    title: "PCL octree, time per query (fig. pcl a, b)",
+    caption: "(a, b) Time per query of the quadtree, nanoflann and PCL's octree on uniform and clustered points.",
+    runLabel: "pcl",
+    plan: PCL_PLAN,
+    view: view({ queries: [LOCATE, NN, BOX_S, BOX_L, "ball|ball diameter 0.01"] }),
+  },
+  {
+    id: "pcl-l1",
+    figure: "fig:pcl",
+    title: "PCL octree, L1 misses (fig. pcl c)",
+    caption: "(c) L1 misses per operation from hardware counters, of the quadtree, nanoflann and PCL's octree.",
+    runLabel: "pcl",
+    plan: PCL_PLAN,
+    view: view({ queries: [LOCATE, BOX_S, BOX_L], metric: "l1" }),
+  },
+  {
+    id: "pcl-llc",
+    figure: "fig:pcl",
+    title: "PCL octree, last-level misses (fig. pcl d)",
+    caption: "(d) Last-level cache misses per operation from hardware counters, of the same three structures.",
+    runLabel: "pcl",
+    plan: PCL_PLAN,
+    view: view({ queries: [LOCATE, BOX_S, BOX_L], metric: "llc" }),
+  },
+  {
+    id: "updates-pair",
+    figure: "fig:updates",
+    title: "Erase and insert pairs at 1,000,000 points (fig. updates b)",
+    caption: "(b) Time of an erase followed by an insert at 1,000,000 points, mean of two seeds.",
+    runLabel: "pcl",
+    plan: PCL_PLAN,
+    view: view({ queries: ["update|erase + insert pairs (n pairs)"] }),
+  },
+  {
+    // run_step1.sh --overlay on: the shortcut's overlay is on, as shortcuts [true] here.
+    id: "updates-split",
+    figure: "fig:updates",
+    title: "Erase and insert on uniform points (fig. updates a)",
+    caption: "(a) Time of one erase and one insert on uniform points, median of three seeds.",
+    runLabel: "updates",
+    plan: plan({ sizes: [100000, M], dists: ["uniform"], seeds: [1, 2, 3] }),
+    view: view({
+      ns: [100000, M],
+      dists: ["uniform"],
+      queries: ["update split|erase", "update split|insert"],
+      aggregate: "median",
+    }),
+  },
+  {
+    id: "pcldepth",
+    figure: "fig:pcldepth",
+    title: "PCL octree by depth, clustered points (fig. pcldepth)",
+    caption: "PCL's octree on clustered points as its depth grows: locate improves and a box of side 0.1 gets worse.",
+    runLabel: "pcldepth",
+    plan: plan({ sizes: [M], dists: ["clustered"], seeds: [1], pcl: true, depths: [8, 10, 12, 14] }),
+    view: view({ dists: ["clustered"], queries: [LOCATE, BOX_L], layout: "depth" }),
+  },
+  {
+    // Files "kd1m 20 data seed *" and "cmp new *". The paper writes "ball of radius 0.1"; the result files have only
+    // "ball diameter 0.1" (no radius row), so that is the row the table used and the one asked for here.
+    id: "machines",
+    figure: "tab:machines",
+    title: "Quadtree over nanoflann, this machine (tab. machines)",
+    caption: "Time of the quadtree over nanoflann on uniform points at 1,000,000 points, on this machine.",
+    runLabel: "machines",
+    plan: plan({ sizes: [M], dists: ["uniform"], seeds: [1, 2] }),
+    view: view({
+      dists: ["uniform"],
+      queries: [LOCATE, NN, BOX_S, BOX_L, "ball|ball diameter 0.1"],
+      ratios: true,
+    }),
+  },
+];
 
 // Keep only the names this server offers (an older server may lack a variant or a distribution), in the preset's
 // order.
