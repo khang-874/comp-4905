@@ -53,12 +53,7 @@ test("an uploaded 3D file is checked, kept and run as 3D", async ({ page }) => {
   await page.getByRole("button", { name: "Run comparison" }).click();
   await expect(page.getByRole("button", { name: "Run comparison" })).toBeEnabled({ timeout: 90_000 });
   await expect(page.getByLabel("Time per operation of each structure, per query")).toBeVisible();
-  await expect(
-    page
-      .getByRole("combobox")
-      .filter({ hasText: `${name}.csv` })
-      .first(),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: `${name}.csv`, pressed: true }).first()).toBeVisible();
   await page.screenshot({ path: "test-results/kd-3d-file.png", fullPage: true });
   expect(errors).toEqual([]);
 });
@@ -74,6 +69,33 @@ test("generated 3D points run beside the 2D ones and are named 3D", async ({ pag
   await page.getByRole("button", { name: "100k", exact: true }).click();
   await page.getByRole("button", { name: "Run comparison" }).click();
   await expect(page.getByRole("button", { name: "Run comparison" })).toBeEnabled({ timeout: 90_000 });
-  await expect(page.getByRole("combobox").filter({ hasText: "uniform 3D" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "uniform 3D", pressed: true }).first()).toBeVisible();
   await page.screenshot({ path: "test-results/kd-3d-generated.png", fullPage: true });
+});
+
+test("a paper figure fills the form", async ({ page }) => {
+  await openRunner(page);
+  await page.getByRole("combobox").filter({ hasText: "none" }).first().click();
+  await page.getByRole("option", { name: /fig\. kdratio/ }).click();
+
+  const pressed = (name: string) => page.getByRole("button", { name, exact: true, pressed: true });
+  await expect(pressed("1M")).toHaveCount(1);
+  await expect(pressed("100k")).toHaveCount(0);
+  await expect(pressed("on")).toHaveCount(1);
+  await expect(pressed("off")).toHaveCount(0);
+  await expect(pressed("run it too")).toHaveCount(0);
+  await expect(page.getByLabel("Name of the run")).toHaveValue("paper kdratio");
+
+  // keep the run small: 2k points instead of 1M (changing the sizes clears the figure choice)
+  await page.getByRole("button", { name: "Add a point count" }).click();
+  await page.getByPlaceholder("e.g. 250000 or 250k").fill("2000");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "1M", exact: true }).click(); // unpress
+  await page.getByRole("button", { name: "Run comparison" }).click();
+  await expect(page.getByRole("button", { name: "Run comparison" })).toBeEnabled({ timeout: 90_000 });
+  await expect(page.getByLabel("Time per operation of each structure, per query")).toBeVisible();
+  for (const row of ["Queries", "Points", "Distributions"])
+    await expect(page.getByText(row, { exact: true }).last()).toBeVisible();
+  await page.screenshot({ path: "test-results/kd-paper-figure.png", fullPage: true });
 });
