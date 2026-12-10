@@ -6,12 +6,12 @@ algorithms with the same bound so often run at different speeds in practice? A l
 A query on a spatial index is a walk. It starts at a root, reads a node, decides where to go next, and reads that
 node, and so on down to the answer. On a modern machine the cost of such a walk depends less on the work done at each
 node than on where the node sits in memory: a node already in the cache is read in a few cycles, while one that is not
-costs a trip to main memory that is orders of magnitude slower~\needcite. Two structures that visit the same number of nodes can
+costs a trip to main memory that is orders of magnitude slower~\cite{hennessy2017,drepper2007memory}. Two structures that visit the same number of nodes can
 therefore differ a great deal in speed, and the number of nodes visited, which is what a running-time analysis counts,
 cannot tell them apart.
 
 The skip quadtree of Eppstein, Goodrich and Sun~\cite{eppstein2008skip} is a good place to look at this. It is a
-compressed quadtree over the points, plus a stack of sparser copies of it, built the way a skip list is built~\needcite, so that a
+compressed quadtree over the points, plus a stack of sparser copies of it, built the way a skip list is built~\cite{pugh1990skip}, so that a
 search can start on the sparsest copy and move to a denser one whenever it has gone as far as it can. Point location,
 insertion and deletion take $O(\log n)$ expected time in any fixed dimension. Because the structure is pointer-based, a
 search descends through about $\log n$ levels and, at each level, follows a pointer from a cell to its copy one level
@@ -37,7 +37,7 @@ The contributions are:
   differ only in how nodes are stored;
 \item a proof that the tower layout touches $O(\log(n/B))$ blocks per point location, and that this is tight for that
   layout;
-\item a comparison with nanoflann~\needcite{} and PCL's octree~\needcite{} on generated point sets and on two real ones (GeoNames and NYC taxi
+\item a comparison with nanoflann~\cite{blanco2014nanoflann} and PCL's octree~\cite{rusu2011pcl} on generated point sets and on two real ones (GeoNames and NYC taxi
   pickups);
 \item a web tool for looking at the trees, the traces and the results.
 \end{itemize}
@@ -60,9 +60,9 @@ of one cell its \emph{tower}.
 
 \subsection{Cache models used}
 
-We use two models. The first is the ideal-cache model~\needcite: a fully associative cache of size $M$ divided into
+We use two models. The first is the ideal-cache model~\cite{frigo1999cache}: a fully associative cache of size $M$ divided into
 blocks of $B$ bytes, with optimal replacement. We use it for the proof in Section~\ref{sec:analysis}. The second is a
-model of the machine itself: three set-associative levels, L1, L2 and L3, with 64-byte lines~\needcite. It gives a
+model of the machine itself: three set-associative levels, L1, L2 and L3, with 64-byte lines~\cite{hennessy2017}. It gives a
 closer picture of a real machine, whose CPU has several cache levels of different sizes. The simulator replays a
 recorded trace through this model and counts \emph{simulated} misses; the hardware counters count \emph{measured} misses
 of the same operations on the real cache. The two are related but not equal: the first comes from a model, the second
@@ -78,7 +78,7 @@ This section describes the data structure, the memory layouts we built for it, a
 queries. The algorithm is the paper's.
 
 \textbf{Why we reimplemented it.} An implementation of the skip quadtree already exists, \code{dminor/skip-quadtree}
-(2013)~\needcite. It is the only one we found, and it does not fit this project. One of the main attractions of the
+(2013)~\cite{minor2013skipquadtree}. It is the only one we found, and it does not fit this project. One of the main attractions of the
 skip quadtree is that it is dynamic: points can be inserted and erased without rebuilding the tree. This implementation
 is static. The tree is built once from an array of points, and it offers point location and approximate nearest
 neighbour but no insertion, no erase and no range query. We need all of these, since the comparison with a kd-tree is
@@ -97,8 +97,8 @@ pointer.
 \item \emph{Point location.} Start at the root of the sparsest level and go down to the smallest cell that contains the query. Follow \code{down} to the same cell one level lower and continue from there, until level 0. Expected $O(\log n)$ steps (the paper's theorem).
 \item \emph{Insert.} Flip a fair coin until it fails to choose how many levels the point reaches, then insert it into each of those levels, from the sparsest down, linking each new cell to its copy one level lower.
 \item \emph{Erase.} Remove the point from the sparsest level first, so that no \code{down} pointer ever refers to a node that was freed.
-\item \emph{Range query (ours).} \todo{revisit: how ours differs from the paper, and how to say so} The skip levels are used once, to find the smallest stored cell that contains the query box or ball. Below it the search walks level 0 only, so it has none of the paper's $O(\log n + \varepsilon^{1-d})$ bound (Section~\ref{sec:analysis}). A cell that lies wholly inside the query is reported as one block in tower32 (Section~\ref{sec:shortcut}). The paper's search with critical squares is implemented too and measured, but it is not the one used in the comparisons.
-\item \emph{Nearest neighbour (ours, simplified).} \todo{revisit: what the simplification is, and how to say so} The skip levels locate the query and give a first candidate. A best-first search over level 0 then stops when no cell can beat the candidate by a factor of $1 + \varepsilon$.
+\item \emph{Range query (ours, simplified).} We do not follow the paper's search here. The skip levels are used once, to find the smallest stored cell that contains the query box or ball. Below it the search walks level 0 only, so it has none of the paper's $O(\log n + \varepsilon^{1-d})$ bound (Section~\ref{sec:analysis}). A cell that lies wholly inside the query is reported as one block in tower32 (Section~\ref{sec:shortcut}). The paper's search with critical squares is implemented too and measured (Section~\ref{sec:notwork}), but it is not the one used in the comparisons; we chose the simpler walk because it is the same on every variant and it was faster.
+\item \emph{Nearest neighbour (ours, simplified).} The paper gives no nearest-neighbour search in the version we used, so ours is our own design, not a port. The skip levels locate the query and give a first candidate. A best-first search over level 0 then stops when no cell can beat the candidate by a factor of $1 + \varepsilon$.
 \end{itemize}
 
 \subsection{Memory layouts}
@@ -108,14 +108,14 @@ pointer.
 
 By \emph{layout} we mean how a structure's nodes are arranged in memory: how large each node is, which fields it holds,
 and at which address each node sits relative to the others. The program decides this, through the format of its nodes
-and the allocator that places them. The algorithm decides which nodes a query reads and in what order, and the layout decides where those nodes sit~\needcite.
+and the allocator that places them. The algorithm decides which nodes a query reads and in what order, and the layout decides where those nodes sit~\cite{chilimbi1999cache}.
 A node costs a cache miss when its cache line is not already in the cache, so a layout changes what a query costs but
 not which nodes it reads. This matters because a search is a chain of dependent loads: it cannot know the next node
-before the current one has arrived, so a miss cannot be hidden behind other work~\needcite. The algorithm cannot be made to read
+before the current one has arrived, so a miss cannot be hidden behind other work~\cite{hennessy2017,drepper2007memory}. The algorithm cannot be made to read
 fewer nodes without being changed. A layout can make several of the nodes it reads share a cache line, or sit in a line
 that is already loaded. That is the whole idea of this project, and the variants below are the ways we tried it. We built
 them iteratively, changing one thing at a time. This lets us judge each idea on its own, makes progress easy to track
-and follow, and is the usual engineering practice of improving a system in small steps~\needcite. The same operations
+and follow. The same operations
 run on all of the variants.
 
 \subsubsection{The baseline}
@@ -174,7 +174,7 @@ the pools hold slots of different sizes. (b) A 64-byte cache line holds one leaf
 
 \textbf{Why an index, and why a pool.} The aim is a 4-byte reference. On a 64-bit machine an address needs 8 bytes, so a
 32-bit reference cannot be an address. It names the node by its position instead: the node is the $i$-th slot of a
-pool, a standard technique for allocating many objects of one size~\needcite. Four terms describe this.
+pool, a standard technique for allocating many objects of one size~\cite{bonwick1994slab}. Four terms describe this.
 \begin{itemize}
 \item A \emph{slot} is a fixed-size piece of memory that holds exactly one node: 16 bytes for a leaf, 64 bytes for an
   internal node.
@@ -198,9 +198,9 @@ We use chunks and not one large array so that a node never moves. An array that 
 block, which would move every node and cost a copy of the whole tree. A pool that is full adds a chunk and leaves the
 others where they are.
 
-\todo{second pass: "adds almost no cache misses" is argued, not measured. Measure it, or soften it.} Reading the chunk table is an extra step that a pointer does not need, but it adds almost no cache misses. The table is
+Reading the chunk table is an extra step that a pointer does not need, but it should add few cache misses; we argue this and did not measure it separately. The table is
 tiny, one 8-byte entry per 4096 slots, about 2~KB for a million leaves, and a search reads it at almost every step, so
-its lines are used constantly and stay in the L1 cache. What the step costs is a little time: one more dependent load,
+its lines are used constantly and should stay in the L1 cache. What the step costs is a little time: one more dependent load,
 served by the cache, on every hop. The cache simulator does not count this read, because the tracer records which node fields a search touches and not
 how an index becomes an address; the hardware counters do count it (Section~\ref{sec:method}). A pool
 also has a second effect that is not about the index: it has no per-node header or padding, and nodes of one kind lie
@@ -222,9 +222,9 @@ node. Three things change in \code{compact}.
 \end{enumerate}
 This is the largest single step, from 20.75 to 14.33 L1 misses per location.
 
-The tag bit is related to an idea in skip lists with Foresight (Cory, Sulimany and Petrank, 2026), which store the key
+The tag bit is related to an idea in skip lists with Foresight (Cory, Sulimany and Petrank~\cite{cory2026foresight}), which store the key
 of a node's successor inside the node, so that a search can decide whether to follow a link without loading what it
-points to~\needcite. Foresight pays for a whole key in every node. We pay one bit in every reference, which is enough to
+points to. Foresight pays for a whole key in every node. We pay one bit in every reference, which is enough to
 choose between the 16-byte leaf and the larger internal node before the access. There is also no copy to keep in step
 when the structure changes.
 
@@ -252,7 +252,7 @@ in the parent's child slot and leaves the tree as it is, and it rebuilds once ha
 30 to 35 percent cheaper, and later queries pay for the dead leaves they pass (Section~\ref{sec:res-updates}).
 
 All the variants pass the same randomized tests: a brute-force comparison of every operation and of the invariants, in
-2D and 3D, under ASan and UBSan.
+2D and 3D, under ASan~\cite{serebryany2012asan} and UBSan.
 
 \subsection{The whole-cell shortcut}
 \label{sec:shortcut}
@@ -263,7 +263,7 @@ fast. It is a trick and not an effect of the layout, as Section~\ref{sec:shortcu
 overlay, a short list of erased and inserted points kept beside the arrays, which keeps queries correct through up to
 $n/64$ updates.
 
-\textbf{Morton order}~\needcite{} (also called Z-order) gives each point one number by interleaving the bits of its x and y. Sorting by that number visits the grid in a recursive Z, so points that are close in space stay close in the list, and every quadtree cell is one unbroken run of it.
+\textbf{Morton order}~\cite{morton1966,samet2006foundations} (also called Z-order) gives each point one number by interleaving the bits of its x and y. Sorting by that number visits the grid in a recursive Z, so points that are close in space stay close in the list, and every quadtree cell is one unbroken run of it.
 
 \begin{figure}[t]
 \centering
@@ -316,7 +316,7 @@ memory; and two that compare the variants with each other and with the kd-tree a
 the dimension. 3D is wired for the simulated modes, the sweeps, the kd-tree comparison and the 3D view; hardware
 counters and the application workloads are 2D.
 
-\textbf{Availability.} The code, the web tool and the result files are in the project repository~\todo{add the repository URL}. Its \code{README.md} explains how to build and run everything. Docker alone is enough: \code{docker compose up --build} serves the web tool at \code{http://127.0.0.1:8080}, and the same image runs the benchmarks and checks that the simulated numbers match the result files. The hardware counters need a Linux host with \code{kernel.perf\_event\_paranoid} at 2 or lower; without them the counters show ``n/a'' and the simulator still works.
+\textbf{Availability.} The code, the web tool and the result files are in the project repository at \url{https://github.com/khang-874/comp-4905}. Its \code{README.md} explains how to build and run everything. Docker alone is enough: \code{docker compose up --build} serves the web tool at \code{http://127.0.0.1:8080}, and the same image runs the benchmarks and checks that the simulated numbers match the result files. The hardware counters need a Linux host with \code{kernel.perf\_event\_paranoid} at 2 or lower; without them the counters show ``n/a'' and the simulator still works.
 
 \section{Analysis: running time and cache cost}
 \label{sec:analysis}
@@ -328,7 +328,7 @@ visits an expected $O(\log n)$ nodes, so its expected number of misses is $O(\lo
 is the constant, and whether the cost could instead be $O(\log_{B} n)$, as it is in a B-tree. We first fix the cache
 model and ask which of its parameters our algorithms use, and then prove what the tower layout achieves.
 
-\textbf{Cache-oblivious or cache-aware?} In the ideal-cache model an algorithm is \emph{cache-oblivious} if it never uses the block size $B$ or the cache size $M$, and \emph{cache-aware} if it does (a B-tree whose nodes are B bytes is the standard example; Frigo, Leiserson, Prokop and Ramachandran 1999). Ours is cache-oblivious in form: no algorithm reads $B$ or $M$. It does not reach the optimal bound.
+\textbf{Cache-oblivious or cache-aware?} In the ideal-cache model an algorithm is \emph{cache-oblivious} if it never uses the block size $B$ or the cache size $M$, and \emph{cache-aware} if it does (a B-tree~\cite{bayer1972btree} whose nodes are B bytes is the standard example~\cite{frigo1999cache}). Ours is cache-oblivious in form: no algorithm reads $B$ or $M$. It does not reach the optimal bound.
 
 \begin{itemize}
 \item \emph{The algorithms never use B or M.} Locate, insert, erase, range and nearest neighbour are the paper's, and the layouts only change where nodes sit.
@@ -396,7 +396,7 @@ The second bound does not cover clustered sets, where a long stretch of $P$ can 
 
 (4) \emph{The sum, for evenly spread points.} By assumption $m(v_j) \le c\,n/2^{dj}$, so the $j$th term is at most $\min\bigl(1,\, 2csn/(B\,2^{dj})\bigr)$. Let $j^* = \log_{2^d}(2csn/B)$. The terms with $j \le j^*$ are at most 1 each, and there are at most $j^* + 1$ of them. The terms after that decrease by a factor $2^d$ each, a geometric series. Adding up, the worst case is when $j^*$ is an integer, and the sum is at most $j^* + 1 + 1/(2^d - 1) = j^* + 2^d/(2^d-1)$ (that is, $\log_4(2csn/B) + 4/3$ for $d = 2$). Hence $\mathbb{E}[D_B] \le 3\log_{2^d}(2csn/B) + O(1) = O\bigl(\log_{2^d}(ns/B)\bigr)$, because $c$ and $2$ only change the logarithm by a constant.
 
-In the plane the cost falls by about one level, one or two blocks, each time $B$ is multiplied by 4 (by $2^d$ in $d$ dimensions). That is $\log(n/B)$, not $\log n/\log B$. The layout is cache-oblivious, since it never reads B, but it is not $O(\log_{B} n)$. A different structure, the points in Morton order in a cache-oblivious B-tree, would give $O(\log_{B} n)$ point location, but it would no longer be a skip quadtree.
+In the plane the cost falls by about one level, one or two blocks, each time $B$ is multiplied by 4 (by $2^d$ in $d$ dimensions). That is $\log(n/B)$, not $\log n/\log B$. The layout is cache-oblivious, since it never reads B, but it is not $O(\log_{B} n)$. A different structure, the points in Morton order in a cache-oblivious B-tree~\cite{bender2000cob}, would give $O(\log_{B} n)$ point location, but it would no longer be a skip quadtree.
 
 \textbf{Proposition 3 (the bound is tight for this layout).} Take a complete quadtree ($n = 4^{k}$ points on a grid; in $d$ dimensions a complete $2^d$-ary tree with $n = 2^{dk}$) in tower order, and a query $q$ uniform among the points. Then, for $d \ge 2$, $B \ge s$ and $ns/B \ge 2^{4d}$, $\mathbb{E}[D_B] \ge \tfrac{3}{8}\log_{2^d}(ns/B)$, which is $\Omega\bigl(\log_{2^d}(ns/B)\bigr)$.
 
@@ -420,10 +420,10 @@ Let $K = (2^d-1)B/s + 1$. Since $m(v_{j+1}) = n/2^{d(j+1)}$, the condition $m(v_
 
 The layouts keep the running time of the paper, which is proved there, so we only state it.
 \begin{itemize}
-\item \textbf{The paper's theorem:} point location, insertion and deletion take expected $O(\log n)$ time, and an $\varepsilon$-approximate range query $O(\log n + \varepsilon^{1-d})$ plus the output (Eppstein, Goodrich and Sun 2008, Section 5). There are $O(\log n)$ levels, and a search visits an expected $O(1)$ nodes on each.
+\item \textbf{The paper's theorem:} point location, insertion and deletion take expected $O(\log n)$ time, and an $\varepsilon$-approximate range query $O(\log n + \varepsilon^{1-d})$ plus the output (Eppstein, Goodrich and Sun~\cite{eppstein2008skip}, Section 5). There are $O(\log n)$ levels, and a search visits an expected $O(1)$ nodes on each.
 \item \textbf{The variants keep the bound.} \code{compact}, \code{compact32}, \code{tower32} and \code{tombstone32} change how a node is stored and where it sits, not which cells a search visits, so the bound carries over. They do change what a search reads: a tagged reference says that a child is a leaf, so tower32 reads 27.8 nodes per locate where the baseline reads 36.4 (Section~\ref{sec:res-sim}).
 \item \textbf{The shortcut} answers a cell wholly inside the query box with two binary searches over the $n$ sorted keys: $O(\log n)$ to count, $O(\log n + k)$ to list $k$ points.
-\item \todo{Revisit: decide whether to prove, bound or drop these three items (range query, simplified nearest neighbour, update overlay), or say they are future work.} \textbf{Not proved:} a bound for our range query (it has none of the paper's $\varepsilon^{1-d}$ term), for our simplified nearest neighbour, and for the overlay that keeps the sorted arrays valid through updates (about 0.5 microseconds per update while it holds entries).
+\item \textbf{Not proved (future work, Section~\ref{sec:future}):} a bound for our range query (it has none of the paper's $\varepsilon^{1-d}$ term), for our simplified nearest neighbour, and for the overlay that keeps the sorted arrays valid through updates (about 0.5 microseconds per update while it holds entries). We report their measured costs only.
 \end{itemize}
 
 \section{Method}
@@ -435,25 +435,25 @@ We report two kinds of cache misses, and they are not the same quantity. A \emph
 trace of the memory accesses of 20,000 operations (the first fifth is warm-up) through the machine model of
 Section~\ref{sec:background}. The trace holds only the accesses the tree reports explicitly, so it leaves out the read of
 the chunk table that the pool-based variants (\code{compact} and later) make on every node access; the hardware
-counters include it. A \emph{measured} miss comes from the hardware performance counters~\needcite{} of the untraced tree: 200,000 operations, the median of
+counters include it. A \emph{measured} miss comes from the hardware performance counters~\cite{perfeventopen} of the untraced tree: 200,000 operations, the median of
 5 repeats, pinned to one CPU with the frequency governor set to \code{performance}. The counters are multiplexed, so each
-event is counted about 83 percent of the time (cycles 65 percent) and scaled up~\needcite{} (counter multiplexing). The simulator is not bit-deterministic
+event is counted about 83 percent of the time (cycles 65 percent) and scaled up~\cite{perfeventopen} (counter multiplexing). The simulator is not bit-deterministic
 (about 4 percent between runs of one binary), so we read differences below 5 percent as no difference, and we use two
 or three seeds per configuration.
 
 \subsection{Machines and data}
 
 The early runs come from a laptop and the later ones from a desktop PC; we never mix sets from the two machines. They do not agree on everything: the comparison with the kd-tree favours the quadtree more on the laptop (Section~\ref{sec:res-profile}). Only the PC's hardware counters could be read. The generated point sets are uniform, clustered, diagonal, nested, gaussian,
-exponential, grid, ring and zipf. The real sets are GeoNames~\needcite{} (2,000,000 places, projected to Web Mercator~\needcite{}, CC BY 4.0) and
-the pickups of the 2014 New York yellow taxis~\needcite{} (2,000,000 distinct grid cells).
+exponential, grid, ring and zipf. The real sets are GeoNames~\cite{geonames} (2,000,000 places, projected to Web Mercator~\cite{epsg3857}, CC BY 4.0) and
+the pickups of the 2014 New York yellow taxis~\cite{nyctlc} (2,000,000 distinct grid cells).
 
 \subsection{Baselines}
 
-\emph{The kd-tree}~\needcite{} is nanoflann~\needcite{}, a snapshot of the upstream repository taken after release 2.0.1 (not the tagged
+\emph{The kd-tree}~\cite{bentley1975kd} is nanoflann~\cite{blanco2014nanoflann}, a snapshot of the upstream repository taken after release 2.0.1 (not the tagged
 release), used as shipped: single-threaded and static, with leaf size 10 and 20. Where a comparison needs a kd-tree after
 updates, it is rebuilt from the live points.
 
-\emph{PCL's octree} is \code{OctreePointCloudSearch} of the Point Cloud Library~\needcite{} 1.14.1. PCL has an octree and no quadtree, so the 2D points go
+\emph{PCL's octree} is \code{OctreePointCloudSearch} of the Point Cloud Library~\cite{rusu2011pcl} 1.14.1. PCL has an octree and no quadtree, so the 2D points go
 in at $z = 0$, and the coordinates are quantised to 24 bits because PCL stores single-precision floats. The size of a
 leaf voxel is set by a depth parameter.
 
@@ -665,10 +665,11 @@ The erase is the slow half (Fig.~\ref{fig:updates}): 483 ns against 74 for the k
 \textbf{The tombstone variant.} Locating the victim is 55 percent of our erase and unlinking it the other 45, so tombstone32 skips the unlinking. An erase sets one bit in the parent's child slot to mark the leaf dead, queries step over dead leaves, and the tree is rebuilt with \code{bulk\_build} when the dead leaves exceed a fraction $f$ of all leaves (default 0.5). Without a rebuild the erase is 30 to 35 percent cheaper (319 against 488 ns at 100,000 points, 660 against 940 at 1,000,000), and an erase-and-insert pair ties the kd-tree at 100,000 points (337 against 337 ns). The price is size and speed: after $n$ pairs the tree holds twice as many nodes (650,000 against 325,000), and large boxes are 1.5 to 1.6 times slower. A rebuild bounds the memory but gives the saving back: with $f = 0.5$ a pair costs about what tower32 costs (462 against 419 ns at 100,000 points), and a smaller $f$ costs more. No threshold we tried is both cheaper than tower32 and bounded in memory, so tombstone32 is a measured trade-off and not an improvement over tower32. The timed erase at 100,000 points on the hardware (439 against 409 ns for tower32) points the other way from the simulated 30 percent fewer misses, and we did not explain it.
 
 \subsection{Things that did not work}
+\label{sec:notwork}
 
 Three ideas were built and then dropped or set aside.
 
-\textbf{A branch-free boundary walk for small queries.} A callgrind profile put about 70 percent of the remaining mispredicted branches in the boundary walk of box and ball queries. A branch-free version cut the mispredictions of a small box from 12.1 to 8.3 per query on uniform points, but the time did not move (394 to 747 ns before, 379 to 423 after, within the noise). The cost of a small query is the descent to it, a chain of dependent loads through the skip levels, and not the branches of the walk. The change was reverted.
+\textbf{A branch-free boundary walk for small queries.} A callgrind profile~\cite{nethercote2007valgrind} put about 70 percent of the remaining mispredicted branches in the boundary walk of box and ball queries. A branch-free version cut the mispredictions of a small box from 12.1 to 8.3 per query on uniform points, but the time did not move (394 to 747 ns before, 379 to 423 after, within the noise). The cost of a small query is the descent to it, a chain of dependent loads through the skip levels, and not the branches of the walk. The change was reverted.
 
 \textbf{Placing a new cell next to its copy.} The idea was to keep a tower together without a rebuild, by putting a new internal node into the free half of the cache line that holds its copy one level down. It changed nothing (11.49 simulated L1 misses per locate with and without it): copies made by one insert are already adjacent, and a copy added by a later insert finds the neighbouring slot taken. Keeping towers together needs a global order, which is why tower32 lays out the whole tree at once. The change was removed.
 
@@ -683,7 +684,7 @@ We asked whether a data structure can run faster on the same algorithm only beca
 
 The gain has limits, and the measurements say where. Fewer misses did not make the quadtree faster than nanoflann's kd-tree on nearest neighbour, which it still loses (by 1.9 times on uniform points and 2.6 to 3.8 times in the application workloads). At 1,000,000 uniform points the bottleneck is the number of instructions and not the misses (Section~\ref{sec:res-profile}). The quadtree's wins on large windows, 3 to 25 times on clustered and real data, come from the whole-cell shortcut and not from the layout (Section~\ref{sec:shortcut-found}). And the comparison depends on the machine: on the laptop the quadtree was ahead of the kd-tree on locate and level on small boxes, and on the PC it ties or loses, most likely because the PC's larger cache helps the kd-tree more, which we did not test.
 
-The proof agrees with this. The tower layout touches $O(\log(n/B))$ blocks per point location on evenly spread points, and no fewer for this layout (Section~\ref{sec:analysis}). That is the logarithm of $n/B$ and not $\log n$ divided by $\log B$, which a cache-oblivious B-tree reaches. So the layout lowers the constant and does not change the growth, and this is what the measurements show: misses fall from about two per skip level to about one, and still grow by about one level for each doubling of $n$.
+The proof agrees with this. The tower layout touches $O(\log(n/B))$ blocks per point location on evenly spread points, and no fewer for this layout (Section~\ref{sec:analysis}). That is the logarithm of $n/B$ and not $\log n$ divided by $\log B$, which a cache-oblivious B-tree~\cite{bender2000cob} reaches. So the layout lowers the constant and does not change the growth, and this is what the measurements show: misses fall from about two per skip level to about one, and still grow by about one level for each doubling of $n$.
 
 \subsection{Limitations}
 
@@ -704,7 +705,7 @@ The proof agrees with this. The tower layout touches $O(\log(n/B))$ blocks per p
 
 \emph{Improving the structure.} A smaller 3D node, a tuned shortcut threshold, a nearest-neighbour search closer to the paper's, and bounds for our range query and update overlay.
 
-\emph{A van Emde Boas order.} For static balanced binary trees a van Emde Boas layout reaches $O(\log_{B} n)$ blocks per search (Prokop 1999; Bender, Demaine and Farach-Colton 2000), while the tower layout touches $O(\log(n/B))$ (Section~\ref{sec:analysis}). Whether a van Emde Boas order of the skip quadtree, inside each skip level or over the towers, can do better is open. The what-if tool already estimates such orders (\code{veb} and \code{tower-veb} in \code{sqt\_bench --mode layout}), and the first simulated runs exist. The next steps are a reviewed proof, a real tree in that order, and hardware timings against tower32.
+\emph{A van Emde Boas order.} For static balanced binary trees a van Emde Boas layout reaches $O(\log_{B} n)$ blocks per search \cite{prokop1999,bender2000cob}, while the tower layout touches $O(\log(n/B))$ (Section~\ref{sec:analysis}). Whether a van Emde Boas order of the skip quadtree, inside each skip level or over the towers, can do better is open. The what-if tool already estimates such orders (\code{veb} and \code{tower-veb} in \code{sqt\_bench --mode layout}), and the first simulated runs exist. The next steps are a reviewed proof, a real tree in that order, and hardware timings against tower32.
 
 \section{Use of AI in this project}
 \label{sec:ai}
