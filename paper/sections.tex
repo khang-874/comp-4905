@@ -327,8 +327,7 @@ counters and the application workloads are 2D.
 A search costs at most one miss per node it visits. By the paper's theorem~\cite{eppstein2008skip}, a point location
 visits an expected $O(\log n)$ nodes, so its expected number of misses is $O(\log n)$ for every variant. The question
 is the constant, and whether the cost could instead be $O(\log_{B} n)$, as it is in a B-tree. We first fix the cache
-model and ask which of its parameters our algorithms use, then prove what the tower layout achieves, and then compare
-the proof with the measurements.
+model and ask which of its parameters our algorithms use, and then prove what the tower layout achieves.
 
 \textbf{Cache-oblivious or cache-aware?} In the ideal-cache model an algorithm is \emph{cache-oblivious} if it never uses the block size $B$ or the cache size $M$, and \emph{cache-aware} if it does (a B-tree whose nodes are B bytes is the standard example; Frigo, Leiserson, Prokop and Ramachandran 1999). Ours is cache-oblivious in form: no algorithm reads $B$ or $M$. It does not reach the optimal bound.
 
@@ -374,7 +373,7 @@ where, for the point location of a query $q$, $D_B(q)$ is the number of distinct
 
 Adding the three counts gives $D_B(q) \le h\bigl(2 + s(L+1)/B\bigr) + 2 + 1$, which is the first bound. Blocks shared between groups are counted twice, which only makes the bound larger.
 
-When $B$ is at least $s(L+1)$, about 700 bytes, the factor is at most 3. Below that a tower is longer than a block and $N(q)$ is the better bound; that is why at $B = 64$ a locate touches 18.5 blocks for 27.8 nodes (table below) and not fewer.
+When $B$ is at least $s(L+1)$, about 700 bytes, the factor is at most 3. Below that a tower is longer than a block and $N(q)$ is the better bound; that is why at $B = 64$ a locate touches 18.5 blocks for 27.8 nodes (Section~\ref{sec:res-sim}) and not fewer.
 
 \textbf{Corollary 2 (expected cost).} Let $v_0, v_1, \dots$ be the cells of $P$, $m(v_j)$ the number of points under $v_j$, and let $B$ be at least the size of a tower, $s(2\log_2 n + 1)$. For any point set, over the random heights of the points,
 
@@ -418,54 +417,14 @@ Let $K = (2^d-1)B/s + 1$. Since $m(v_{j+1}) = n/2^{d(j+1)}$, the condition $m(v_
 
 \textbf{What this answers.} The cost of a locate in tower32 is at most the $O(\log n)$ nodes it visits, and for B above about 700 bytes it is $O(\log_{2^d}(ns/B))$ blocks, tight for this layout (Theorem 1, Corollary 2, Proposition 3). That is $\log(n/B)$, not $O(\log_{B} n)$. Whether another layout of the skip quadtree can reach $O(\log_{B} n)$ is left for future work (Section~\ref{sec:future}).
 
-\subsection{Cache cost measured}
-
-The simulated numbers for one locate, 100,000 uniform points, on the PC's machine model (L1 32 KiB; the laptop's 48 KiB L1 gives the 20.75 of Section~\ref{sec:res-sim}):
-
-\begin{table*}[t]
-\centering
-\scriptsize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
-\begin{tabular}{lrrrr}
-\toprule
- & nodes visited & blocks touched & L1 misses & last-level misses \\
-\midrule
-baseline & 36.4 & 36.4 & 22.1 & 4.0 \\
-tower32 & 27.8 & 18.5 & 9.8 & 1.7 \\
-\bottomrule
-\end{tabular}}
-\end{table*}
-
-In the baseline every visited node is in its own block, so every visit can miss. In tower32 the same search touches half as many blocks.
-
-\begin{figure}[!h]
-\centering
-\includegraphics[width=\columnwidth]{figures/perlevel.pdf}
-\caption{L1 misses per skip level in one point location, 100,000 uniform points (machine model, 16,000 locates). The baseline misses about twice per level until the levels become small enough to stay in the cache; \code{tower32} about once.}
-\label{fig:perlevel}
-\end{figure}
-
-\textbf{A model that fits.} A tree has about 3.25 nodes per point over all its levels, so level $i$ holds about $1.6\,n/2^{i}$ nodes, and with $b$-byte nodes it needs $1.6\,n\,b/2^{i}$ bytes. A level that is larger than the cache M keeps missing; a smaller one stays in the cache. The turning level is $\log_2(1.6\,n\,b/M)$, which is 8.3 for $n = 100{,}000$, $b = 64$ and $M = 32$~KiB. The measured curve is flat at about 2.1 misses per level up to level 5 and falls away after level 8, as the model says. The model also says each doubling of $n$ adds one level that keeps missing, so about 2 more misses: from 100,000 to 1,000,000 points it predicts 7 more misses and the laptop's simulation shows 8.5 (20.75 to 29.21).
-
-A likely reading of the 2 misses per level in the baseline, which we did not test directly, is the node that the \code{down} link leads to and the further node on the same level that the search visits (36.4 nodes over 19 levels is 1.9 per level). The tower order puts the copies of a cell next to each other, so the node reached through \code{down} is in the block the search already holds: tower32 touches 18.5 blocks over 19 levels, about one per level, and the curve drops to about 1 miss per level. The compact leaf matters as much: leaves caused 6.5 of the baseline's 22.1 L1 misses (29 percent), and in tower32 a leaf is 8 bytes and is rarely read at all (0.54 accesses per locate against 9.7), so it causes 0.5.
-
-\textbf{What this does and does not establish.}
-
-\begin{itemize}
-\item Layout changes the constant, not the growth. Misses still grow with the number of levels that do not fit in the cache, about one more per doubling of $n$. A bound like $O(\log_{B} n)$ would need the nodes of several levels along a path to share a block. Our layout does not try that, and we know of no result for skip quadtrees.
-\item The model is read off one distribution, one size and the simulator. It is an explanation that fits, not a derivation. The simulator is a set-associative model of the machine; real counters report 1.3 to 2.4 times its misses (Section~\ref{sec:res-hw}, unexplained).
-\item The shortcut is not in these numbers, because a traced tree never uses it. It has a cache argument of its own: the points under a whole cell are one contiguous run, so reading $k$ points costs about $8k/64$ blocks, and a walk costs at least one miss per cold node. Measured on 1,000,000 uniform points, a box of side 0.1 (about 10,000 results) takes 5,951 L1 misses on the quadtree, 17,279 on nanoflann and 24,274 on PCL (Section~\ref{sec:res-pcl}).
-\end{itemize}
-
 \subsection{Running time (RAM model)}
 
+The layouts keep the running time of the paper, which is proved there, so we only state it.
 \begin{itemize}
-\item \textbf{The paper's theorem:} point location, insertion and deletion take expected $O(\log n)$ time, and an $\varepsilon$-approximate range query $O(\log n + \varepsilon^{1-d})$ plus the output (Eppstein, Goodrich and Sun 2008, Section 5). The idea for location has two parts. First, the number of levels is $O(\log n)$: a point reaches level $\ell$ with probability $2^{-\ell}$, so the probability of more than $\ell$ levels is at most $n \cdot 2^{-\ell}$, and the expected number of levels is at most $\log_2 n + 2$. Second, the search visits an expected $O(1)$ nodes on each level (the paper's argument, not repeated here).
-\item \textbf{Checked against the measurements:} the bound gives 18.6 and 21.9 levels at 100,000 and 1,000,000 points, and our trees have 19 and 22. A locate visits 36.4 distinct nodes at 100,000 points and 44.0 at 1,000,000, which is 1.21 times more; $\log_2 n$ grows 1.20 times. Two sizes are consistent with $\Theta(\log n)$ but do not prove it.
-\item \textbf{The variants keep the bound.} \code{compact}, \code{compact32}, \code{tower32} and \code{tombstone32} change how a node is stored and where it sits in memory, not which cells a search visits, so the cells visited are the baseline's and the bound carries over. Only the cost of one visit changes. (The distinct nodes per locate fall from 36.4 to 27.8 in the table above, most likely because a leaf is no longer a node of its own; we did not isolate this.)
-\item \textbf{The shortcut has a bound for the part it handles.} A cell wholly inside the query box is answered with two binary searches over the $n$ sorted keys: $O(\log n)$ to count, and $O(\log n + k)$ to list $k$ points. This is a proof for that step only.
-\item \textbf{The tombstone erase} costs a locate plus one bit, which is why its saving is bounded by the locate cost (findings, "Updates: which half is slow"); measured, it is 30 to 35 percent cheaper than tower32's erase.
-\item \textbf{Not proved:} a worst-case or expected bound for our range query (it uses the skip levels once, then walks level 0, so it has none of the paper's $\varepsilon^{1-d}$ term), for our simplified nearest neighbour, and for the cost of the overlay that keeps the sorted arrays valid through updates (measured at about 0.5 microseconds per update while it holds entries). A rebuild with \code{relayout()} or \code{bulk\_build} is amortised over the updates between rebuilds; the findings give the cost, "$O(\log n)$ in the number of steps, but the constant depends on the cache".
+\item \textbf{The paper's theorem:} point location, insertion and deletion take expected $O(\log n)$ time, and an $\varepsilon$-approximate range query $O(\log n + \varepsilon^{1-d})$ plus the output (Eppstein, Goodrich and Sun 2008, Section 5). There are $O(\log n)$ levels, and a search visits an expected $O(1)$ nodes on each.
+\item \textbf{The variants keep the bound.} \code{compact}, \code{compact32}, \code{tower32} and \code{tombstone32} change how a node is stored and where it sits, not which cells a search visits, so only the cost of one visit changes.
+\item \textbf{The shortcut} answers a cell wholly inside the query box with two binary searches over the $n$ sorted keys: $O(\log n)$ to count, $O(\log n + k)$ to list $k$ points.
+\item \todo{Revisit: decide whether to prove, bound or drop these three items (range query, simplified nearest neighbour, update overlay), or say they are future work.} \textbf{Not proved:} a bound for our range query (it has none of the paper's $\varepsilon^{1-d}$ term), for our simplified nearest neighbour, and for the overlay that keeps the sorted arrays valid through updates (about 0.5 microseconds per update while it holds entries).
 \end{itemize}
 
 \section{Method}
@@ -556,6 +515,37 @@ n & baseline & compact & compact32 & tower32 \\
 The 16-byte leaf is the largest single step. The tower order removes a further 20 percent of what compact32 misses.
 
 tower32 saves 56 and 64 percent at 100,000 points and 55 and 59 percent at 1,000,000. The steps repeat on gaussian, exponential, grid, ring and zipf points: at 1,000,000 points tower32 removes about 53 percent of the L1 misses of a locate, 42 to 44 of a nearest neighbour, 35 to 40 of an erase and 46 to 61 of a range query. No distribution reverses anything. Placing a new cell in the free half of its copy's block at insert time did nothing (tried and removed); the gain needs a global order, hence \code{relayout()}.
+
+\textbf{Where the saving comes from.} The simulator also counts what a locate touches. Simulated numbers for one locate, 100,000 uniform points, on the PC's machine model (L1 32 KiB; the laptop's 48 KiB L1 gives the 20.75 above):
+
+\begin{table}[!h]
+\centering
+\scriptsize
+\resizebox{\ifdim\width>\columnwidth\columnwidth\else\width\fi}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+ & nodes visited & blocks touched & L1 misses & last-level misses \\
+\midrule
+baseline & 36.4 & 36.4 & 22.1 & 4.0 \\
+tower32 & 27.8 & 18.5 & 9.8 & 1.7 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+In the baseline every visited node is in its own block, so every visit can miss. In tower32 the same search touches half as many blocks. Figure~\ref{fig:perlevel} shows where, level by level.
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\columnwidth]{figures/perlevel.pdf}
+\caption{L1 misses per skip level in one point location, 100,000 uniform points (machine model, 16,000 locates). The baseline misses about twice per level until the levels become small enough to stay in the cache; \code{tower32} about once.}
+\label{fig:perlevel}
+\end{figure}
+
+\textbf{A model that fits.} A tree has about 3.25 nodes per point over all its levels, so level $i$ holds about $1.6\,n/2^{i}$ nodes, and with $b$-byte nodes it needs $1.6\,n\,b/2^{i}$ bytes. A level that is larger than the cache M keeps missing; a smaller one stays in the cache. The turning level is $\log_2(1.6\,n\,b/M)$, which is 8.3 for $n = 100{,}000$, $b = 64$ and $M = 32$~KiB. The measured curve is flat at about 2.1 misses per level up to level 5 and falls away after level 8, as the model says. The model also says each doubling of $n$ adds one level that keeps missing, so about 2 more misses: from 100,000 to 1,000,000 points it predicts 7 more misses and the laptop's simulation shows 8.5 (20.75 to 29.21).
+
+A likely reading of the 2 misses per level in the baseline, which we did not test directly, is the node that the \code{down} link leads to and the further node on the same level that the search visits (36.4 nodes over 19 levels is 1.9 per level). The tower order puts the copies of a cell next to each other, so the node reached through \code{down} is in the block the search already holds: tower32 touches 18.5 blocks over 19 levels, about one per level, and the curve drops to about 1 miss per level. The compact leaf matters as much: leaves caused 6.5 of the baseline's 22.1 L1 misses (29 percent), and in tower32 a leaf is 8 bytes and is rarely read at all (0.54 accesses per locate against 9.7), so it causes 0.5.
+
+The model is read off one distribution, one size and the simulator, so it is an explanation that fits, not a derivation. The simulator is a set-associative model of the machine, and real counters report 1.3 to 2.4 times its misses (Section~\ref{sec:res-hw}, unexplained). It also shows that the layout changes the constant, not the growth: misses still grow by about one level per doubling of $n$ (Section~\ref{sec:analysis}).
 
 \subsection{The layout, on the hardware}
 \label{sec:res-hw}
