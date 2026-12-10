@@ -56,22 +56,21 @@ results do and do not show, and what is left to do.
 \subsection{The skip quadtree}
 
 We use the structure of Eppstein et al.~\cite{eppstein2008skip} on integer points of a $2^{32}$ grid. A level is a
-compressed quadtree: it keeps the root and every cell with points in at least two of its quadrants, and skips the chains
-of cells in between. Level $i$ holds each point of level $i-1$ with probability $1/2$, so there are about $\log_2 n$
+compressed quadtree. Its \emph{cells} are aligned squares of the grid; it keeps the root and every cell with points in at
+least two of its quadrants, and skips the chains of cells in between. Level $i$ holds each point of level $i-1$ with probability $1/2$, so there are about $\log_2 n$
 levels, and a cell that exists on level $i$ exists on level $i-1$ and points down to its copy there. We call the copies
 of one cell its \emph{tower}.
 
-Our range query differs from the paper's. It uses the skip levels once, to find the smallest stored cell that
-contains the box, and then walks level~0; it therefore has no $O(\log n + \varepsilon^{1-d})$ bound.
-
 \subsection{Cache models used}
 
-We use two models. The first is the ideal-cache model, with block size $B$ and cache size $M$~\needcite, which we use
-for the proof in Section~\ref{sec:analysis}. The second is a model of the machine itself: three set-associative levels,
-L1, L2 and L3, with 64-byte lines~\needcite. It gives a closer picture of a real machine, whose CPU has several cache
-levels of different sizes. The simulator replays a recorded trace through this model, and the hardware counters measure
-the same quantity on the real cache. The two numbers are not the same quantity: Section~\ref{sec:method} explains how each is
-measured, and Section~\ref{sec:results} shows how far apart they are.
+We use two models. The first is the ideal-cache model~\needcite: a fully associative cache of size $M$ divided into
+blocks of $B$ bytes, with optimal replacement. We use it for the proof in Section~\ref{sec:analysis}. The second is a
+model of the machine itself: three set-associative levels, L1, L2 and L3, with 64-byte lines~\needcite. It gives a
+closer picture of a real machine, whose CPU has several cache levels of different sizes. The simulator replays a
+recorded trace through this model and counts \emph{simulated} misses; the hardware counters count \emph{measured} misses
+of the same operations on the real cache. The two are related but not equal: the first comes from a model, the second
+from a real machine. Section~\ref{sec:method} explains how each is obtained, and Section~\ref{sec:results} shows how far
+apart they are.
 
 \section{What we built}
 \label{sec:built}
@@ -90,7 +89,7 @@ This section says what the data structure does and what a memory layout is, befo
 \item \emph{Point location.} Start at the root of the sparsest level and go down to the smallest cell that contains the query. Follow \code{down} to the same cell one level lower and continue from there, until level 0. Expected $O(\log n)$ steps (the paper's theorem).
 \item \emph{Insert.} Flip a fair coin until it fails to choose how many levels the point reaches, then insert it into each of those levels, from the sparsest down, linking each new cell to its copy one level lower.
 \item \emph{Erase.} Remove the point from the sparsest level first, so that no \code{down} pointer ever refers to a node that was freed.
-\item \emph{Range query (ours).} The skip levels are used once, to find the smallest stored cell that contains the query box or ball. Below it the search walks level 0 only. A cell that lies wholly inside the query is reported as one block in tower32 (section 3.3). The paper's search with critical squares is implemented too and measured, but it is not the one used in the comparisons.
+\item \emph{Range query (ours).} The skip levels are used once, to find the smallest stored cell that contains the query box or ball. Below it the search walks level 0 only, so it has none of the paper's $O(\log n + \varepsilon^{1-d})$ bound (Section~\ref{sec:analysis}). A cell that lies wholly inside the query is reported as one block in tower32 (section 3.3). The paper's search with critical squares is implemented too and measured, but it is not the one used in the comparisons.
 \item \emph{Nearest neighbour (ours, simplified).} The skip levels locate the query and give a first candidate. A best-first search over level 0 then stops when no cell can beat the candidate by a factor of 1 + eps.
 \end{itemize}
 \textbf{What a layout is.} The algorithm decides which nodes a query reads and in what order. The layout decides where those nodes sit in memory. Reading a node costs a cache miss when its cache line is not in the cache, so a layout changes what a query costs but not which nodes it reads. Four choices make up a layout in this project:
