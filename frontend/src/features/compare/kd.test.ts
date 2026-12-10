@@ -501,6 +501,16 @@ describe("kd bars and depth series", () => {
     expect(kdBars(src, "s", view())[0].pcl).toBe(8);
   });
 
+  it("has no ratio where the kd-tree's value is 0, and the depth series drops a PCL value of 0", () => {
+    const l1 = (st: string, v: number) => ({ ...q1(st, 1), "L1d-load-misses": v });
+    const a = r(100, "uniform", [l1("sqt", 5), l1("kd", 0), l1("pcl", 0)], { pcl_depth: 8 });
+    const b = r(100, "uniform", [l1("pcl", 3)], { pcl_depth: 10 });
+    const src = [source([a, b], false, "s")];
+    expect(kdBars(src, "s", view({ metric: "l1" }))[0].ratio).toBeUndefined();
+    const lines = kdDepthSeries(src, "s", view({ metric: "l1" }));
+    expect(lines[0].points).toEqual([{ depth: 10, pcl: 3 }]);
+  });
+
   it("kdDepthSeries gives PCL against depth with the quadtree from the same runs", () => {
     const a = r(100, "uniform", [q1("pcl", 7), q1("sqt", 10), q1("kd", 4)], { pcl_depth: 10 });
     const b = r(100, "uniform", [q1("pcl", 5), q1("sqt", 20), q1("kd", 6)], { pcl_depth: 8 });

@@ -59,8 +59,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
     () => (set && layout === "depth" ? kdDepthSeries(sources, set, drawnView) : []),
     [sources, set, layout, drawnView],
   );
-  const [ratios, setRatios] = useState(false);
-  const showRatios = ratios || view.ratios === true;
+  const showRatios = view.ratios === true;
   const metric = view.metric;
   const drawn = STRUCTURES.filter((s) => data.some((c) => c[s.key] !== undefined));
   const ticks = decadeTicks(data.flatMap((c) => drawn.map((s) => c[s.key] ?? 0)));
@@ -111,15 +110,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                   />
                 </span>
               </div>
-              <KdViewControls
-                options={options}
-                view={{ ...view, layout, ratios: showRatios }}
-                onView={(p) => {
-                  const { ratios: r, ...rest } = p;
-                  if (r !== undefined) setRatios(r);
-                  if (Object.keys(rest).length) setWant({ ...view, ...rest });
-                }}
-              />
+              <KdViewControls options={options} view={{ ...view, layout }} onView={(p) => setWant({ ...view, ...p })} />
               <div className="mt-1.5 mb-1 text-xs text-muted-foreground">
                 {TITLE[metric]} of each structure, from the same queries on the same points; shorter is faster. The axis
                 is logarithmic: one gridline is ten times

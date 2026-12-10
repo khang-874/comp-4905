@@ -397,7 +397,7 @@ export function kdBars(sources: Source[], set: string, view: KdView): KdBar[] {
       tomb,
       kd,
       pcl,
-      ratio: base !== undefined && kd !== undefined ? base / kd : undefined,
+      ratio: base !== undefined && kd !== undefined && kd > 0 ? base / kd : undefined,
       results: c.results.length ? combine(c.results, "mean") : undefined,
       queries: c.queries.length ? Math.round(combine(c.queries, "mean")) : undefined,
       runs: c.runs,
@@ -436,6 +436,7 @@ export function kdDepthSeries(sources: Source[], set: string, view: KdView): KdD
       const x = metricOf(r, view.metric);
       if (x === null || x === undefined) continue;
       if (side === "pcl") {
+        if (x <= 0) continue; // not drawable on the log axis
         const p =
           q.pcl.find((e) => e.depth === depth) ?? (q.pcl[q.pcl.push({ depth, xs: [] }) - 1] as (typeof q.pcl)[0]);
         p.xs.push(x);
