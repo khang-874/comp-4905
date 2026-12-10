@@ -636,3 +636,24 @@ four operations); `scripts/docker_check.sh` (host build against the image): 8 id
 `geonames-2m.csv` from the zip, offline, with the documented sha256 and size.
 **Not taken.** A slim runtime without the toolchain (the scripts would need a "skip build" switch each);
 `seccomp=unconfined`; publishing the image; a check that needs a host build (a reviewer has only Docker).
+
+## 2026-12-10: every figure of the paper is rerun from the app by a preset in the tab that owns it
+
+**What.** Each data figure and the machines table of the paper gets a "Paper figure" preset in the tab where that
+kind of result lives (Compare with libraries now; Compare variants and two new server modes next). A preset fills the
+run form with the settings of the result files behind the figure, names the run `paper <figure>`, and after the run
+the tab shows it arranged as the figure (ticked queries, sizes, distributions; time or a counter; mean or median over
+seeds). The "Paper settings (quick)" button of the kd runner is gone: a check at other sizes is not a check of the
+paper. In the kd view, runs that differ in the whole-cell shortcut are separate series, never averaged; the median
+over seeds is used only for fig:updates (a), as the paper does; the shortcut preset runs without PCL (not in the
+figure; 6 times the time at 1,000,000 clustered points). Preset runs stay in the page and are not saved to `results/`.
+Simulated figures must match the paper exactly at its printed precision (0.01 allowed on L2, which the paper does
+not show); timing and counter figures must match in shape and ratios.
+**Why.** The figures are drawn from numbers copied by hand into `docs/findings.md`; the owner wants a second,
+independent check that reruns them. A separate "Paper" tab was rejected: it would duplicate the interactive charts.
+Redrawing from the committed files only was rejected: it cannot catch a stale file or changed code.
+**Evidence.** `docs/superpowers/specs/2026-12-10-paper-figure-presets-design.md`; plan
+`docs/superpowers/plans/2026-12-10-paper-presets-part1-libraries.md`; presets and their pinned settings in
+`frontend/src/features/compare/paperPresets.ts` and its test. Simulated reruns on the laptop, 2026-12-10, gave the
+paper's L1 / last-level misses for baseline and tower32 at 100,000 and 1,000,000 points every time.
+**Not taken.** Showing the paper's own numbers next to the rerun (the owner compares by reading).

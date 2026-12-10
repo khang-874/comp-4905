@@ -17,6 +17,7 @@ original text is in git history (`git log -- docs/plan.md`). Findings stay in `d
 | Extra: the kd comparison on your own file, and in 3D | uploads, a 3-column file, generated 3D points; no whole-cell shortcut in 3D | decisions 2026-11-29 and 2026-11-30, `docs/datasets.md` |
 | Extra: a proved cache bound, and a van Emde Boas order tried | tower32 is O(log(n/B)) blocks, not O(log_B n); a vEB order is not built | `docs/cache-analysis.md`, findings "Van Emde Boas order: what-if at three sizes", decisions 2026-11-30 |
 | Extra: Docker packaging | site, benchmarks (simulated and counters) and data sets with one command each; the image reproduces the ideal-cache misses exactly | `docs/docker.md`, decisions 2026-12-08, findings "Docker image: same simulated misses; the machine model's noise is ASLR" |
+| Extra: paper figures rerun from the app, part 1 | a "Paper figure" preset per kd-comparison figure and the machines table; tick boxes for queries, sizes, distributions | decisions 2026-12-10, `docs/superpowers/specs/2026-12-10-paper-figure-presets-design.md` |
 
 ## Open
 
@@ -34,7 +35,10 @@ original text is in git history (`git log -- docs/plan.md`). Findings stay in `d
 5. **Two early questions** (`docs/open-questions.md`, 1 and 2): whether the skip levels pay for the start of a range
    query on a 2^32 grid (section 6.4 of the report suggests not, on uniform data), and whether a range query's answer
    depends on the seed (it should not).
-6. **Not done, by choice:** hardware counters and applications in 3D; 3D in the Quadtree tab's session; `perf mem`;
+6. **Paper figures, parts 2 and 3** (spec `docs/superpowers/specs/2026-12-10-paper-figure-presets-design.md`): presets
+   for fig:simulated, fig:perlevel and fig:hardware in Compare variants, with a fixed "laptop (paper)" cache model in
+   `/api/sweep`; then server modes `app` and `profile` for fig:kdqueries and fig:profile.
+7. **Not done, by choice:** hardware counters and applications in 3D; 3D in the Quadtree tab's session; `perf mem`;
    vendor events through libpfm. A van Emde Boas or B-skip variant is not planned (decisions 2026-11-30).
 
 ## Open points for the supervisor
