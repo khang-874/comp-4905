@@ -28,7 +28,7 @@ paper:
 	cd paper && latexmk -pdf main.tex
 
 paper-watch:
-	cd paper && latexmk -pdf -pvc main.tex
+	cd paper && latexmk -pdf -pvc -view=none main.tex
 
 paper-clean:
 	cd paper && rm -rf out && latexmk -pdf main.tex
