@@ -188,6 +188,36 @@ def hardware():
     fig.savefig(os.path.join(OUT, "hardware.pdf"))
 
 
+def kdqueries():
+    """Time per query of nanoflann and of the quadtree, GeoNames, 1,000,000 points, mean of two seeds, the occupied-cell
+    rule (files 'occ-rule new geonames shortcut on n=1000000 seed 1' and 'seed 2', khang-tran-pc-2026-11-22T20-05-52 and
+    T20-06-35; findings 'A real point set: GeoNames' and 'Why the taxi windows did not win')."""
+    names = ["nearest stored point", "$\\varepsilon$-neighbourhood, ~100 points", "map window, ~100 points",
+             "map window, ~1,000 points", "map window, ~10,000 points", "heat map 32$\\times$32"]
+    kd = [593.5, 3803, 3950, 21672, 167615, 957017]
+    sq = [1535.5, 5574, 4198, 13478, 40659, 1248855]
+    fig, ax = plt.subplots(figsize=(COLW, 2.4))
+    w = 0.36
+    ys = list(range(len(names)))[::-1]
+    for off, vals, name, col in [(w / 2, kd, "kd-tree (nanoflann)", VARIANT["baseline"]), (-w / 2, sq, "skip quadtree (tower32)", VARIANT["tower32"])]:
+        ax.barh([y + off for y in ys], [v / 1000 for v in vals], w, color=col, label=name, linewidth=0)
+        for y, v in zip(ys, vals):
+            t = v / 1000
+            lab = f"{t:.2f}" if t < 10 else f"{t:,.0f}"
+            ax.text(t * 1.1, y + off, lab, va="center", ha="left", fontsize=6)
+    ax.set_xscale("log")
+    ax.set_xlim(0.2, 5000)
+    ax.xaxis.set_minor_locator(plt.NullLocator())
+    ax.set_xticks([1, 10, 100, 1000], ["1", "10", "100", "1,000"])
+    ax.set_yticks(ys, names, fontsize=6.5)
+    ax.set_xlabel("microseconds per query", fontsize=7)
+    ax.legend(frameon=False, fontsize=6.5, loc="upper right", bbox_to_anchor=(1.0, 1.18), ncol=2, columnspacing=1.0, handlelength=1.2)
+    _clean(ax)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(os.path.join(OUT, "kdqueries.pdf"))
+    plt.close(fig)
+
+
 def kdratio():
     """Time of the quadtree's box query divided by nanoflann's, 1,000,000 points, leaf 20, two seeds (the values the
     text of the kd comparison gives; pcl_table.py reproduces them)."""
@@ -334,6 +364,7 @@ if __name__ == "__main__":
     simulated()
     hardware()
     kdratio()
+    kdqueries()
     pcl()
     pcldepth()
     updates()
