@@ -14,46 +14,62 @@ import { GRID, INK_2, SERIES } from "@/lib/colors";
 import { fmt, fmtN } from "@/lib/format";
 import { useResults } from "@/state/results";
 import {
-  KD_DIMS,
   countLabel,
   decadeTicks,
-  fmtNs,
-  kdCompare,
+  fmtMetric,
+  kdBars,
+  kdDepthSeries,
   kdEntries,
-  kdResolve,
+  kdFitView,
+  kdSetOptions,
   kdSets,
-  type KdDim,
-  type KdPick,
+  type KdBar,
+  type KdView,
 } from "./kd";
+import { KdDepthChart } from "./KdDepthChart";
 import { KdRunner } from "./KdRunner";
+import { KdViewControls } from "./KdViewControls";
 
-// The structures, in the order of the bars within a query. tombstone32 and PCL are drawn only where the file has them.
+// The structures, in the order of the bars within a query. The others are drawn only where the file has them.
 const STRUCTURES = [
   { key: "sqt", label: "skip quadtree (tower32)", color: SERIES[0] },
+  { key: "sqtOff", label: "skip quadtree, shortcut off", color: SERIES[4] },
   { key: "tomb", label: "skip quadtree, tombstone32", color: SERIES[2] },
   { key: "kd", label: "kd-tree (nanoflann)", color: SERIES[1] },
   { key: "pcl", label: "PCL octree", color: SERIES[3] },
 ] as const;
 
+const TITLE = { time: "Time per operation", l1: "L1 misses per operation", llc: "Last-level misses per operation" };
+
 const when = (iso: string) => iso.slice(0, 16).replace("T", " ");
-const LABEL: Record<KdDim, string> = { n: "points", dist: "distribution", queryMode: "queries", leaf: "kd leaf size" };
-const show = (d: KdDim, v: string) =>
-  d === "n" ? fmtN(Number(v)) : d === "queryMode" ? (v === "data" ? "at stored points" : "at random points") : v;
 
 export function KdPanel({ sources }: { sources: Source[] }) {
   const add = useResults((st) => st.add);
   const sets = useMemo(() => kdSets(kdEntries(sources)), [sources]);
   const [wantSet, setWantSet] = useState<string | undefined>();
-  const [pick, setPick] = useState<KdPick>({});
+  const [want, setWant] = useState<Partial<KdView>>({});
   const current = sets.find((x) => x.set === wantSet) ?? sets[0]; // the newest unless one was picked
-  const resolved = current && kdResolve(current, pick);
-  const key = resolved?.entry?.key;
-  const cells = useMemo(() => kdCompare(sources, key), [sources, key]);
-  const data = cells;
+  const set = current?.set ?? "";
+  const options = useMemo(() => kdSetOptions(sources, set), [sources, set]);
+  const view = useMemo(() => kdFitView(options, want), [options, want]);
+  const layout = options.depths.length > 1 ? view.layout : "bars";
+  const drawnView = useMemo(() => ({ ...view, layout }), [view, layout]);
+  const data = useMemo(() => (set ? kdBars(sources, set, drawnView) : []), [sources, set, drawnView]);
+  const lines = useMemo(
+    () => (set && layout === "depth" ? kdDepthSeries(sources, set, drawnView) : []),
+    [sources, set, layout, drawnView],
+  );
+  const [ratios, setRatios] = useState(false);
+  const showRatios = ratios || view.ratios === true;
+  const metric = view.metric;
   const drawn = STRUCTURES.filter((s) => data.some((c) => c[s.key] !== undefined));
   const ticks = decadeTicks(data.flatMap((c) => drawn.map((s) => c[s.key] ?? 0)));
   const config: ChartConfig = Object.fromEntries(drawn.map((s) => [s.key, { label: s.label, color: s.color }]));
   const tick = { fontSize: 11, fill: INK_2 };
+  const several = view.ns.length > 1 || view.dists.length > 1;
+  const withRatio = data.filter((b) => b.ratio !== undefined);
+  const subLabel = (b: KdBar) =>
+    several ? `${fmtN(b.n)} · ${b.dist}` : countLabel({ group: b.group, queries: b.queries });
 
   return (
     <div className="flex h-full min-h-0 gap-2">
@@ -65,13 +81,13 @@ export function KdPanel({ sources }: { sources: Source[] }) {
             const e = sets.flatMap((x) => x.entries).find((x) => x.key === k);
             if (!e) return;
             setWantSet(e.set);
-            setPick({ n: String(e.n), dist: e.dist, queryMode: e.queryMode, leaf: String(e.leaf) });
+            setWant({ ns: [e.n], dists: [e.dist], queryMode: e.queryMode, leaf: e.leaf });
           }}
         />
       </ControlsCard>
       <Panel className="min-h-0 min-w-0 flex-1" title="Against nanoflann's kd-tree and PCL's octree">
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2.5">
-          {!cells.length ? (
+          {!current ? (
             <Note>
               No kd-tree comparison in the result files yet. Press “Run comparison” on the left, or run{" "}
               <code>sqt_bench --mode kd --variant tower32 --alloc arena</code>.
@@ -85,7 +101,7 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                     value={current.set}
                     onChange={(v) => {
                       setWantSet(v);
-                      setPick({});
+                      setWant({});
                     }}
                     options={sets.map(
                       (x, i) =>
@@ -95,134 +111,180 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                   />
                 </span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-                {KD_DIMS.map((d) => (
-                  <span key={d} className="inline-flex items-center gap-1.5">
-                    {LABEL[d]}
-                    <Choice
-                      value={resolved.chosen[d]}
-                      onChange={(v) => setPick({ ...resolved.chosen, [d]: v })}
-                      options={resolved.options[d].map((v) => [v, show(d, v)] as [string, string])}
-                      className="w-auto"
-                    />
-                  </span>
-                ))}
-                {resolved.entry && (
-                  <span>
-                    {resolved.entry.seeds.length === 1
-                      ? `seed ${resolved.entry.seeds[0]}`
-                      : `seeds ${resolved.entry.seeds.join(", ")} averaged`}
-                  </span>
-                )}
+              <KdViewControls
+                options={options}
+                view={{ ...view, layout, ratios: showRatios }}
+                onView={(p) => {
+                  const { ratios: r, ...rest } = p;
+                  if (r !== undefined) setRatios(r);
+                  if (Object.keys(rest).length) setWant({ ...view, ...rest });
+                }}
+              />
+              <div className="mt-1.5 mb-1 text-xs text-muted-foreground">
+                {TITLE[metric]} of each structure, from the same queries on the same points; shorter is faster. The axis
+                is logarithmic: one gridline is ten times
+                {metric === "time" ? "" : " (a counter that is n/a for a structure leaves its bar out)"}. The skip
+                quadtree is tower32, built in one pass, exact answers; the kd-tree is nanoflann as shipped, only its
+                leaf size is tuned; PCL’s octree (2D points at z = 0, 3D points as they are) is drawn where the file has
+                it, and tombstone32 where the run measured it. Box and ball sizes are fractions of the width of the
+                whole space (width × height, or across), and the area is a fraction of its area. In 3D the quadtree has
+                no whole-cell shortcut, so its large-box times are not those of the 2D runs.
               </div>
-              <div className="mt-0.5 mb-1 text-xs text-muted-foreground">
-                Time per operation of each structure, from the same queries on the same points; shorter is faster. The
-                axis is logarithmic: one gridline is ten times. The skip quadtree is tower32, built in one pass, exact
-                answers; the kd-tree is nanoflann as shipped, only its leaf size is tuned; PCL’s octree (2D points at z
-                = 0, 3D points as they are) is drawn where the file has it, and tombstone32 where the run measured it.
-                Box and ball sizes are fractions of the width of the whole space (width × height, or across), and the
-                area is a fraction of its area. In 3D the quadtree has no whole-cell shortcut, so its large-box times
-                are not those of the 2D runs.
-              </div>
-              <ChartContainer
-                config={config}
-                className="aspect-auto w-full"
-                style={{ height: 34 + data.length * (8 + drawn.length * 11) }}
-                aria-label="Time per operation of each structure, per query"
-              >
-                <BarChart
-                  data={data}
-                  layout="vertical"
-                  margin={{ left: 0, right: 16, top: 4, bottom: 4 }}
-                  barCategoryGap={4}
-                  barGap={1}
-                >
-                  <CartesianGrid horizontal={false} stroke={GRID} />
-                  <XAxis
-                    type="number"
-                    scale="log"
-                    domain={[ticks[0], ticks[ticks.length - 1]]}
-                    ticks={ticks}
-                    allowDataOverflow
-                    tickFormatter={fmtNs}
-                    tick={tick}
-                    tickLine={false}
-                    axisLine={false}
+              {layout === "depth" ? (
+                <>
+                  {lines.length ? (
+                    <KdDepthChart lines={lines} metric={metric} />
+                  ) : (
+                    <Note>No PCL rows for these queries at this size and distribution.</Note>
+                  )}
+                  <Legend
+                    line
+                    className="pt-1"
+                    items={[
+                      { color: SERIES[3], label: "PCL octree" },
+                      { color: SERIES[0], label: "skip quadtree (dashed)" },
+                      { color: SERIES[1], label: "kd-tree (dotted)" },
+                    ]}
                   />
-                  <YAxis
-                    type="category"
-                    dataKey="what"
-                    width={200}
-                    tick={({
-                      x: tx,
-                      y,
-                      payload,
-                    }: {
-                      x?: number | string;
-                      y?: number | string;
-                      payload?: { value: string };
-                    }) => {
-                      const x = Number(tx);
-                      const c = data.find((d) => d.what === payload?.value);
-                      return (
-                        <text x={x - 4} y={Number(y)} textAnchor="end" {...tick}>
-                          <tspan x={x - 4} dy="-0.15em">
-                            {payload?.value}
-                          </tspan>
-                          <tspan x={x - 4} dy="1.25em" fontSize={10} opacity={0.75}>
-                            {c ? countLabel(c) : ""}
-                          </tspan>
-                        </text>
-                      );
-                    }}
-                    tickLine={false}
-                    axisLine={false}
-                    interval={0}
-                  />
-                  <ChartTooltip
-                    isAnimationActive={false}
-                    cursor={{ fill: GRID, opacity: 0.4 }}
-                    content={
-                      <ChartTooltipContent
-                        hideIndicator
-                        labelFormatter={(_, p) => p?.[0]?.payload?.what}
-                        // Called once per bar under the pointer: each call writes its own structure's line, and the
-                        // last one adds the counts.
-                        formatter={(_, __, item) => {
-                          const c = item.payload as (typeof data)[number];
-                          const st = drawn.find((x) => x.key === item.dataKey);
-                          const v = st && c[st.key];
-                          if (!st || v === undefined) return null;
-                          const present = drawn.filter((x) => c[x.key] !== undefined);
-                          const last = present[present.length - 1]?.key === st.key;
+                </>
+              ) : (
+                <>
+                  <ChartContainer
+                    config={config}
+                    className="aspect-auto w-full"
+                    style={{ height: 34 + data.length * (8 + drawn.length * 11) }}
+                    aria-label="Time per operation of each structure, per query"
+                  >
+                    <BarChart
+                      data={data}
+                      layout="vertical"
+                      margin={{ left: 0, right: 16, top: 4, bottom: 4 }}
+                      barCategoryGap={4}
+                      barGap={1}
+                    >
+                      <CartesianGrid horizontal={false} stroke={GRID} />
+                      <XAxis
+                        type="number"
+                        scale="log"
+                        domain={[ticks[0], ticks[ticks.length - 1]]}
+                        ticks={ticks}
+                        allowDataOverflow
+                        tickFormatter={(v) => fmtMetric(metric, v)}
+                        tick={tick}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="id"
+                        width={200}
+                        tick={({
+                          x: tx,
+                          y,
+                          payload,
+                        }: {
+                          x?: number | string;
+                          y?: number | string;
+                          payload?: { value: string };
+                        }) => {
+                          const x = Number(tx);
+                          const c = data.find((d) => d.id === payload?.value);
                           return (
-                            <div className="grid w-full gap-0.5 tabular-nums">
-                              <div className="flex items-center gap-1.5">
-                                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: st.color }} />
-                                <span>
-                                  {st.label} <b>{fmtNs(v)}</b>
-                                  {st.key !== "kd" && <> ({(v / c.kd).toFixed(2)}× the kd-tree)</>}
-                                </span>
-                              </div>
-                              {last && (
-                                <div className="text-muted-foreground">
-                                  {c.queries !== undefined && countLabel(c)}
-                                  {c.results !== undefined && <> · {fmt(c.results)} results</>}
-                                  {c.runs > 1 && <> · mean of {c.runs} runs</>}
-                                </div>
-                              )}
-                            </div>
+                            <text x={x - 4} y={Number(y)} textAnchor="end" {...tick}>
+                              <tspan x={x - 4} dy="-0.15em">
+                                {c?.label}
+                              </tspan>
+                              <tspan x={x - 4} dy="1.25em" fontSize={10} opacity={0.75}>
+                                {c ? subLabel(c) : ""}
+                              </tspan>
+                            </text>
                           );
                         }}
+                        tickLine={false}
+                        axisLine={false}
+                        interval={0}
                       />
-                    }
-                  />
-                  {drawn.map((st) => (
-                    <Bar key={st.key} dataKey={st.key} isAnimationActive={false} barSize={9} fill={st.color} />
-                  ))}
-                </BarChart>
-              </ChartContainer>
-              <Legend className="pt-1" items={drawn.map((st) => ({ color: st.color, label: st.label }))} />
+                      <ChartTooltip
+                        isAnimationActive={false}
+                        cursor={{ fill: GRID, opacity: 0.4 }}
+                        content={
+                          <ChartTooltipContent
+                            hideIndicator
+                            labelFormatter={(_, p) => {
+                              const c = p?.[0]?.payload as KdBar | undefined;
+                              return c && `${c.label} · ${fmtN(c.n)} · ${c.dist}`;
+                            }}
+                            // Called once per bar under the pointer: each call writes its own structure's line, and
+                            // the last one adds the counts.
+                            formatter={(_, __, item) => {
+                              const c = item.payload as KdBar;
+                              const st = drawn.find((x) => x.key === item.dataKey);
+                              const v = st && c[st.key];
+                              if (!st || v === undefined) return null;
+                              const present = drawn.filter((x) => c[x.key] !== undefined);
+                              const absent = drawn.filter((x) => c[x.key] === undefined);
+                              const last = present[present.length - 1]?.key === st.key;
+                              return (
+                                <div className="grid w-full gap-0.5 tabular-nums">
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className="size-2.5 shrink-0 rounded-[2px]"
+                                      style={{ background: st.color }}
+                                    />
+                                    <span>
+                                      {st.label} <b>{fmtMetric(metric, v)}</b>
+                                      {st.key !== "kd" && c.kd !== undefined && c.kd > 0 && (
+                                        <> ({(v / c.kd).toFixed(2)}× the kd-tree)</>
+                                      )}
+                                    </span>
+                                  </div>
+                                  {last && (
+                                    <div className="text-muted-foreground">
+                                      {absent.length > 0 && <>n/a: {absent.map((x) => x.label).join(", ")} · </>}
+                                      {c.queries !== undefined && countLabel({ group: c.group, queries: c.queries })}
+                                      {c.results !== undefined && <> · {fmt(c.results)} results</>}
+                                      {c.runs > 1 && <> · mean of {c.runs} runs</>}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            }}
+                          />
+                        }
+                      />
+                      {drawn.map((st) => (
+                        <Bar key={st.key} dataKey={st.key} isAnimationActive={false} barSize={9} fill={st.color} />
+                      ))}
+                    </BarChart>
+                  </ChartContainer>
+                  <Legend className="pt-1" items={drawn.map((st) => ({ color: st.color, label: st.label }))} />
+                </>
+              )}
+              {showRatios && layout === "bars" && (
+                <table className="mt-2 text-xs tabular-nums" aria-label="Ratios of the skip quadtree to the kd-tree">
+                  <caption className="pb-1 text-left text-muted-foreground">
+                    quadtree / kd-tree of the shown measure; above 1: the kd-tree is faster
+                  </caption>
+                  <thead>
+                    <tr className="border-b text-left text-muted-foreground">
+                      <th className="pr-4 font-normal">query</th>
+                      <th className="pr-4 font-normal">points</th>
+                      <th className="pr-4 font-normal">distribution</th>
+                      <th className="text-right font-normal">quadtree / kd-tree</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {withRatio.map((b) => (
+                      <tr key={b.id} className="border-b border-border/50">
+                        <td className="pr-4">{b.label}</td>
+                        <td className="pr-4">{fmtN(b.n)}</td>
+                        <td className="pr-4">{b.dist}</td>
+                        <td className="text-right">{(b.ratio as number).toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </>
           )}
         </div>

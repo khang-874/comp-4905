@@ -5,15 +5,14 @@ import {
   countLabel,
   decadeTicks,
   depthOf,
+  fmtMetric,
   fmtNs,
-  kdCompare,
   kdDefaultView,
   kdBars,
   kdDepthSeries,
   kdEntries,
   kdFitView,
   kdKeyOfDoc,
-  kdResolve,
   kdSetOptions,
   kdSets,
   leafOf,
@@ -43,6 +42,13 @@ const source = (runs: Run[], shown = false, label = "", created = "2026-01-01T00
   shown,
   doc: { machine: { host: "h" }, label, created, runs } as unknown as ResultDoc,
 });
+
+// All bars of a set at its first size, distribution, query mode and leaf size (what the tab draws by default), or at
+// the given size.
+const barsOf = (sources: Source[], set: string, over: object = {}) => {
+  const o = kdSetOptions(sources, set);
+  return kdBars(sources, set, kdFitView(o, over));
+};
 
 describe("kd comparison", () => {
   const rows = [
@@ -96,9 +102,8 @@ describe("kd comparison", () => {
 
   it("takes the exact quadtree row and divides by the kd-tree's, averaging the seeds of one entry", () => {
     const sets = [source([scaled(1, 1)], false, "x seed 1"), source([scaled(3, 2)], false, "x seed 2")];
-    const [entry] = kdEntries(sets);
-    const cells = kdCompare(sets, entry.key);
-    expect(cells.map((c) => c.what)).toEqual([
+    const cells = barsOf(sets, "x");
+    expect(cells.map((c) => c.label)).toEqual([
       "nearest neighbour",
       "box 10% × 10% · area 1%",
       "erase + insert pairs",
@@ -124,8 +129,8 @@ describe("kd comparison", () => {
       split("locate victims", "kd", "nearest at distance 0, forest not updated", 880),
     ]);
     const sets = [source([{ ...run, config: { ...run.config, seed: 1 } } as Run], false, "x seed 1")];
-    const cells = kdCompare(sets, kdEntries(sets)[0].key).filter((c) => c.group === "update split");
-    expect(cells.map((c) => c.what)).toEqual(["erase", "insert", "locate victims"]);
+    const cells = barsOf(sets, "x").filter((c) => c.group === "update split");
+    expect(cells.map((c) => c.label)).toEqual(["erase", "insert", "locate victims"]);
     expect(cells.map((c) => c.ratio)).toEqual([6, 0.6, 270 / 880]);
   });
 
@@ -135,12 +140,11 @@ describe("kd comparison", () => {
       source([scaled(1, 1)], false, "new seed 1", "2026-11-10T00:00:00"),
       source([scaled(7, 1, "uniform", 20, 5000)], false, "new seed 1", "2026-11-10T00:00:00"),
     ];
-    const [newest, bigger, old] = kdEntries(sets);
-    expect(kdCompare(sets, old.key).find((c) => c.group === "box")!.sqt).toBe(2000);
-    expect(kdCompare(sets, newest.key).find((c) => c.group === "box")!.sqt).toBe(20);
-    expect(kdCompare(sets, bigger.key).find((c) => c.group === "box")!.sqt).toBe(140);
-    expect(kdCompare(sets, undefined)).toEqual([]);
-    expect(kdCompare(sets, "nothing")).toEqual([]);
+    const box = (set: string, n: number) => barsOf(sets, set, { ns: [n] }).find((c) => c.group === "box")!.sqt;
+    expect(box("old", 1000)).toBe(2000);
+    expect(box("new", 1000)).toBe(20);
+    expect(box("new", 5000)).toBe(140);
+    expect(barsOf(sets, "nothing")).toEqual([]);
   });
 
   it("names query sizes as fractions of the width and the area", () => {
@@ -159,7 +163,7 @@ describe("kd comparison", () => {
     expect(countLabel({ group: "nn", queries: undefined })).toBe("");
   });
 
-  it("groups entries into result sets and resolves the settings inside one set", () => {
+  it("groups entries into result sets", () => {
     const sets = [
       source(
         [scaled(1, 1, "uniform", 20), scaled(1, 1, "nested", 20), scaled(1, 1, "nested", 20, 5000)],
@@ -174,16 +178,6 @@ describe("kd comparison", () => {
       ["b", 1],
       ["a", 3],
     ]);
-    const a = all[1];
-    const r = kdResolve(a, { dist: "nested" });
-    expect(r.options.dist).toEqual(["nested", "uniform"]);
-    expect(r.options.n).toEqual(["1000", "5000"]);
-    expect(r.chosen).toMatchObject({ n: "1000", dist: "nested" });
-    // 5000 only has nested: picking it after uniform was chosen falls back to what exists
-    const r2 = kdResolve(a, { n: "5000", dist: "uniform" });
-    expect(r2.chosen).toMatchObject({ n: "5000", dist: "nested" });
-    expect(r2.entry?.n).toBe(5000);
-    expect(kdResolve(a, { dist: "zzz" }).chosen.dist).toBe("nested");
   });
 
   it("finds the entry of a result document that was just fetched", () => {
@@ -247,13 +241,17 @@ describe("tombstone rows of the kd comparison", () => {
   const sources = [source([kdRun("uniform", "data", 20, rows)])];
 
   it("shows the first tombstone row of a run beside the quadtree and the kd-tree, and leaves the ratio alone", () => {
-    const cells = kdCompare(sources, kdEntries(sources)[0].key);
+    const cells = barsOf(sources, "(no label)");
     const update = cells.find((c) => c.group === "update")!;
     expect([update.sqt, update.tomb, update.kd, update.ratio]).toEqual([900, 500, 450, 2]);
     const nn = cells.find((c) => c.group === "after updates")!;
     expect([nn.sqt, nn.tomb, nn.kd]).toEqual([400, 520, 200]);
-    // a row that has no kd-tree counterpart makes no cell
-    expect(cells.map((c) => c.what)).toEqual(["erase + insert pairs (n pairs)", "nearest neighbour after updates"]);
+    // a row that has no kd-tree counterpart makes a bar without a ratio
+    expect(cells.map((c) => [c.label, c.ratio])).toEqual([
+      ["erase + insert pairs (n pairs)", 2],
+      ["nearest neighbour after updates", 2],
+      ["nearest neighbour after updates", undefined], // the tombstone-only row "after 10% of n pairs"
+    ]);
   });
 
   it("has no tombstone value where the file has none", () => {
@@ -267,7 +265,7 @@ describe("tombstone rows of the kd comparison", () => {
         ),
       ]),
     ];
-    expect(kdCompare(plain, kdEntries(plain)[0].key).every((c) => c.tomb === undefined)).toBe(true);
+    expect(barsOf(plain, "(no label)").every((c) => c.tomb === undefined)).toBe(true);
   });
 });
 
@@ -281,13 +279,13 @@ describe("pcl rows of the kd comparison", () => {
 
   it("shows the first pcl row of an operation beside the others, and leaves the ratio alone", () => {
     const sources = [source([kdRun("uniform", "data", 20, rows)])];
-    const [c] = kdCompare(sources, kdEntries(sources)[0].key);
+    const [c] = barsOf(sources, "(no label)");
     expect([c.sqt, c.kd, c.pcl, c.ratio]).toEqual([100, 50, 400, 2]);
   });
 
   it("has no pcl value where the file has none", () => {
     const sources = [source([kdRun("uniform", "data", 20, rows.slice(0, 2))])];
-    expect(kdCompare(sources, kdEntries(sources)[0].key)[0].pcl).toBeUndefined();
+    expect(barsOf(sources, "(no label)")[0].pcl).toBeUndefined();
   });
 });
 
@@ -339,6 +337,13 @@ describe("mixed workload", () => {
 });
 
 describe("kd chart axis", () => {
+  it("writes a counter without a unit and a time with one", () => {
+    expect(fmtMetric("time", 1500)).toBe("1.5 µs");
+    expect(fmtMetric("l1", 0.25)).toBe("0.25");
+    expect(fmtMetric("llc", 12.34)).toBe("12");
+    expect(fmtMetric("l1", 1234.5)).toBe("1,235");
+  });
+
   it("writes times with a unit", () => {
     expect(fmtNs(446)).toBe("446 ns");
     expect(fmtNs(1903)).toBe("1.9 µs");

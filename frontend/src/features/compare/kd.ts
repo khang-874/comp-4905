@@ -106,27 +106,6 @@ export function kdSets(entries: KdEntry[]): KdSet[] {
   return [...by.values()].sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
 }
 
-export const KD_DIMS = ["n", "dist", "queryMode", "leaf"] as const;
-export type KdDim = (typeof KD_DIMS)[number];
-export type KdPick = Partial<Record<KdDim, string>>;
-
-// Inside one set: for each setting the values the set has, given the settings before it, and the entry that results.
-// A picked value the set does not have under the earlier picks gives way to the first one it has.
-export function kdResolve(set: KdSet, pick: KdPick) {
-  let pool = set.entries;
-  const options = {} as Record<KdDim, string[]>;
-  const chosen = {} as Record<KdDim, string>;
-  for (const d of KD_DIMS) {
-    const vals = [...new Set(pool.map((e) => String(e[d])))];
-    if (d === "n" || d === "leaf") vals.sort((a, b) => Number(a) - Number(b));
-    else vals.sort();
-    options[d] = vals;
-    chosen[d] = pick[d] !== undefined && vals.includes(pick[d]) ? pick[d] : vals[0];
-    pool = pool.filter((e) => String(e[d]) === chosen[d]);
-  }
-  return { options, chosen, entry: pool[0] as KdEntry | undefined };
-}
-
 // The entry a freshly fetched result document holds, so the tab can show it at once.
 export function kdKeyOfDoc(doc: { label: string; runs: Run[] }): string | undefined {
   const run = doc.runs.find((r) => r.kd);
@@ -249,7 +228,7 @@ export function sizeLabel(what: string): string {
 }
 
 // How much each time was measured over, for under the bar's name.
-export function countLabel(c: Pick<KdCell, "group" | "queries">): string {
+export function countLabel(c: { group: string; queries?: number }): string {
   if (c.group === "build") return "one build";
   if (c.queries === undefined) return "";
   const unit = c.group === "update" || c.group === "update split" ? "update" : "quer";
@@ -257,19 +236,6 @@ export function countLabel(c: Pick<KdCell, "group" | "queries">): string {
   return unit === "update"
     ? `${n} update${c.queries === 1 ? "" : "s"}`
     : `${n} ${c.queries === 1 ? "query" : "queries"}`;
-}
-
-export interface KdCell {
-  group: string;
-  what: string;
-  sqt: number; // ns per operation, mean over the runs (seeds)
-  tomb?: number; // the tombstone tree ("sqt tombstone" rows, first rebuild threshold of the run), where the file has them
-  kd: number;
-  pcl?: number; // PCL's octree ("pcl" rows, first row of the run for the operation), where the file has them
-  ratio: number; // sqt / kd: below 1 the quadtree is faster
-  results?: number;
-  queries?: number; // how many queries (updates for the update row) each time was measured over
-  runs: number;
 }
 
 // The structure label of the tombstone tree's rows (sqt_bench --variant tombstone32 --mode kd). Each rebuild threshold has
@@ -308,61 +274,6 @@ function pickRows(run: Run): { id: string; side: KdSide; row: KdRow }[] {
     out.push({ id, side, row: r });
   }
   return out;
-}
-
-export function kdCompare(sources: Source[], key: string | undefined): KdCell[] {
-  const acc = new Map<
-    string,
-    {
-      group: string;
-      what: string;
-      sqt: number[];
-      tomb: number[];
-      pcl: number[];
-      kd: number[];
-      results: number[];
-      queries: number[];
-    }
-  >();
-  for (const { run } of kdRuns(sources).filter((m) => m.key === key)) {
-    for (const { id, side, row: r } of pickRows(run)) {
-      const a = acc.get(id) ?? {
-        group: r.group,
-        what: r.what,
-        sqt: [],
-        tomb: [],
-        pcl: [],
-        kd: [],
-        results: [],
-        queries: [],
-      };
-      a[side].push(r.ns_per_op);
-      if (side === "kd" && r.results_per_op !== undefined) a.results.push(r.results_per_op);
-      if (side === "kd" && r.queries !== undefined) a.queries.push(r.queries);
-      acc.set(id, a);
-    }
-  }
-  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const cells: KdCell[] = [];
-  for (const a of acc.values()) {
-    if (!a.sqt.length || !a.kd.length) continue;
-    const sqt = mean(a.sqt);
-    const kd = mean(a.kd);
-    cells.push({
-      group: a.group,
-      what: a.group === "after updates" ? "nearest neighbour after updates" : sizeLabel(a.what), // its row is a nearest-neighbour query
-      sqt,
-      tomb: a.tomb.length ? mean(a.tomb) : undefined,
-      kd,
-      pcl: a.pcl.length ? mean(a.pcl) : undefined,
-      ratio: sqt / kd,
-      results: a.results.length ? mean(a.results) : undefined,
-      queries: a.queries.length ? Math.round(mean(a.queries)) : undefined,
-      runs: Math.min(a.sqt.length, a.kd.length),
-    });
-  }
-  const rank = (g: string) => (KD_GROUPS.includes(g) ? KD_GROUPS.indexOf(g) : KD_GROUPS.length);
-  return cells.sort((x, y) => rank(x.group) - rank(y.group));
 }
 
 const queryLabel = (group: string, what: string) =>
@@ -612,6 +523,12 @@ export function fmtNs(ns: number): string {
   const [v, unit] =
     ns >= 1e9 ? [ns / 1e9, "s"] : ns >= 1e6 ? [ns / 1e6, "ms"] : ns >= 1e3 ? [ns / 1e3, "µs"] : [ns, "ns"];
   return `${v >= 100 ? v.toFixed(0) : +v.toPrecision(2)} ${unit}`;
+}
+
+// A value of the shown metric: a time with its unit, a counter (misses per operation) as a plain number.
+export function fmtMetric(metric: KdMetric, v: number): string {
+  if (metric === "time") return fmtNs(v);
+  return v >= 100 ? Math.round(v).toLocaleString("en-US") : String(+v.toPrecision(2));
 }
 
 // The powers of ten that cover the times, one below the smallest and one above the largest: the ticks and the domain
