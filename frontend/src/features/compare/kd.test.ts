@@ -8,6 +8,8 @@ import {
   fmtNs,
   kdCompare,
   kdDefaultView,
+  kdBars,
+  kdDepthSeries,
   kdEntries,
   kdFitView,
   kdKeyOfDoc,
@@ -411,5 +413,99 @@ describe("kd view", () => {
     expect(v.ns).toEqual([100]);
     expect(v.dists).toEqual([o.dists[0]]);
     expect(v.queries).toEqual(d.queries);
+  });
+
+  it("kdFitView picks the set's first depth when it has several and the wanted one is absent", () => {
+    const o = kdSetOptions([set], "p");
+    expect(kdFitView(o, {}).depth).toBe(0);
+    expect(kdFitView(o, { depth: 9 }).depth).toBe(0);
+    expect(kdFitView(o, { depth: 6 }).depth).toBe(6);
+    const one = kdSetOptions([source([r(1000, "uniform", [box])], false, "q")], "q");
+    expect(kdFitView(one, { depth: 6 }).depth).toBeUndefined();
+  });
+});
+
+describe("kd bars and depth series", () => {
+  const r = (n: number, dist: string, rows: KdRow[], kd: object = {}) => kdRun(dist, "data", 10, rows, kd, n);
+  const q1 = (st: string, ns: number, extra: Partial<KdRow> = {}) => ({
+    ...row("box", "box side 0.1", st, st === "sqt" ? "eps 0.0" : "", ns),
+    ...extra,
+  });
+  const q2 = (st: string, ns: number) => row("locate", "locate", st, "", ns);
+  const view = (o: object = {}) => {
+    const v = kdDefaultView({
+      ns: [100],
+      dists: ["uniform"],
+      queryModes: ["data"],
+      leaves: [10],
+      depths: [0],
+      queries: [],
+    });
+    return { ...v, queries: ["box|box side 0.1", "locate|locate"], ...o };
+  };
+
+  it("kdBars gives one bar per ticked query, size and distribution, in that order", () => {
+    const runs = [100, 1000].flatMap((n) =>
+      ["uniform", "clustered"].map((d) => r(n, d, [q1("sqt", 1), q1("kd", 2), q2("sqt", 1), q2("kd", 2)])),
+    );
+    const bars = kdBars([source(runs, false, "s")], "s", view({ ns: [1000, 100], dists: ["clustered", "uniform"] }));
+    expect(bars).toHaveLength(8);
+    expect(bars[0]).toMatchObject({ query: "box|box side 0.1", n: 100, dist: "clustered" });
+    expect(bars.map((b) => [b.n, b.dist]).slice(0, 4)).toEqual([
+      [100, "clustered"],
+      [100, "uniform"],
+      [1000, "clustered"],
+      [1000, "uniform"],
+    ]);
+    expect(bars[4].query).toBe("locate|locate");
+  });
+
+  it("shortcut off and on are separate series, never averaged", () => {
+    const on = r(100, "uniform", [q1("sqt", 10), q1("kd", 20)], { shortcut: true });
+    const off = r(100, "uniform", [q1("sqt", 40), q1("kd", 20)], { shortcut: false });
+    const [b] = kdBars([source([on, off], false, "s")], "s", view());
+    expect(b).toMatchObject({ sqt: 10, sqtOff: 40, kd: 20, ratio: 0.5, runs: 2 });
+  });
+
+  it("median across seeds when asked", () => {
+    const runs = [1, 2, 9].map((x) => r(100, "uniform", [q1("sqt", x), q1("kd", 5)]));
+    const src = [source(runs, false, "s")];
+    expect(kdBars(src, "s", view({ aggregate: "median" }))[0].sqt).toBe(2);
+    expect(kdBars(src, "s", view({ aggregate: "mean" }))[0].sqt).toBe(4);
+  });
+
+  it("counter metrics read the row's counter and skip nulls", () => {
+    const run = r(100, "uniform", [q1("sqt", 1, { "L1d-load-misses": 33 }), q1("kd", 2, { "L1d-load-misses": null })]);
+    const [b] = kdBars([source([run], false, "s")], "s", view({ metric: "l1" }));
+    expect(b.sqt).toBe(33);
+    expect(b.kd).toBeUndefined();
+    expect(b.ratio).toBeUndefined();
+  });
+
+  it("unticked queries are not drawn", () => {
+    const run = r(100, "uniform", [q1("sqt", 1), q1("kd", 2), q2("sqt", 1), q2("kd", 2)]);
+    const bars = kdBars([source([run], false, "s")], "s", view({ queries: ["locate|locate"] }));
+    expect(bars.map((b) => b.query)).toEqual(["locate|locate"]);
+  });
+
+  it("the bars layout counts only the runs at the view's depth", () => {
+    const a = r(100, "uniform", [q1("pcl", 7)], { pcl_depth: 6 });
+    const b = r(100, "uniform", [q1("pcl", 9)], { pcl_depth: 8 });
+    const src = [source([a, b], false, "s")];
+    expect(kdBars(src, "s", view({ depth: 8 }))[0].pcl).toBe(9);
+    expect(kdBars(src, "s", view())[0].pcl).toBe(8);
+  });
+
+  it("kdDepthSeries gives PCL against depth with the quadtree from the same runs", () => {
+    const a = r(100, "uniform", [q1("pcl", 7), q1("sqt", 10), q1("kd", 4)], { pcl_depth: 10 });
+    const b = r(100, "uniform", [q1("pcl", 5), q1("sqt", 20), q1("kd", 6)], { pcl_depth: 8 });
+    const lines = kdDepthSeries([source([a, b], false, "s")], "s", view());
+    expect(lines).toHaveLength(1);
+    expect(lines[0].points).toEqual([
+      { depth: 8, pcl: 5 },
+      { depth: 10, pcl: 7 },
+    ]);
+    expect(lines[0].sqt).toBe(15);
+    expect(lines[0].kd).toBe(5);
   });
 });

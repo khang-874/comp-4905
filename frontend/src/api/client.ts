@@ -208,6 +208,8 @@ export interface KdRow {
   ns_per_op: number;
   queries?: number; // queries (or updates) timed; 0 for a build
   results_per_op?: number;
+  "L1d-load-misses"?: number | null; // hardware counter of the timed queries, null when unreadable
+  "LLC-load-misses"?: number | null;
   mismatch?: number; // of 50 sampled queries, how many disagree with the other structure
   dead_threshold?: number; // "sqt tombstone" rows: rebuild when this fraction of the leaves is dead; negative = never
   rebuilds?: number; // "sqt tombstone" update rows: rebuilds the threshold caused

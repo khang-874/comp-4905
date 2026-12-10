@@ -216,7 +216,12 @@ export function kdFitView(o: KdSetOptions, want: Partial<KdView>): KdView {
     dists: keep(want.dists, o.dists, d.dists),
     queryMode: one(want.queryMode, o.queryModes, d.queryMode),
     leaf: one(want.leaf, o.leaves, d.leaf),
-    depth: want.depth !== undefined && o.depths.includes(want.depth) ? want.depth : undefined,
+    depth:
+      o.depths.length < 2
+        ? undefined
+        : want.depth !== undefined && o.depths.includes(want.depth)
+          ? want.depth
+          : o.depths[0],
     queries: keep(want.queries, d.queries, d.queries),
   };
 }
@@ -281,6 +286,30 @@ const wanted = (r: KdRow) =>
   (["", "eps 0", "eps 0.0", "eps 0.0, ball query"].includes(r.detail) ||
     ["update", "update split", "build"].includes(r.group));
 
+type KdSide = "sqt" | "kd" | "tomb" | "pcl";
+
+// The rows of one run that stand for a query: per query id and structure the first matching row (the exact search).
+function pickRows(run: Run): { id: string; side: KdSide; row: KdRow }[] {
+  const first = new Set<string>();
+  const out: { id: string; side: KdSide; row: KdRow }[] = [];
+  for (const r of run.kd?.rows ?? []) {
+    const id = `${r.group}|${r.what}`;
+    const side: KdSide | undefined = wanted(r)
+      ? "sqt"
+      : r.structure === "kd"
+        ? "kd"
+        : r.structure === TOMBSTONE
+          ? "tomb"
+          : r.structure === PCL
+            ? "pcl"
+            : undefined;
+    if (!side || first.has(`${id}|${side}`)) continue;
+    first.add(`${id}|${side}`);
+    out.push({ id, side, row: r });
+  }
+  return out;
+}
+
 export function kdCompare(sources: Source[], key: string | undefined): KdCell[] {
   const acc = new Map<
     string,
@@ -295,23 +324,8 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
       queries: number[];
     }
   >();
-  const matching = kdRuns(sources).filter((m) => m.key === key);
-  for (const { run } of matching) {
-    if (!run.kd) continue;
-    const first = new Set<string>();
-    for (const r of run.kd.rows) {
-      const id = `${r.group}|${r.what}`;
-      const side = wanted(r)
-        ? "sqt"
-        : r.structure === "kd"
-          ? "kd"
-          : r.structure === TOMBSTONE
-            ? "tomb"
-            : r.structure === PCL
-              ? "pcl"
-              : undefined;
-      if (!side || first.has(`${id}|${side}`)) continue; // the first matching row of this run
-      first.add(`${id}|${side}`);
+  for (const { run } of kdRuns(sources).filter((m) => m.key === key)) {
+    for (const { id, side, row: r } of pickRows(run)) {
       const a = acc.get(id) ?? {
         group: r.group,
         what: r.what,
@@ -349,6 +363,188 @@ export function kdCompare(sources: Source[], key: string | undefined): KdCell[] 
   }
   const rank = (g: string) => (KD_GROUPS.includes(g) ? KD_GROUPS.indexOf(g) : KD_GROUPS.length);
   return cells.sort((x, y) => rank(x.group) - rank(y.group));
+}
+
+const queryLabel = (group: string, what: string) =>
+  group === "after updates" ? "nearest neighbour after updates" : sizeLabel(what);
+
+const metricOf = (r: KdRow, metric: KdMetric): number | null | undefined =>
+  metric === "time" ? r.ns_per_op : metric === "l1" ? r["L1d-load-misses"] : r["LLC-load-misses"];
+
+const combine = (xs: number[], how: "mean" | "median") => {
+  if (how === "mean") return xs.reduce((a, b) => a + b, 0) / xs.length;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+type BarSide = KdSide | "sqtOff";
+
+// Values of the matching runs by (query, n, dist) and structure; the shortcut off is its own series. `depth` keeps the
+// PCL depth in the cell too (the depth series); otherwise it is 0.
+function collect(runs: ReturnType<typeof kdRuns>, view: KdView, byDepth: boolean) {
+  const cells = new Map<
+    string,
+    {
+      id: string;
+      group: string;
+      what: string;
+      n: number;
+      dist: string;
+      depth: number;
+      vals: Record<BarSide, number[]>;
+      results: number[];
+      queries: number[];
+      runs: number;
+    }
+  >();
+  for (const { run } of runs) {
+    const n = run.config.n;
+    const dist = distOf(run);
+    const depth = byDepth ? depthOf(run) : 0;
+    const seen = new Set<string>();
+    for (const { id, side, row: r } of pickRows(run)) {
+      if (!view.queries.includes(id)) continue;
+      const key = `${id}|${n}|${dist}|${depth}`;
+      const c = cells.get(key) ?? {
+        id,
+        group: r.group,
+        what: r.what,
+        n,
+        dist,
+        depth,
+        vals: { sqt: [], sqtOff: [], tomb: [], kd: [], pcl: [] },
+        results: [],
+        queries: [],
+        runs: 0,
+      };
+      const v = metricOf(r, view.metric);
+      if (v !== null && v !== undefined) c.vals[side === "sqt" && !shortcutOf(run) ? "sqtOff" : side].push(v);
+      if (side === "kd" && r.results_per_op !== undefined) c.results.push(r.results_per_op);
+      if (side === "kd" && r.queries !== undefined) c.queries.push(r.queries);
+      if (!seen.has(key)) {
+        seen.add(key);
+        c.runs++;
+      }
+      cells.set(key, c);
+    }
+  }
+  return [...cells.values()];
+}
+
+const inView = (m: ReturnType<typeof kdRuns>[number], set: string, view: KdView) =>
+  m.set === set &&
+  (m.run.config.query_mode ?? "uniform") === view.queryMode &&
+  m.leaf === view.leaf &&
+  view.ns.includes(m.run.config.n) &&
+  view.dists.includes(distOf(m.run));
+
+export interface KdBar {
+  id: string;
+  query: string;
+  group: string;
+  label: string;
+  n: number;
+  dist: string;
+  sqt?: number;
+  sqtOff?: number;
+  tomb?: number;
+  kd?: number;
+  pcl?: number;
+  ratio?: number; // sqt / kd (sqtOff / kd when there is no sqt)
+  results?: number;
+  queries?: number;
+  runs: number;
+}
+
+// One bar per ticked query, size and distribution of a set, in that order.
+export function kdBars(sources: Source[], set: string, view: KdView): KdBar[] {
+  const runs = kdRuns(sources).filter(
+    (m) =>
+      inView(m, set, view) && (view.layout !== "bars" || view.depth === undefined || depthOf(m.run) === view.depth),
+  );
+  const how = view.aggregate;
+  const val = (xs: number[]) => (xs.length ? combine(xs, how) : undefined);
+  const bars: KdBar[] = [];
+  for (const c of collect(runs, view, false)) {
+    const sqt = val(c.vals.sqt);
+    const sqtOff = val(c.vals.sqtOff);
+    const kd = val(c.vals.kd);
+    const tomb = val(c.vals.tomb);
+    const pcl = val(c.vals.pcl);
+    if ([sqt, sqtOff, kd, tomb, pcl].every((x) => x === undefined)) continue;
+    const base = sqt ?? sqtOff;
+    bars.push({
+      id: `${c.id}|${c.n}|${c.dist}`,
+      query: c.id,
+      group: c.group,
+      label: queryLabel(c.group, c.what),
+      n: c.n,
+      dist: c.dist,
+      sqt,
+      sqtOff,
+      tomb,
+      kd,
+      pcl,
+      ratio: base !== undefined && kd !== undefined ? base / kd : undefined,
+      results: c.results.length ? combine(c.results, "mean") : undefined,
+      queries: c.queries.length ? Math.round(combine(c.queries, "mean")) : undefined,
+      runs: c.runs,
+    });
+  }
+  const qOrder = new Map(view.queries.map((q, i) => [q, i]));
+  return bars.sort(
+    (a, b) =>
+      (qOrder.get(a.query) ?? 0) - (qOrder.get(b.query) ?? 0) ||
+      a.n - b.n ||
+      view.dists.indexOf(a.dist) - view.dists.indexOf(b.dist),
+  );
+}
+
+export interface KdDepthLine {
+  query: string;
+  label: string;
+  points: { depth: number; pcl: number }[];
+  sqt?: number;
+  kd?: number;
+}
+
+// PCL's value against the depth of its octree, one line per ticked query, at the first size and distribution; the
+// quadtree and the kd-tree are the same runs' values (shortcut on), flat reference lines.
+export function kdDepthSeries(sources: Source[], set: string, view: KdView): KdDepthLine[] {
+  const v = { ...view, ns: view.ns.slice(0, 1), dists: view.dists.slice(0, 1) };
+  const runs = kdRuns(sources).filter((m) => inView(m, set, v));
+  const how = view.aggregate;
+  const by = new Map<string, { label: string; pcl: { depth: number; xs: number[] }[]; sqt: number[]; kd: number[] }>();
+  for (const { run } of runs) {
+    const depth = depthOf(run);
+    for (const { id, side, row: r } of pickRows(run)) {
+      if (!view.queries.includes(id)) continue;
+      const q = by.get(id) ?? { label: queryLabel(r.group, r.what), pcl: [], sqt: [], kd: [] };
+      by.set(id, q);
+      const x = metricOf(r, view.metric);
+      if (x === null || x === undefined) continue;
+      if (side === "pcl") {
+        const p =
+          q.pcl.find((e) => e.depth === depth) ?? (q.pcl[q.pcl.push({ depth, xs: [] }) - 1] as (typeof q.pcl)[0]);
+        p.xs.push(x);
+      } else if (side === "sqt" && shortcutOf(run)) q.sqt.push(x);
+      else if (side === "kd") q.kd.push(x);
+    }
+  }
+  const out: KdDepthLine[] = [];
+  for (const [query, q] of by) {
+    if (!q.pcl.length) continue;
+    out.push({
+      query,
+      label: q.label,
+      points: q.pcl.map((p) => ({ depth: p.depth, pcl: combine(p.xs, how) })).sort((a, b) => a.depth - b.depth),
+      sqt: q.sqt.length ? combine(q.sqt, how) : undefined,
+      kd: q.kd.length ? combine(q.kd, how) : undefined,
+    });
+  }
+  const qOrder = new Map(view.queries.map((q, i) => [q, i]));
+  return out.sort((a, b) => (qOrder.get(a.query) ?? 0) - (qOrder.get(b.query) ?? 0));
 }
 
 export interface MixedWhere {
