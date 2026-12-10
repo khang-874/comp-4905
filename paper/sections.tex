@@ -64,27 +64,14 @@ of one cell its \emph{tower}.
 Our range query differs from the paper's. It uses the skip levels once, to find the smallest stored cell that
 contains the box, and then walks level~0; it therefore has no $O(\log n + \varepsilon^{1-d})$ bound.
 
-\subsection{Two views of the cache}
+\subsection{Cache models used}
 
-We use two models. The first is the ideal-cache model, with block size $B$ and cache size $M$, which we use for the
-proof in Section~\ref{sec:analysis}. The second is a model of the machine itself: three set-associative levels, L1, L2
-and L3, with 64-byte lines. The simulator replays a recorded trace through it, and the hardware counters measure the
-same quantity on the real cache. The two numbers are not the same quantity, and the gaps between them are listed in
-\code{docs/measurement.md}.
-
-\subsection{Related work}
-
-Skip lists with Foresight (Cory, Sulimany and Petrank, 2026) store the key of a node's successor inside the node, so
-that a search can decide whether to follow a link without loading what the link points to. Our reference tag is the same
-idea in a lighter form. Foresight pays for a whole key in every node. We pay one bit in every reference, which says
-whether the target is a leaf. That bit is enough to choose between the 16-byte leaf and the larger internal node before
-the access, so a leaf is never read only to find out what it is. There is also no copy to keep in step when the structure
-changes, and the tag lets us drop the \code{parent} and \code{level} fields, which is what makes the 16-byte leaves, and
-later the 32-byte nodes, possible.
-
-The only other implementation of the skip quadtree we know of is \code{dminor/skip-quadtree} (2013), a static,
-pointer-based one. We did not measure it. As baselines from outside the family we use nanoflann, a kd-tree, and the
-octree of the Point Cloud Library (PCL), which are the structures a practitioner would use for the same queries.
+We use two models. The first is the ideal-cache model, with block size $B$ and cache size $M$~\needcite, which we use
+for the proof in Section~\ref{sec:analysis}. The second is a model of the machine itself: three set-associative levels,
+L1, L2 and L3, with 64-byte lines~\needcite. It gives a closer picture of a real machine, whose CPU has several cache
+levels of different sizes. The simulator replays a recorded trace through this model, and the hardware counters measure
+the same quantity on the real cache. The two numbers are not the same quantity: Section~\ref{sec:method} explains how each is
+measured, and Section~\ref{sec:results} shows how far apart they are.
 
 \section{What we built}
 \label{sec:built}
@@ -133,6 +120,14 @@ tombstone32 & as tower32 & an erase sets one bit in the parent's slot instead of
 \bottomrule
 \end{tabular}
 \end{table*}
+
+\textbf{The reference tag and related work.} Skip lists with Foresight (Cory, Sulimany and Petrank, 2026) store the key of a node's successor inside the node, so
+that a search can decide whether to follow a link without loading what the link points to. Our reference tag in \code{compact} is the same
+idea in a lighter form. Foresight pays for a whole key in every node. We pay one bit in every reference, which says
+whether the target is a leaf. That bit is enough to choose between the 16-byte leaf and the larger internal node before
+the access, so a leaf is never read only to find out what it is. There is also no copy to keep in step when the structure
+changes, and the tag lets us drop the \code{parent} and \code{level} fields, which is what makes the 16-byte leaves, and
+later the 32-byte nodes, possible. \needcite
 
 \textbf{Layouts that were estimated, not built.} The what-if tool (\code{sqt\_bench --mode layout}) rewrites the recorded trace of the baseline to the addresses another order would give, with chosen node and leaf sizes, and replays it through the cache model. Its orders are \code{built} (allocation order; it reproduces the baseline), \code{bfs} and \code{dfs} (one skip level after another, each level in breadth-first or depth-first order) and \code{tower-dfs} (level 0 in depth-first order, each cell followed by its copies). These are not trees: the access pattern stays the baseline's. The tool is how the tower order was chosen before tower32 was written.
 
@@ -290,6 +285,9 @@ The cost falls by about one level, one or two blocks, each time B is multiplied 
 \section{Method}
 \label{sec:method}
 
+\todo{Background (Cache models used) promises: how simulated misses and measured misses are each obtained, and that
+they are not the same quantity. Say it here in a short paragraph, before the bullets.}
+
 \begin{itemize}
 \item \textbf{Misses.} Simulated misses come from replaying the trace of 20,000 operations (the first fifth warm up) through the machine model. Measured misses come from the counters on the untraced tree: 200,000 operations, median of 5 repeats, pinned to one CPU, governor \code{performance}. They are different quantities.
 \item \textbf{Machines.} The laptop produced the early runs and the PC (\code{khang-tran-pc}) the later ones; sets from two machines are never mixed. The plan's step 0 check, reproducing one laptop result on the PC, was not done.
@@ -301,6 +299,10 @@ The cost falls by about one level, one or two blocks, each time B is multiplied 
 \end{itemize}
 \section{Results}
 \label{sec:results}
+
+\todo{Background (Cache models used) promises: show how far simulated and measured misses are apart (measured L1 is
+1.3 to 2.0 times the simulated at 100,000 points, 1.7 to 2.4 at 1,000,000; see the hardware subsection). Make sure one
+place states it plainly and cross-reference it.}
 
 \subsection{The layout, simulated}
 
