@@ -643,7 +643,8 @@ four operations); `scripts/docker_check.sh` (host build against the image): 8 id
 kind of result lives (Compare with libraries now; Compare variants and two new server modes next). A preset fills the
 run form with the settings of the result files behind the figure, names the run `paper <figure>`, and after the run
 the tab shows it arranged as the figure (ticked queries, sizes, distributions; time or a counter; mean or median over
-seeds). The "Paper settings (quick)" button of the kd runner is gone: a check at other sizes is not a check of the
+seeds), down to the figure's exact cases, the order of its bars and its grouping, one preset per panel (fig:pcl has
+four; the app reproduces their numbers from the committed `pcl kd data` files exactly). The "Paper settings (quick)" button of the kd runner is gone: a check at other sizes is not a check of the
 paper. In the kd view, runs that differ in the whole-cell shortcut are separate series, never averaged; the median
 over seeds is used only for fig:updates (a), as the paper does; the shortcut preset runs without PCL (not in the
 figure; 6 times the time at 1,000,000 clustered points). Preset runs stay in the page and are not saved to `results/`.
