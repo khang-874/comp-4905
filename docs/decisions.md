@@ -639,7 +639,7 @@ four operations); `scripts/docker_check.sh` (host build against the image): 8 id
 
 ## 2026-12-10: every figure of the paper is rerun from the app by a preset in the tab that owns it
 
-**What.** Each data figure and the machines table of the paper gets a "Paper figure" preset in the tab where that
+**What.** Each data figure and the machines table of the paper gets a "Reproduce a figure" preset in the tab where that
 kind of result lives (Compare with libraries now; Compare variants and two new server modes next). A preset fills the
 run form with the settings of the result files behind the figure, names the run `paper <figure>`, and after the run
 the tab shows it arranged as the figure (ticked queries, sizes, distributions; time or a counter; mean or median over

@@ -17,7 +17,7 @@ original text is in git history (`git log -- docs/plan.md`). Findings stay in `d
 | Extra: the kd comparison on your own file, and in 3D | uploads, a 3-column file, generated 3D points; no whole-cell shortcut in 3D | decisions 2026-11-29 and 2026-11-30, `docs/datasets.md` |
 | Extra: a proved cache bound, and a van Emde Boas order tried | tower32 is O(log(n/B)) blocks, not O(log_B n); a vEB order is not built | `docs/cache-analysis.md`, findings "Van Emde Boas order: what-if at three sizes", decisions 2026-11-30 |
 | Extra: Docker packaging | site, benchmarks (simulated and counters) and data sets with one command each; the image reproduces the ideal-cache misses exactly | `docs/docker.md`, decisions 2026-12-08, findings "Docker image: same simulated misses; the machine model's noise is ASLR" |
-| Extra: paper figures rerun from the app, part 1 | a "Paper figure" preset per kd-comparison figure and the machines table; tick boxes for queries, sizes, distributions | decisions 2026-12-10, `docs/superpowers/specs/2026-12-10-paper-figure-presets-design.md` |
+| Extra: paper figures rerun from the app, part 1 | a "Reproduce a figure" preset per kd-comparison figure and the machines table; tick boxes for queries, sizes, distributions | decisions 2026-12-10, `docs/superpowers/specs/2026-12-10-paper-figure-presets-design.md` |
 
 ## Open
 
