@@ -105,21 +105,45 @@ def _clean(ax):
 
 
 def perlevel():
-    """sqt_bench --n 100000 --alloc arena --variant baseline,tower32 --mode breakdown (findings 'Baseline: where the
-    misses of one point location come from'): L1 misses per skip level of one locate."""
+    """(a) nodes visited and blocks touched by one locate; (b) L1 misses per skip level of one locate.
+    (a): findings 'Baseline: where the misses of one point location come from' and 'Compact32 and tower32'
+    (100,000 uniform points; the counts do not depend on the machine model).
+    (b): sqt_bench --n 100000 --alloc arena --variant baseline,tower32 --mode breakdown on the laptop model
+    (L1 48 KiB), findings 'Baseline: where the misses of one point location come from'."""
     base = [2.09, 2.1, 2.09, 2.09, 2.05, 2.03, 1.93, 1.78, 1.54, 1.32, 0.87, 0.53, 0.24, 0.08, 0.02, 0, 0, 0, 0]
     tower = [1.33, 1.04, 1.04, 1.03, 1.01, 0.98, 0.85, 0.76, 0.47, 0.35, 0.16, 0.07, 0.02, 0, 0, 0, 0, 0, 0]
-    fig, ax = plt.subplots(figsize=(COLW, 2.0))
-    x = range(len(base))
-    ax.plot(x, base, "o-", ms=2.5, lw=1, color=VARIANT["baseline"], label="baseline (20.75 in all)")
-    ax.plot(x, tower, "o-", ms=2.5, lw=1, color=VARIANT["tower32"], label="tower32 (9.10 in all)")
-    ax.set_xlabel("skip level (0 = all points)")
-    ax.set_ylabel("L1 misses per locate")
-    ax.set_ylim(0, 2.5)
-    _clean(ax)
-    ax.legend(frameon=False, fontsize=7, loc="upper right")
-    fig.tight_layout(pad=0.3)
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(COLW, 3.4), gridspec_kw={"height_ratios": [0.8, 1.2]})
+    # (a) nodes and blocks of one locate
+    cats = ["nodes read", "blocks touched"]
+    b_vals = [36.4, 36.4]
+    t_vals = [27.8, 18.5]
+    w = 0.3
+    for off, vals, name in [(-w / 2, b_vals, "baseline"), (w / 2, t_vals, "tower32")]:
+        pos = [i + off for i in range(2)]
+        ax1.bar(pos, vals, w, color=VARIANT[name], label=name, linewidth=0)
+        for x, v in zip(pos, vals):
+            ax1.annotate(f"{v:.1f}", (x, v), xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=6.5)
+    ax1.set_xticks(range(2), cats)
+    ax1.set_ylim(0, 46)
+    ax1.set_ylabel("per locate")
+    ax1.set_title("(a) one locate, 100,000 points", fontsize=7.5, loc="left")
+    ax1.legend(frameon=False, fontsize=6.5, loc="upper center", bbox_to_anchor=(0.5, -0.32), ncol=2, handlelength=1.2, columnspacing=1.5)
+    _clean(ax1)
+    # (b) L1 misses on each skip level; level 0 holds all points, the sparsest level is on the right
+    x = list(range(len(base)))
+    ax2.plot(x, base, "o-", ms=2.5, lw=1, color=VARIANT["baseline"], label="baseline (20.75 in all)")
+    ax2.plot(x, tower, "o-", ms=2.5, lw=1, color=VARIANT["tower32"], label="tower32 (9.10 in all)")
+    ax2.set_xlabel("skip level (0 = all points, 18 = sparsest)", fontsize=7)
+    ax2.set_ylabel("L1 misses per locate")
+    ax2.set_ylim(0, 2.9)
+    ax2.set_title("(b) L1 misses on each skip level of one locate", fontsize=7.5, loc="left")
+    ax2.text(2.5, 2.62, "large levels miss:\nabout 2 a level, tower32 about 1", fontsize=6, va="center", ha="left", color="#444")
+    ax2.text(15.5, 1.0, "small levels\nstay in\nthe cache", fontsize=6, va="center", ha="center", color="#444")
+    ax2.legend(frameon=False, fontsize=6.5, loc="upper right", bbox_to_anchor=(1.0, 0.8))
+    _clean(ax2)
+    fig.tight_layout(pad=0.4, h_pad=1.0)
     fig.savefig(os.path.join(OUT, "perlevel.pdf"))
+    plt.close(fig)
 
 
 def simulated():

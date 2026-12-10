@@ -421,7 +421,7 @@ Let $K = (2^d-1)B/s + 1$. Since $m(v_{j+1}) = n/2^{d(j+1)}$, the condition $m(v_
 The layouts keep the running time of the paper, which is proved there, so we only state it.
 \begin{itemize}
 \item \textbf{The paper's theorem:} point location, insertion and deletion take expected $O(\log n)$ time, and an $\varepsilon$-approximate range query $O(\log n + \varepsilon^{1-d})$ plus the output (Eppstein, Goodrich and Sun 2008, Section 5). There are $O(\log n)$ levels, and a search visits an expected $O(1)$ nodes on each.
-\item \textbf{The variants keep the bound.} \code{compact}, \code{compact32}, \code{tower32} and \code{tombstone32} change how a node is stored and where it sits, not which cells a search visits, so only the cost of one visit changes.
+\item \textbf{The variants keep the bound.} \code{compact}, \code{compact32}, \code{tower32} and \code{tombstone32} change how a node is stored and where it sits, not which cells a search visits, so the bound carries over. They do change what a search reads: a tagged reference says that a child is a leaf, so tower32 reads 27.8 nodes per locate where the baseline reads 36.4 (Section~\ref{sec:res-sim}).
 \item \textbf{The shortcut} answers a cell wholly inside the query box with two binary searches over the $n$ sorted keys: $O(\log n)$ to count, $O(\log n + k)$ to list $k$ points.
 \item \todo{Revisit: decide whether to prove, bound or drop these three items (range query, simplified nearest neighbour, update overlay), or say they are future work.} \textbf{Not proved:} a bound for our range query (it has none of the paper's $\varepsilon^{1-d}$ term), for our simplified nearest neighbour, and for the overlay that keeps the sorted arrays valid through updates (about 0.5 microseconds per update while it holds entries).
 \end{itemize}
@@ -489,71 +489,38 @@ Figure~\ref{fig:simulated} gives the simulated misses of one locate on uniform p
 \label{fig:simulated}
 \end{figure}
 
-The 16-byte leaf is the largest single step, and the tower order removes a further 20 percent of what compact32 misses. tower32 saves 56 and 64 percent (L1 and last level) at 100,000 points and 55 and 59 percent at 1,000,000. The steps repeat on gaussian, exponential, grid, ring and zipf points: at 1,000,000 points tower32 removes about 53 percent of the L1 misses of a locate, 42 to 44 of a nearest neighbour, 35 to 40 of an erase and 46 to 61 of a range query. No distribution reverses a step.
+The first step, \code{compact} (a tag bit in each reference and 16-byte leaves), is the largest: it removes 31 percent of the baseline's L1 misses at 100,000 points. \code{compact32} and then the tower order each remove about 20 percent of what the step before them misses. tower32 saves 56 and 64 percent (L1 and last level) at 100,000 points and 55 and 59 percent at 1,000,000. The steps repeat on gaussian, exponential, grid, ring and zipf points: at 1,000,000 points tower32 removes about 53 percent of the L1 misses of a locate, 42 to 44 of a nearest neighbour, 35 to 40 of an erase and 46 to 61 of a range query. No distribution reverses a step.
 
-\textbf{Where the saving comes from.} For one locate on 100,000 uniform points (the PC's machine model; the laptop's 48 KiB L1 gives the 20.75 above):
-
-\begin{table}[!h]
-\centering
-\scriptsize
-\resizebox{\ifdim\width>\columnwidth\columnwidth\else\width\fi}{!}{%
-\begin{tabular}{lrrrr}
-\toprule
- & nodes visited & blocks touched & L1 misses & last-level misses \\
-\midrule
-baseline & 36.4 & 36.4 & 22.1 & 4.0 \\
-tower32 & 27.8 & 18.5 & 9.8 & 1.7 \\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-In the baseline every visited node is in its own block, so every visit can miss. tower32 touches half as many blocks. Figure~\ref{fig:perlevel} shows where.
+\textbf{Where the saving comes from.} Figure~\ref{fig:perlevel}(a) counts the nodes that one locate reads and the 64-byte blocks it touches, on 100,000 uniform points. In the baseline every node read is in its own block (36.4 of each), so every read can miss. tower32 touches half as many blocks (18.5) and reads fewer nodes (27.8). The search follows the same cells, but the tag bit of a reference says that a child is a leaf, so tower32 no longer loads the leaf at the end of each skip level, only the one it compares; in the baseline these leaf reads are the difference. Figure~\ref{fig:perlevel}(b) shows where the misses fall, on the laptop's machine model: the sparse top levels are small enough to stay in the cache, and the misses start once a level is too large for it.
 
 \begin{figure}[!h]
 \centering
 \includegraphics[width=\columnwidth]{figures/perlevel.pdf}
-\caption{L1 misses per skip level in one point location, 100,000 uniform points (machine model, 16,000 locates). The baseline misses about twice per level until the levels become small enough to stay in the cache; \code{tower32} about once.}
+\caption{(a) Nodes read and blocks touched by one point location, 100,000 uniform points. (b) L1 misses on each skip level of one locate (laptop machine model, 16,000 locates); level 0 holds all points and the search ends there. The baseline misses about twice on each level that is too large for the cache; \code{tower32} about once.}
 \label{fig:perlevel}
 \end{figure}
 
-A simple model fits the curve. A tree has about 3.25 nodes per point over all its levels, so level $i$ holds about $1.6\,n/2^{i}$ nodes and needs $1.6\,n\,b/2^{i}$ bytes with $b$-byte nodes. A level larger than the cache $M$ keeps missing, so the turning level is $\log_2(1.6\,n\,b/M)$: 8.3 for $n = 100{,}000$, $b = 64$ and $M = 32$~KiB. The baseline is flat at about 2.1 misses per level up to level 5 and falls away after level 8, as the model says. Each doubling of $n$ adds one level that keeps missing, about 2 more misses: from 100,000 to 1,000,000 points the model predicts 7 more and the laptop's simulation shows 8.5. It is read off one distribution and size, so it is an explanation that fits, not a derivation, and it shows that the layout changes the constant and not the growth.
+A simple model fits the curve in (b). A tree has about 3.25 nodes per point over all its levels, so level $i$ holds about $1.6\,n/2^{i}$ nodes and needs $1.6\,n\,b/2^{i}$ bytes with $b$-byte nodes. A level larger than the cache $M$ keeps missing, so the turning level is $\log_2(1.6\,n\,b/M)$: 7.7 for $n = 100{,}000$, $b = 64$ and the laptop's $M = 48$~KiB. The baseline is flat at about 2.1 misses per level up to level 5 and starts to fall at levels 7 and 8 (1.78 and 1.54), which is where the model puts the turn; the model does not say how wide the fall is (the misses are below 0.2 only from level 12). Each doubling of $n$ adds one level that keeps missing, about 2 more misses: from 100,000 to 1,000,000 points the model predicts 7 more and the laptop's simulation shows 8.5. It is read off one distribution and size, so it is an explanation that fits, not a derivation, and it shows that the layout changes the constant and not the growth.
 
-The 2 misses per level in the baseline are most likely the node reached through \code{down} and the next node on the same level that the search visits (36.4 nodes over 19 levels is 1.9 per level); we did not test this directly. The tower order puts the copies of a cell together, so the node reached through \code{down} is already in the block held: 18.5 blocks over 19 levels, about one miss per level. The leaf matters as much. Leaves cause 6.5 of the baseline's 22.1 L1 misses (29 percent), while in tower32 a leaf is 8 bytes and rarely read (0.54 accesses per locate against 9.7), so it causes 0.5.
+The 2 misses per level in the baseline are most likely the node reached through \code{down} and the next node on the same level that the search visits (36.4 nodes over 19 levels is 1.9 per level); we did not test this directly. The tower order puts the copies of a cell together, so the node reached through \code{down} is already in the block held: tower32 touches 18.5 blocks over 19 levels, about one per level. The leaf matters as much. In the baseline the 9.7 leaf reads of a locate cause 6.15 of its 20.75 L1 misses (30 percent); with the tag bit and 16-byte leaves (\code{compact}) they cause 0.54.
 
 \subsection{The layout, on the hardware}
 \label{sec:res-hw}
 
-tower32 against the baseline. L1 columns are percent fewer misses, simulated / measured; time is percent less.
-
-\begin{table*}[t]
-\centering
-\footnotesize
-\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.328\textwidth}>{\raggedright\arraybackslash}p{0.328\textwidth}rrr}
-\toprule
-Set, n & Locate L1 & Locate time & nn time & Range time \\
-\midrule
-uniform, 100,000 & 56 / 45 & 21 & 12 & 21 \\
-uniform, 1,000,000 & 55 / 49 & 41 & 26 & 38 \\
-GeoNames, 1,000,000 & 53 / 46 & 38 & 30 & 54 \\
-taxi, 1,000,000 & 53 / 47 & 38 & 28 & 63 \\
-\bottomrule
-\end{tabular}}
-\end{table*}
 
 \begin{figure}[!h]
 \centering
 \includegraphics[width=\columnwidth]{figures/hardware.pdf}
-\caption{\code{tower32} against the baseline on point location: percent fewer L1 misses, simulated and measured, and percent less time.}
+\caption{\code{tower32} against the baseline on point location (the PC): percent fewer L1 misses, simulated and measured, and percent less time.}
 \label{fig:hardware}
 \end{figure}
 
-The time saved grows with the set: 21 percent at 100,000 points, 38 to 41 at 1,000,000.
+Figure~\ref{fig:hardware} shows that the time saved grows with $n$: 21 percent at 100,000 points, 38 to 41 at 1,000,000. For nearest neighbour it is 12 percent at 100,000 points and 26 to 30 at 1,000,000, for range queries 21 and 38 to 63 (the largest on the taxi set, whose box is the small $10^{-6}$ one).
 
-\textbf{Simulated against measured.} The measured L1 misses are 1.3 to 2.0 times the simulated ones at 100,000 points and 1.7 to 2.4 times at 1,000,000, on four layouts and three point sets, and the gap grows with $n$. The counters see everything the thread does, while the simulator replays only the accesses to tree nodes (Section~\ref{sec:method}) and leaves out the stack, the query array, the allocator's data, instruction fetches, prefetching, other processes and the chunk-table read of the pool-based variants. We did not find which of these makes up the gap. So we use the simulator to reason about block transfers and the counters to compare variants on one machine; the two agree on the saving to within 12 points for locate and erase. Two results are unexplained:
+\textbf{Simulated against measured.} The measured L1 misses are 1.3 to 2.0 times the simulated ones at 100,000 points and 1.7 to 2.4 times at 1,000,000, on four layouts and three point sets, and the gap grows with $n$. The counters see everything the thread does, while the simulator replays only the accesses to tree nodes (Section~\ref{sec:method}) and leaves out the stack, the query array, the allocator's data, instruction fetches, prefetching, other processes and the chunk-table read of the pool-based variants. We did not find which of these makes up the gap. So we use the simulator to reason about block transfers and the counters to compare variants on one machine; the two agree on the saving to within 12 points for locate and erase and 15 for nearest neighbour. Range queries at 1,000,000 points save more on the hardware (69 and 77 percent against 57 and 65 on GeoNames and taxi). Two results are unexplained:
 \begin{itemize}
-\item The hardware removes more last-level misses than the simulator: 68 to 93 percent against 41 to 79 at 1,000,000 points. A prefetcher that likes the tower order is the suspect.
-\item At 100,000 points tower32's erase saves 29 to 36 percent of L1 misses and about 90 percent of last-level misses, but only 5, 2 and $-3$ percent of time (22 to 25 percent at 1,000,000).
+\item The hardware removes more last-level misses than the simulator: 68 to 93 percent against 41 to 79 at 1,000,000 points. A prefetcher that likes the tower order is the suspect; we did not test it.
+\item At 100,000 points tower32's erase saves 29 to 36 percent of L1 misses and about 90 percent of last-level misses, but only 5 percent (uniform), 2 (GeoNames) and $-3$ (taxi) less time; at 1,000,000 points it is 22 to 25 percent.
 \end{itemize}
 
 \subsection{Against a kd-tree}
