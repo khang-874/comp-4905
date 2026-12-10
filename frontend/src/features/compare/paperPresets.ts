@@ -1,6 +1,6 @@
-// The settings the report's experiments use, at a quick size, for the "Paper settings (quick)" button of the Compare
-// variants tab and the figure presets of the Compare with libraries tab. A reader who cloned the repository presses one button to choose the
-// paper's settings, then runs them on their own machine (minutes at these sizes). The full sizes (100,000 and
+// The settings the report's experiments use: at a quick size for the "Paper settings (quick)" button of the Compare
+// variants tab, and one preset per figure for the Compare with libraries tab. A reader who cloned the repository
+// chooses the paper's settings, then runs them on their own machine. The full sizes of the quick preset (100,000 and
 // 1,000,000 points, two seeds, a quiet machine) are run with the scripts in scripts/; see the report's section 9.3.
 // Plain data and functions, no React.
 
