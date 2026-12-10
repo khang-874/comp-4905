@@ -167,7 +167,6 @@ export const KD_FIGURES: KdFigure[] = [
     view: view({
       dists: ["uniform"],
       queries: [LOCATE, NN, BOX_S, BOX_L, "ball|ball diameter 0.1"],
-      ratios: true,
     }),
   },
 ];

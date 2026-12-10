@@ -104,13 +104,6 @@ export function KdViewControls(props: { options: KdSetOptions; view: KdView; onV
             />
           </span>
         )}
-        {view.layout === "bars" && (
-          <Chips
-            names={["ratios"]}
-            value={view.ratios ? ["ratios"] : []}
-            onChange={(v) => onView({ ratios: v.length > 0 })}
-          />
-        )}
       </div>
     </div>
   );

@@ -120,7 +120,6 @@ export interface KdView {
   metric: KdMetric;
   layout: "bars" | "depth";
   aggregate: "mean" | "median";
-  ratios?: boolean;
 }
 
 export interface KdSetOptions {

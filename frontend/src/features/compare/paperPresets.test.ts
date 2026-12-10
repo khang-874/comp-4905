@@ -114,7 +114,6 @@ const EXPECTED: Record<string, { figure: string; runLabel: string; pcl: boolean;
         "box|box side 0.1, aspect 1",
         "ball|ball diameter 0.1",
       ],
-      ratios: true,
     }),
   },
 };

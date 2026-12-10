@@ -60,14 +60,12 @@ export function KdPanel({ sources }: { sources: Source[] }) {
     () => (set && layout === "depth" ? kdDepthSeries(sources, set, drawnView) : []),
     [sources, set, layout, drawnView],
   );
-  const showRatios = view.ratios === true;
   const metric = view.metric;
   const drawn = STRUCTURES.filter((s) => data.some((c) => c[s.key] !== undefined));
   const ticks = decadeTicks(data.flatMap((c) => drawn.map((s) => c[s.key] ?? 0)));
   const config: ChartConfig = Object.fromEntries(drawn.map((s) => [s.key, { label: s.label, color: s.color }]));
   const tick = { fontSize: 11, fill: INK_2 };
   const several = view.ns.length > 1 || view.dists.length > 1;
-  const withRatio = data.filter((b) => b.ratio !== undefined);
   // the most lines a name under a column takes, for the height of the label area
   const labelRows = Math.max(1, ...data.map((b) => labelLines(b.label).length));
   const labelH = 22 + 13 * labelRows;
@@ -295,32 +293,6 @@ export function KdPanel({ sources }: { sources: Source[] }) {
                   </div>
                   <Legend className="pt-1" items={drawn.map((st) => ({ color: st.color, label: st.label }))} />
                 </>
-              )}
-              {showRatios && layout === "bars" && (
-                <table className="mt-2 text-xs tabular-nums" aria-label="Ratios of the skip quadtree to the kd-tree">
-                  <caption className="pb-1 text-left text-muted-foreground">
-                    quadtree / kd-tree of the shown measure; above 1:{" "}
-                    {metric === "time" ? "the kd-tree is faster" : "the quadtree misses more"}
-                  </caption>
-                  <thead>
-                    <tr className="border-b text-left text-muted-foreground">
-                      <th className="pr-4 font-normal">query</th>
-                      <th className="pr-4 font-normal">points</th>
-                      <th className="pr-4 font-normal">distribution</th>
-                      <th className="text-right font-normal">quadtree / kd-tree</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {withRatio.map((b) => (
-                      <tr key={b.id} className="border-b border-border/50">
-                        <td className="pr-4">{b.label}</td>
-                        <td className="pr-4">{fmtN(b.n)}</td>
-                        <td className="pr-4">{b.dist}</td>
-                        <td className="text-right">{(b.ratio as number).toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
               )}
             </>
           )}
