@@ -249,6 +249,53 @@ def updates():
     fig.savefig(os.path.join(OUT, "updates.pdf"))
 
 
+def leafgain():
+    """Splitting a leaf into an internal node with 4 children: 1 leaf becomes 4, a net gain of 3 = 2^d - 1 (d = 2)."""
+    fig, ax = plt.subplots(figsize=(COLW, 1.75))
+    ax.set_xlim(0, 12)
+    ax.set_ylim(0.2, 5.6)
+    ax.axis("off")
+    LEAF = COL["on"]
+
+    def node(x, y, leaf):
+        ax.plot(x, y, "s" if leaf else "o", ms=6, mfc=LEAF if leaf else "white", mec=LEAF if leaf else "black", mew=0.8, zorder=3)
+
+    def edge(x0, y0, x1, y1):
+        ax.plot([x0, x1], [y0, y1], color="black", lw=0.6, zorder=1)
+
+    # (a) one leaf
+    node(0.8, 3.6, True)
+    ax.text(0.8, 5.2, "start", ha="center", fontweight="bold")
+    ax.text(0.8, 1.9, "1 leaf", ha="center")
+    # (b) the leaf becomes internal with 4 children
+    ax.annotate("", xy=(2.7, 3.6), xytext=(1.5, 3.6), arrowprops=dict(arrowstyle="->", lw=0.7))
+    node(4.6, 4.6, False)
+    for x in (3.4, 4.2, 5.0, 5.8):
+        edge(4.6, 4.6, x, 3.0)
+        node(x, 3.0, True)
+    ax.text(4.6, 5.2, "split", ha="center", fontweight="bold")
+    ax.text(4.6, 1.9, "4 leaves (+3)", ha="center")
+    # (c) one child split again
+    ax.annotate("", xy=(6.9, 3.6), xytext=(6.1, 3.6), arrowprops=dict(arrowstyle="->", lw=0.7))
+    node(9.4, 4.6, False)
+    top = (7.6, 8.6, 10.2, 11.2)
+    for x in top:
+        edge(9.4, 4.6, x, 3.4)
+    for x in (top[0], top[2], top[3]):
+        node(x, 3.4, True)
+    node(top[1], 3.4, False)
+    for x in (7.9, 8.4, 8.9, 9.4):
+        edge(top[1], 3.4, x, 2.4)
+        node(x, 2.4, True)
+    ax.text(9.4, 5.2, "split one child", ha="center", fontweight="bold")
+    ax.text(9.4, 1.2, "7 leaves (+3)", ha="center")
+    ax.plot([], [], "s", color=LEAF, ms=5, label="leaf")
+    ax.plot([], [], "o", mfc="white", mec="black", ms=5, label="internal node")
+    ax.legend(loc="lower left", fontsize=6.5, frameon=False, bbox_to_anchor=(0.0, 0.0), ncol=1)
+    fig.savefig(os.path.join(OUT, "leafgain.pdf"), bbox_inches="tight")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     shortcut()
@@ -261,3 +308,4 @@ if __name__ == "__main__":
     pcl()
     pcldepth()
     updates()
+    leafgain()
