@@ -9,6 +9,10 @@ import { ControlsCard } from "@/components/ControlsCard";
 import { Panel } from "@/components/Panel";
 import { Note } from "@/components/StatTable";
 import { BreakdownPanel } from "@/features/compare/BreakdownPanel";
+import { OneLocatePanel } from "@/features/compare/OneLocatePanel";
+import { SizeBarsPanel } from "@/features/compare/SizeBarsPanel";
+import { VsBaselinePanel } from "@/features/compare/VsBaselinePanel";
+import type { SweepFigureView } from "@/features/compare/paperPresets";
 import { ChurnPanel } from "@/features/compare/ChurnPanel";
 import { MixedPanel } from "@/features/compare/MixedPanel";
 import { useOneSize } from "@/features/compare/useOneSize";
@@ -26,6 +30,9 @@ const OTHER_VIEWS: [string, string][] = [
   ["view:breakdown", "Where the misses are, by skip level (at one size)"],
   ["view:churn", "Locate cost as the tree is updated (at one size)"],
   ["view:mixed", "Updates mixed with range queries, and when a rebuild pays"],
+  ["view:sizebars", "At each size, as bars"],
+  ["view:onelocate", "One operation: nodes read and blocks touched"],
+  ["view:vsbaseline", "Against the baseline, percent less"],
 ];
 
 // `active` is false while the tab is hidden. The charts cannot measure themselves then, so they are left out; the
@@ -43,6 +50,35 @@ export function ResultsTab({ active }: { active: boolean }) {
   const values = useMemo(() => facets(sources), [sources]);
   const visible = useMemo(() => filterSources(sources, excluded), [sources, excluded]);
   const oneSize = useOneSize(visible);
+
+  // The parameters of a paper figure, set by `showFigure` (a preset run); the panels start from them. Picking a view
+  // by hand clears them, so the panels then offer what the visible data has. The per-level view draws lines when the
+  // figure is a "perlevel" one.
+  const [figureView, setFigureView] = useState<SweepFigureView | null>(null);
+  const [figureKey, setFigureKey] = useState(0);
+  const [lines, setLines] = useState(false); // the breakdown view as lines per variant
+  const pickView = (v: string) => {
+    setFigureView(null);
+    setView(v);
+  };
+  // The one entry point for Task 5: select the view of a figure with its parameters.
+  const showFigure = (f: SweepFigureView) => {
+    setFigureView(f);
+    setLines(f.kind === "perlevel");
+    if (f.kind === "perlevel") oneSize.select({ n: f.n });
+    setFigureKey((k) => k + 1);
+    setView(
+      {
+        sizebars: "view:sizebars",
+        onelocate: "view:onelocate",
+        perlevel: "view:breakdown",
+        vsbaseline: "view:vsbaseline",
+      }[f.kind],
+    );
+  };
+  void showFigure; // used by the figure picker (Task 5)
+  const fv = <K extends SweepFigureView["kind"]>(k: K) =>
+    figureView?.kind === k ? (figureView as Extract<SweepFigureView, { kind: K }>) : undefined;
 
   useEffect(() => void load(), [load]);
 
@@ -65,11 +101,22 @@ export function ResultsTab({ active }: { active: boolean }) {
             <SettingFilters values={values} excluded={excluded} onExcluded={setExcluded} />
           </div>
           <div className="mt-1.5">
-            <Choice value={view} onChange={setView} options={options} className="w-auto max-w-full font-semibold" />
+            <Choice value={view} onChange={pickView} options={options} className="w-auto max-w-full font-semibold" />
           </div>
           {needsSize && (
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
               {oneSize.bar}
+              {view === "view:breakdown" && (
+                <span className="inline-flex items-center gap-1.5">
+                  drawn as
+                  <Choice
+                    value={lines ? "lines" : "bars"}
+                    onChange={(v) => setLines(v === "lines")}
+                    options={["bars", "lines"]}
+                    className="w-24"
+                  />
+                </span>
+              )}
             </div>
           )}
           <div className="mt-1.5">
@@ -79,7 +126,13 @@ export function ResultsTab({ active }: { active: boolean }) {
                 `make bench` into results/.
               </Note>
             ) : view === "view:breakdown" ? (
-              <BreakdownPanel sources={visible} where={oneSize.where!} />
+              <BreakdownPanel sources={visible} where={oneSize.where!} lines={lines} />
+            ) : view === "view:sizebars" ? (
+              <SizeBarsPanel key={figureKey} sources={visible} {...fv("sizebars")} />
+            ) : view === "view:onelocate" ? (
+              <OneLocatePanel key={figureKey} sources={visible} {...fv("onelocate")} />
+            ) : view === "view:vsbaseline" ? (
+              <VsBaselinePanel key={figureKey} sources={visible} {...fv("vsbaseline")} />
             ) : view === "view:churn" ? (
               <ChurnPanel sources={visible} where={oneSize.where!} />
             ) : view === "view:mixed" ? (

@@ -51,5 +51,7 @@ export function useOneSize(sources: Source[]) {
       </span>
     </>
   );
-  return { where, bar };
+  // for a caller that sets the size (a paper figure); the choices still fall back to what the data offers
+  const select = (w: { n?: number; dist?: string; alloc?: string }) => setWant((x) => ({ ...x, ...w }));
+  return { where, bar, select };
 }
