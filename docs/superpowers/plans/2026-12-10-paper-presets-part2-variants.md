@@ -220,3 +220,13 @@ names the server lists (`GET /api/datasets`, `source: "preset"`) and matches on 
 Run the `perlevel` preset's sweep for real on the laptop (n 100,000, a minute) and compare with the paper: baseline
 L1 20.75 and tower32 9.10 per locate in all, nodes 36.4 / 27.8, blocks 36.4 / 18.5 (the laptop has the paper's caches, so
 these must match at the printed precision). Report to the owner; write the decision entry for the new views.
+
+## Notes for whoever continues
+
+- **Status (2026-12-10):** plan written and committed, not started; to be continued on the PC. No subagent was
+  dispatched.
+- **Check before Task 4:** the server lists presets only from `*.csv` directly in its data directory (`csv_files` in
+  `backend/bench/dataset.cpp`, not recursive), while the prepare scripts write `data/geonames/geonames-2m.csv` and
+  `data/nyctaxi/nyctaxi-2m.csv`. Find out how the server is pointed at them (`--data`, a link, or a copy;
+  `docs/datasets.md`, `docs/docker.md`) before the "missing" message names a fix.
+- On the PC, `make build` works; the `cmake --build build` advice in the constraints is only for the laptop sandbox.
