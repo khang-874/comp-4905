@@ -6,8 +6,8 @@ import type { Source } from "@/features/curves/metrics";
 
 export const KD_GROUPS = ["locate", "nn", "box", "ball", "update", "update split", "after updates", "build"];
 
-// These runs ignore the ticks of the Compare variants tab: a kd comparison is one file per distribution, query mode,
-// leaf size and seed, and ticking hundreds of files by hand would not be usable.
+// These runs ignore the result set chosen on the Compare variants tab: a kd comparison is one file per distribution, query mode,
+// leaf size and seed, and choosing hundreds of files by hand would not be usable.
 const allRuns = (sources: Source[]): Run[] => sources.flatMap((s) => s.doc.runs);
 
 // The nanoflann leaf size of a run: recorded since --kd-leaf; the sweep files made before that carry it in their label
@@ -16,7 +16,7 @@ export const leafOf = (r: Run, label = "") => r.kd?.kd_leaf ?? Number(/kdleaf (\
 
 // Files made by one campaign share a label that differs only in the seed ("kdleaf 20 data seed 1", "... seed 2").
 // Those are one set; its seeds are averaged and it is never mixed with another set (which may come from older code).
-const setOf = (doc: { label: string }) =>
+export const setOf = (doc: { label: string }) =>
   doc.label
     .replace(/\bseed \d+\b/, "")
     .replace(/\s+/g, " ")

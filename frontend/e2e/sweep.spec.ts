@@ -27,8 +27,14 @@ test("the sweep form shows its steps, fills in a figure's settings and runs a na
   await page.getByRole("button", { name: "Run sweep" }).click();
   await expect(page.getByRole("button", { name: "Run sweep" })).toBeEnabled({ timeout: 90_000 });
   await expect(page.locator("svg.recharts-surface").first()).toBeVisible();
-  await page.getByRole("button", { name: /Result sets/ }).click();
-  await expect(page.getByText("e2e sweep (not saved)")).toBeVisible();
+  await expect(page.getByText(/e2e sweep \(not saved\)/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export" })).toBeVisible();
+  await page.getByRole("combobox", { name: "View" }).click();
+  await expect(page.getByRole("option", { name: "Simulated L1 misses / operation (machine model)" })).toBeVisible();
+  // a locate sweep also measures churn, but has no mixed workload
+  await expect(page.getByRole("option", { name: "Locate cost as the tree is updated (at one size)" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Updates mixed with range queries/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("option").first()).toBeHidden();
   await page.screenshot({ path: "test-results/sweep-form-ran.png" });
 });

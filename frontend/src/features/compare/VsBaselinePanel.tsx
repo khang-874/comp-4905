@@ -9,9 +9,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import type { Source } from "@/features/curves/metrics";
 import { GRID, INK_2, SERIES } from "@/lib/colors";
 import { orNA } from "./figureChoices";
-import { vsBaseline } from "./figures";
-
-export const DEFAULT_GROUPS = ["uniform 100k", "uniform 1M", "GeoNames 1M", "taxi 1M"];
+import { DEFAULT_GROUPS, vsBaseline } from "./figures";
 
 const BARS = [
   { key: "simL1", label: "L1 misses, simulated", color: SERIES[0] },
@@ -73,7 +71,11 @@ export function VsBaselinePanel({
               <ChartTooltip
                 isAnimationActive={false}
                 cursor={{ fill: GRID, opacity: 0.4 }}
-                content={<ChartTooltipContent formatter={(v, name) => `${String(name)}: ${orNA(v == null ? undefined : Number(v), pct)}`} />}
+                content={
+                  <ChartTooltipContent
+                    formatter={(v, name) => `${String(name)}: ${orNA(v == null ? undefined : Number(v), pct)}`}
+                  />
+                }
               />
               {BARS.map((b) => (
                 <Bar key={b.key} dataKey={b.key} fill={b.color} isAnimationActive={false}>

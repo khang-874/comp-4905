@@ -490,7 +490,7 @@ The page has five tabs: Quadtree, Octree, Memory, Compare variants and Compare w
 **Compare variants** (`#results`) puts our tree variants side by side over many runs.
 
 1. The sweep form runs experiments from the page: point counts, **Dimension** (2D also measures hardware counters; 3D is simulated only), variants, operations, distributions, node placement, ideal B and M and seeds. Press **Run sweep**. Large point counts with counters take about a minute each.
-2. *Result sets* lists the saved files in `results/` and this session's sweeps. Tick the ones to overlay. Series from different hosts carry the host name.
+2. *Result set* picks one saved set (a label with its seed files) or a sweep of this session; the views listed are the ones that set has data for.
 3. The card's dropdown picks the view: a metric against n (misses, time, counters), where the misses are by skip level, locate cost as the tree is updated, or the update-and-query workload.
 
 **Compare with libraries** (`#kd`) is the comparison with nanoflann's kd-tree and PCL's octree.

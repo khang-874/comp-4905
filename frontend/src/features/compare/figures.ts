@@ -9,8 +9,7 @@ import { variantOf } from "./compare";
 const locateRuns = (sources: Source[]): Run[] =>
   sources.filter((s) => s.shown).flatMap((s) => s.doc.runs.filter((r) => r.config.op === "locate"));
 
-const mean = (xs: number[]): number | undefined =>
-  xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined;
+const mean = (xs: number[]): number | undefined => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
 
 // A mean that needs a value from every run: one run without it makes the whole number unknown.
 function meanAll(runs: Run[], pick: (r: Run) => number | undefined): number | undefined {
@@ -95,6 +94,9 @@ export function perLevelLines(
       ),
     }));
 }
+
+// The groups of the paper's fig:hardware, in order.
+export const DEFAULT_GROUPS = ["uniform 100k", "uniform 1M", "GeoNames 1M", "taxi 1M"];
 
 function groupOf(r: Run): string | undefined {
   const { dist, n, dataset } = r.config;

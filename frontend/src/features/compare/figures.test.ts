@@ -113,8 +113,21 @@ describe("oneLocate", () => {
 describe("perLevelLines", () => {
   // The server already reports misses per operation, so they are read as they are.
   const s = source([
-    run({ variant: "baseline", breakdown: bd(1, 1, [[5, 3, 1], [2, 1, 0.5], [1, 0, 0]]) }),
-    run({ variant: "tower32", breakdown: bd(1, 1, [[4, 2, 1], [1, 1, 0.5]]) }),
+    run({
+      variant: "baseline",
+      breakdown: bd(1, 1, [
+        [5, 3, 1],
+        [2, 1, 0.5],
+        [1, 0, 0],
+      ]),
+    }),
+    run({
+      variant: "tower32",
+      breakdown: bd(1, 1, [
+        [4, 2, 1],
+        [1, 1, 0.5],
+      ]),
+    }),
     run({ variant: "compact" }),
   ]);
   it("gives one point per skip level, undefined where a variant has none", () => {

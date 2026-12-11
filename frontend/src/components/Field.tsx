@@ -23,10 +23,11 @@ export function Choice(props: {
   onChange(value: string): void;
   options: (string | [string, string])[];
   className?: string;
+  label?: string;
 }) {
   return (
     <Select value={props.value} onValueChange={props.onChange}>
-      <SelectTrigger size="sm" className={cn(control, "data-[size=sm]:h-7", props.className)}>
+      <SelectTrigger aria-label={props.label} size="sm" className={cn(control, "data-[size=sm]:h-7", props.className)}>
         <span className="truncate">
           <SelectValue />
         </span>

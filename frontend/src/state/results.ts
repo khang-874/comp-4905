@@ -12,15 +12,13 @@ interface ResultsState {
   // Adds a set and returns its name. With `replace` (the name of a set added before) that set's doc is replaced in place,
   // so a run that grows request by request stays one set.
   add(doc: ResultDoc, replace?: string): string;
-  toggle(index: number, shown: boolean): void;
-  setAll(shown: boolean): void;
 }
 
 export const useResults = create<ResultsState>((set, get) => ({
   sources: [],
   loading: false,
   loaded: false,
-  // Saved files start unticked except the newest, to keep the charts readable. Safe to call twice.
+  // Loads the saved files, newest first. Safe to call twice.
   async load() {
     if (get().loaded || get().loading) return;
     set({ loading: true });
@@ -45,12 +43,6 @@ export const useResults = create<ResultsState>((set, get) => ({
     const name = doc.file ?? unsavedName(doc.label, get().sources);
     set((st) => ({ sources: [{ name, doc, shown: true }, ...st.sources] }));
     return name;
-  },
-  toggle(index, shown) {
-    set((st) => ({ sources: st.sources.map((s, j) => (j === index ? { ...s, shown } : s)) }));
-  },
-  setAll(shown) {
-    set((st) => ({ sources: st.sources.map((s) => ({ ...s, shown })) }));
   },
 }));
 
