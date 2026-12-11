@@ -54,7 +54,8 @@ docs/                      architecture, API, measurement method, paper notes, f
                            datasets, shortcut (the whole-cell shortcut: design, findings and the investigation tricks in one page),
                            cache-analysis (proved cache bounds of tower32; the report's section 4), open questions, docker (the image, compose
                            services and the replication check; files: `Dockerfile`, `docker-compose.yml`)
-results/                   benchmark result files, one per run, from any machine
+results/                   benchmark result files, one per run, from any machine; `results/archive/`: files no report figure or
+                           table uses, indexed but not shown in the tabs
 scripts/                   small checks run by `make test` (`check_results.py`, `test_md2tex.py`); `md2tex.py` turns the report's Markdown into LaTeX
 ```
 
@@ -94,8 +95,8 @@ scripts/                   small checks run by `make test` (`check_results.py`, 
   something is measured) gets an entry in `docs/decisions.md` in the same change: date, what, why, evidence.
 - A finding (a number and what it means) goes in `docs/findings.md` with the command and the result labels or files
   that produced it, and says what it does not show.
-- Every family of files in `results/` has a row in `docs/results-index.md` naming the findings section that reads it.
-  `make check-docs` fails otherwise. A new run on another machine gets its own labels and row.
+- Every family of files in `results/` has a row in `docs/results-index.md` naming the findings section that reads it
+  and a `Where` column (`results`, `archive` or `both`). `make check-docs` fails otherwise. A new run on another machine gets its own labels and row.
 - `docs/plan.md` is the current plan; update it when the order or the scope changes, and move finished steps out.
 - Do not rely on assistant memory for any of this: the repository is what moves to other machines and readers.
 

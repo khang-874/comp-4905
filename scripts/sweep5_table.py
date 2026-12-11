@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tables of the step 5 miss sweeps (`results/*.json` labelled "sweep5 ..."): simulated misses per operation on the
+"""Tables of the step 5 miss sweeps (`results/*.json` and `results/archive/*.json` labelled "sweep5 ..."): simulated misses per operation on the
 machine cache model, mean over seeds, as "L1 / last level", one table per size and dimension, one row per
 distribution and operation, one column per variant, and the share tower32 saves against the baseline.
 
@@ -22,7 +22,7 @@ def main():
     a = ap.parse_args()
     cell = defaultdict(list)  # (n, dist, op, variant) -> [(l1, last)] per seed
     seeds = set()
-    for f in glob.glob(f"{a.results}/*.json"):
+    for f in glob.glob(f"{a.results}/*.json") + glob.glob(f"{a.results}/archive/*.json"):
         doc = json.load(open(f))
         if not doc.get("label", "").startswith("sweep5"):
             continue

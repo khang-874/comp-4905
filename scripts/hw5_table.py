@@ -9,6 +9,7 @@ over 5 repeats; "L1 sim" is the simulator's L1 misses per operation, "L1 hw" the
 """
 import glob
 import json
+import pathlib
 import re
 from collections import defaultdict
 
@@ -17,12 +18,12 @@ OLD_GEONAMES = {  # the files whose label says n=100000 / 1000000 but which hold
     "khang-tran-pc-2026-11-23T00-02-02.json", "khang-tran-pc-2026-11-23T00-07-24.json"}
 VARIANTS = ["baseline", "compact", "compact32", "tower32"]
 rows = defaultdict(list)  # (set, n, op, variant) -> list of dicts
-for path in sorted(glob.glob("results/*.json")):
+for path in sorted(glob.glob("results/*.json") + glob.glob("results/archive/*.json"), key=lambda p: p.split("/")[-1]):
     d = json.load(open(path))
     m = re.match(r"hw5 (\w+) n=(\d+) seed (\d+)", d.get("label", ""))
     if not m:
         continue
-    name = path.split("/")[-1]
+    name = pathlib.Path(path).name
     s, n = m.group(1), int(m.group(2))
     if name in OLD_GEONAMES:
         s, n = "geonames 2M", 2000000

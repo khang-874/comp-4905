@@ -30,7 +30,7 @@ PICK = [
 data = defaultdict(list)  # (dist, n, structure, column) -> [ns]
 extra = defaultdict(list)  # (dist, n, structure, key) -> [value]
 mism = defaultdict(int)
-for path in sorted(glob.glob("results/*.json")):
+for path in sorted(glob.glob("results/*.json") + glob.glob("results/archive/*.json"), key=lambda p: p.split("/")[-1]):
     d = json.load(open(path))
     m = re.match(r"pcl kd (\w+) seed (\d+)", d.get("label", ""))
     if not m or m.group(1) != QMODE:
@@ -95,12 +95,12 @@ for n in (100000, 1000000):
 # depth sweep
 print("\n#### PCL depth on uniform, 1,000,000 points, queries data, seed 1\n")
 rows = {}
-for path in sorted(glob.glob("results/*.json")):
+for path in sorted(glob.glob("results/*.json") + glob.glob("results/archive/*.json"), key=lambda p: p.split("/")[-1]):
     d = json.load(open(path))
     m = re.match(r"pcl depth (\d+)", d.get("label", ""))
     if m:
         rows[int(m.group(1))] = d["runs"][0]["kd"]
-for path in sorted(glob.glob("results/*.json")):  # the automatic depth, from part 1 (seed 1)
+for path in sorted(glob.glob("results/*.json") + glob.glob("results/archive/*.json"), key=lambda p: p.split("/")[-1]):  # the automatic depth, from part 1 (seed 1)
     d = json.load(open(path))
     if d.get("label") == f"pcl kd {QMODE} seed 1":
         for run in d["runs"]:
@@ -127,7 +127,7 @@ CTR = [("locate", "locate", "find a stored point", {"sqt": "", "kd": "nearest at
        ("box .01", "box", "box side 0.01, aspect 1", {"sqt": "eps 0.0", "kd": "exact", "pcl": "exact (boxSearch)"}),
        ("box .1", "box", "box side 0.1, aspect 1", {"sqt": "eps 0.0", "kd": "exact", "pcl": "exact (boxSearch)"})]
 acc = defaultdict(list)
-for path in sorted(glob.glob("results/*.json")):
+for path in sorted(glob.glob("results/*.json") + glob.glob("results/archive/*.json"), key=lambda p: p.split("/")[-1]):
     d = json.load(open(path))
     m = re.match(r"pcl kd (\w+) seed (\d+)", d.get("label", ""))
     if not m or m.group(1) != QMODE:
@@ -162,7 +162,7 @@ def ns(kd, s, group, what, det):
         if r["structure"] == s and r["group"] == group and r["what"] == what and r["detail"] == det:
             return r["ns_per_op"]
 sets = defaultdict(dict)
-for path in sorted(glob.glob("results/*.json")):
+for path in sorted(glob.glob("results/*.json") + glob.glob("results/archive/*.json"), key=lambda p: p.split("/")[-1]):
     d = json.load(open(path))
     m = re.match(r"pcl depth (\w+) (\d+)", d.get("label", ""))
     if m:

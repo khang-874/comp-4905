@@ -19,6 +19,22 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-11  Result files no report figure or table uses move to `results/archive/`
+**Decided:** 324 of the 371 files of `results/` move (`git mv`, contents untouched) to `results/archive/`; 47 stay. A
+file stays if and only if a figure or table of the report (`docs/report-draft.md`, `scripts/make_figures.py`) is drawn
+from it; being named in the text is not enough. The archive stays indexed and checked (`Where` column of
+`docs/results-index.md`, `scripts/check_results.py` reads both folders and fails if a file is in a folder its row does not allow), the table
+scripts read both folders, and nothing is deleted or rerun.
+**Why:** the web tabs listed 371 sets, most of them history of what was tried (it backs the report's "what did not
+work" text, so it is kept); the owner compares runs by switching between sets and taking screenshots. The server lists
+only the top level of `results/`, so the move hides the files from the tabs with no server change. Rejected: hiding by
+a flag in the index (the listing would depend on parsing a doc), and deleting and rerunning (8 to 15 hours of machine
+time, and reverted code cannot be rerun).
+**Evidence:** `docs/superpowers/specs/2026-12-11-result-sets-cleanup-design.md` (the rule and the table of kept files);
+`make check-docs`; `hw5_table.py`, `pcl_table.py` and `sweep5_table.py` print the same before and after the move.
+fig:shortcut is drawn from the original `step2 kd ... data` files (2026-11-20), fig:kdratio from the shortcut-on `rerun
+step2 kd ... data` files.
+
 ## 2026-12-10  Presets are listed from the subdirectories of the data directory too
 **Decided:** `list_datasets` (`bench/dataset.cpp`) lists as `source "preset"` the stored-form `*.csv` directly in the data
 directory and in each immediate subdirectory except `uploads/` (which stays `"upload"`). Names stay the bare file names;
@@ -39,7 +55,7 @@ the same first 2 * n distinct points that the earlier runs took from the whole f
 as before.
 **Evidence:** `SMOKE=1 PIN=-1 scripts/run_step3.sh` completes. `sqt_bench --mode app --csv data/geonames/geonames-2m.csv
 --n 100000 --variant tower32 --alloc arena --kd-leaf 20 --seed 1` gives, in all 30 rows, the same queries, results
-per query and mismatch counts as `results/khang-tran-pc-2026-11-22T16-29-51.json` (`geoapp geonames n=100000 seed
+per query and mismatch counts as `results/archive/khang-tran-pc-2026-11-22T16-29-51.json` (`geoapp geonames n=100000 seed
 1`).
 
 ## 2026-12-08  The Quadtree and Octree tabs show the structure only: the build is fixed, the points come from a slider

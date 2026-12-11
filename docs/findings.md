@@ -338,7 +338,7 @@ so u = 2n has replaced every original point. Locate misses per operation, L1 / l
 ## What `relayout()` costs, with its own cache misses
 
 Measured 2026-11-07 with `sqt_bench --mode relayout --variant tower32 --alloc arena --n 10000,30000,100000,300000,1000000
---repeats 5 --pin 2 --seed S` for S = 1 to 5 (result files `results/archlinux-2026-11-07T00-25-06.json` to `...T00-28-46.json`, label "relayout cost seed
+--repeats 5 --pin 2 --seed S` for S = 1 to 5 (result files `results/archive/archlinux-2026-11-07T00-25-06.json` to `...T00-28-46.json`, label "relayout cost seed
 S"). The tree is `compact32` (so the first relayout is the first one), Release build with the NullTracer, uniform 2D
 points; times and hardware counters (user space) around the single `relayout()` call, median of 5 repeats per seed,
 then mean ± sd over the 5 seeds. Three cases: **fresh** (first relayout of a freshly built tree), **again** (a second
