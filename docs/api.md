@@ -89,6 +89,11 @@ operation is `locate`, so `ops` must include `locate`), `kd` (true: also run the
 result document; `file` is set when saved. A variant other than `baseline` with an `alloc` other than `arena` is
 rejected.
 
+`dataset` (a file name from `GET /api/datasets`) replaces `dists`: every run uses that file (`config.dist` is `"csv"`, with `"dataset"` and
+`"dataset_sha256"`), as for `/api/kd`. Every entry of `ns` must be at most the file's `max_n` (half its distinct points, since a run stores `n`
+and holds out `n`), else 400. Giving both `dists` and `dataset` is a 400. The dimension is the file's; a `dim` that differs is a 400 (a 3D file is
+never projected onto 2D), and a 3D file takes the 3D limits of a sweep (simulated and `breakdown` only).
+
 ### `POST /api/kd`
 The kd-tree comparison of `sqt_bench --mode kd`: the `tower32` tree (built in one pass, arena memory) against nanoflann's
 kd-tree at `n` points (at most 2,000,000), for every combination of `dists` and `query_modes` (`data` or `uniform`; at
@@ -106,8 +111,9 @@ differs is a 400 (a 3D file is never projected onto 2D, and a 2D file is not lif
 height, and the quadtree has no whole-cell shortcut (it exists for `D = 2` only), so its large-box times are slower than in 2D. The run's `config` then has `"dist": "csv"`, `"dataset"` (the name) and `"dataset_sha256"`.
 
 ### `GET /api/datasets`, `POST /api/datasets?name=<name>`
-The point files the server holds: uploads in `data/uploads/` and any `*.csv` already in the data folder (`--data DIR`, default
-`data`; those are presets). `GET` returns `{ "datasets": [ ... ] }`; each entry has `name`, `source` ("upload" or "preset"),
+The point files the server holds: uploads in `data/uploads/`, and presets: the `*.csv` in the data folder (`--data DIR`, default
+`data`) and in each of its immediate subdirectories other than `uploads` (the prepare scripts write `data/geonames/geonames-2m.csv` and
+`data/nyctaxi/nyctaxi-2m.csv`). A name is the bare file name; files must be in the stored form (`# sqt-grid` line) to be listed. `GET` returns `{ "datasets": [ ... ] }`; each entry has `name`, `source` ("upload" or "preset"),
 `rows`, `distinct`, `duplicates`, `max_n`, `extent` (the longest side of the data's box as a fraction of the domain), `sha256`
 and `bytes` of the stored file, `dim` (2 or 3, the number of columns) and `lo`, `hi` (its bounding box, one number per axis).
 

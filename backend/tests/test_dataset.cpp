@@ -281,6 +281,23 @@ int main() {
     CHECK(find_dataset(d, "preset.csv").source == "preset");
     CHECK(!store_error("preset", big).empty());  // a preset's name is taken too
 
+    {  // a CSV one level down is a preset too (the prepare scripts write data/geonames/, data/nyctaxi/); not uploads
+      fs::create_directories(dir / "sub");
+      fs::copy_file(dir / "uploads" / "mine.csv", dir / "sub" / "deep.csv");
+      fs::create_directories(dir / "sub" / "deeper");
+      fs::copy_file(dir / "uploads" / "mine.csv", dir / "sub" / "deeper" / "tooDeep.csv");
+      auto all = list_datasets(d);
+      bool deep = false, too_deep = false;
+      for (const auto& x : all) {
+        deep = deep || (x.name == "deep.csv" && x.source == "preset");
+        too_deep = too_deep || x.name == "tooDeep.csv";
+      }
+      CHECK(deep && !too_deep);
+      CHECK(find_dataset(d, "deep.csv").source == "preset");
+      CHECK(find_dataset(d, "mine.csv").source == "upload");
+      fs::remove_all(dir / "sub");
+    }
+
     bool threw = false;
     try {
       find_dataset(d, "nope.csv");

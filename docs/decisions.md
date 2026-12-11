@@ -19,6 +19,16 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-10  Presets are listed from the subdirectories of the data directory too
+**Decided:** `list_datasets` (`bench/dataset.cpp`) lists as `source "preset"` the stored-form `*.csv` directly in the data
+directory and in each immediate subdirectory except `uploads/` (which stays `"upload"`). Names stay the bare file names;
+presets are sorted by name, then path.
+**Why:** the prepare scripts and `docker compose run --rm data` write `data/geonames/geonames-2m.csv` and
+`data/nyctaxi/nyctaxi-2m.csv`, but only top-level files were listed, so the prepared sets never appeared as presets (and the
+paper presets of the Compare variants tab could not find them). Moving the files up was rejected: the scripts and docs name
+those paths.
+**Evidence:** `ls data/` shows `geonames/`, `nyctaxi/` and no top-level csv; `test_dataset.cpp` covers the listing.
+
 ## 2026-12-09  `--mode app` asks a csv file for 3 * n rows, as `--mode kd` does
 **Decided:** `run_app` (`bench/app_workload.cpp`) sets the point pool to `3 * n` for csv input too, not only for
 generated distributions. This corrects the entry of 2026-11-23, which said `--mode app` was not affected.

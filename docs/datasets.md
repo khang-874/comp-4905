@@ -84,8 +84,9 @@ projected onto 2D. The server (`bench/dataset.cpp`) refuses a line with another 
 It then writes the stored form to `data/uploads/<name>.csv`: repeated points dropped (counted in the summary), the rows
 in a fixed shuffle (so `n` points means a random subset, as for the files above), the coordinates mapped onto the 2^32
 grid with one scale factor for all axes (the shape of the data is kept; the file's units are lost) and the same first
-line `# sqt-grid 4294967296` as the files above. A `# sqt-grid` line in an upload is ignored; presets in `data/` keep
-their own coordinates. A run needs `n` stored and `n` held-out points, so a file allows at most half its distinct
+line `# sqt-grid 4294967296` as the files above. A `# sqt-grid` line in an upload is ignored; presets keep
+their own coordinates. Presets are the stored-form `*.csv` files directly in `data/` and one level down in its subdirectories
+(`data/geonames/`, `data/nyctaxi/`, where the prepare scripts and `docker compose run --rm data` write them), except `uploads/`. A run needs `n` stored and `n` held-out points, so a file allows at most half its distinct
 points per run. Nothing is downloaded by the page or the server; fetch public data yourself and upload it.
 
 ## The two application workloads (`sqt_bench --mode app`, `backend/bench/app_workload.cpp`)

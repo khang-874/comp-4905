@@ -303,6 +303,13 @@ DatasetReport describe_cached(const fs::path& path) {
   return r;
 }
 
+// By name, then by path, so the order does not depend on the directory iteration.
+void sort_by_name(std::vector<DatasetInfo>& v) {
+  std::sort(v.begin(), v.end(), [](const DatasetInfo& a, const DatasetInfo& b) {
+    return a.name != b.name ? a.name < b.name : a.path < b.path;
+  });
+}
+
 std::vector<DatasetInfo> csv_files(const fs::path& dir, const std::string& source) {
   std::vector<DatasetInfo> out;
   std::error_code ec;
@@ -313,7 +320,7 @@ std::vector<DatasetInfo> csv_files(const fs::path& dir, const std::string& sourc
     } catch (const DatasetError&) {  // not in the stored form: not listed
     }
   }
-  std::sort(out.begin(), out.end(), [](const DatasetInfo& a, const DatasetInfo& b) { return a.name < b.name; });
+  sort_by_name(out);
   return out;
 }
 
@@ -327,7 +334,16 @@ bool name_ok(const std::string& name) {
 
 std::vector<DatasetInfo> list_datasets(const std::string& data_dir) {
   auto all = csv_files(fs::path(data_dir) / "uploads", "upload");
+  // Presets: the *.csv in the data directory and in each immediate subdirectory (the prepare scripts write
+  // data/geonames/ and data/nyctaxi/), but not uploads/.
   auto presets = csv_files(data_dir, "preset");
+  std::error_code ec;
+  for (const auto& e : fs::directory_iterator(data_dir, ec)) {
+    if (!e.is_directory() || e.path().filename() == "uploads" || e.path().filename().string()[0] == '.') continue;
+    auto sub = csv_files(e.path(), "preset");
+    presets.insert(presets.end(), sub.begin(), sub.end());
+  }
+  sort_by_name(presets);
   all.insert(all.end(), presets.begin(), presets.end());
   return all;
 }

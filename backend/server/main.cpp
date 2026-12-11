@@ -417,6 +417,37 @@ json dataset_json(const DatasetInfo& d) {
           {"hi", std::vector<double>(r.hi.begin(), r.hi.begin() + r.dim)}};
 }
 
+// A data set of the user's (an upload or a preset, `body["dataset"]`) instead of generated distributions: checks the
+// request against the file and sets csv, dim, dataset and dataset_sha256 on `base` (which config_from validates: the
+// path comes from the server's own list, never the request). The caller then uses the distribution "csv". Returns the
+// file, or nothing when the request names no data set. Throws BadRequest.
+std::optional<DatasetInfo> apply_dataset(const json& body, RunConfig& base, const std::string& data_dir,
+                                         const std::vector<std::size_t>& ns = {}) {
+  const std::string dataset = body.value("dataset", "");
+  if (dataset.empty()) return std::nullopt;
+  if (body.contains("dists")) throw BadRequest("give either dists or dataset, not both");
+  DatasetInfo file;
+  try {
+    file = find_dataset(data_dir, dataset);
+  } catch (const DatasetError& e) {
+    throw BadRequest(e.what());
+  }
+  for (std::size_t n : ns.empty() ? std::vector<std::size_t>{base.n} : ns)
+    if (n > file.report.max_n)
+      throw BadRequest("this data set allows at most " + std::to_string(file.report.max_n) +
+                       " points per run (it has " + std::to_string(file.report.distinct) +
+                       " distinct points, and a run needs n stored plus n held out)");
+  // The dimension is the file's (its number of columns); a request that says otherwise is a mistake, not a
+  // projection.
+  if (body.contains("dim") && body["dim"].get<int>() != file.report.dim)
+    throw BadRequest("this data set is " + std::to_string(file.report.dim) + "D; a 3D file is never projected onto 2D");
+  base.dim = file.report.dim;
+  base.csv = file.path;
+  base.dataset = file.name;
+  base.dataset_sha256 = file.report.sha256;
+  return file;
+}
+
 // The kd-tree comparison for every distribution and query mode asked for, as a result document.
 json kd_comparison(const json& body, const MachineInfo& machine, const std::string& results_dir,
                    const std::string& data_dir) {
@@ -427,31 +458,7 @@ json kd_comparison(const json& body, const MachineInfo& machine, const std::stri
   auto dists = body.value("dists", std::vector<std::string>{base.dist});
   auto modes = body.value("query_modes", std::vector<std::string>{base.query_mode});
   // A data set of the user's (an upload or a preset) instead of generated distributions.
-  const std::string dataset = body.value("dataset", "");
-  std::optional<DatasetInfo> file;
-  if (!dataset.empty()) {
-    if (body.contains("dists")) throw BadRequest("give either dists or dataset, not both");
-    try {
-      file = find_dataset(data_dir, dataset);
-    } catch (const DatasetError& e) {
-      throw BadRequest(e.what());
-    }
-    if (base.n > file->report.max_n)
-      throw BadRequest("this data set allows at most " + std::to_string(file->report.max_n) +
-                       " points per run (it has " + std::to_string(file->report.distinct) +
-                       " distinct points, and a run needs n stored plus n held out)");
-    // Set on the base config, which config_from validates: the path comes from the server's own list, never the
-    // request. The dimension is the file's (its number of columns); a request that says otherwise is a mistake, not a
-    // projection.
-    if (body.contains("dim") && body["dim"].get<int>() != file->report.dim)
-      throw BadRequest("this data set is " + std::to_string(file->report.dim) +
-                       "D; a 3D file is never projected onto 2D");
-    base.dim = file->report.dim;
-    base.csv = file->path;
-    base.dataset = file->name;
-    base.dataset_sha256 = file->report.sha256;
-    dists = {"csv"};
-  }
+  if (apply_dataset(body, base, data_dir)) dists = {"csv"};
   if (dists.empty() || modes.empty() || dists.size() * modes.size() > 8)
     throw BadRequest("ask for 1 to 8 combinations of distribution and query mode");
   json runs = json::array();
@@ -467,13 +474,15 @@ json kd_comparison(const json& body, const MachineInfo& machine, const std::stri
 
 // A grid of fresh experiments, optionally with hardware counters, the miss breakdown, and the locate cost after
 // updates (the last one is attached to the runs whose operation is locate).
-json sweep(const json& body, const MachineInfo& machine, const std::string& results_dir) {
+json sweep(const json& body, const MachineInfo& machine, const std::string& results_dir,
+           const std::string& data_dir) {
   RunConfig base = config_from(body);
   auto ns = body.value("ns", std::vector<std::size_t>{1000, 10000, 100000});
   auto dists = body.value("dists", std::vector<std::string>{base.dist});
   auto allocs = body.value("allocs", std::vector<std::string>{base.alloc});
   auto variants = body.value("variants", std::vector<std::string>{base.variant});
   auto ops = body.value("ops", std::vector<std::string>{base.op});
+  if (apply_dataset(body, base, data_dir, ns)) dists = {"csv"};
   auto blocks = body.value("Bs", std::vector<std::uint64_t>{64});
   auto sizes = body.value("Ms", std::vector<std::uint64_t>{32768});
   bool hardware = body.value("hardware", false);
@@ -602,7 +611,7 @@ int main(int argc, char** argv) {
              return simulate_session(session, b, machine);
            }));
   srv.Post("/api/sweep",
-           api([&](const json& b, const httplib::Request&) { return sweep(b, machine, opt["results"]); }));
+           api([&](const json& b, const httplib::Request&) { return sweep(b, machine, opt["results"], opt["data"]); }));
   srv.Post("/api/kd", api([&](const json& b, const httplib::Request&) {
              return kd_comparison(b, machine, opt["results"], opt["data"]);
            }));
