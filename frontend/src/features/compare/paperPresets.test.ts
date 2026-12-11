@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planRuns } from "./kdPlan";
-import { figureMatches, figureSet, KD_FIGURES, offered, PAPER_SWEEP_QUICK } from "./paperPresets";
+import { figureMatches, figureSet, KD_FIGURES, offered, PAPER_SWEEP_QUICK, SWEEP_FIGURES } from "./paperPresets";
 
 const fig = (id: string) => KD_FIGURES.find((f) => f.id === id)!;
 const M = 1000000;
@@ -207,5 +207,138 @@ describe("figureMatches", () => {
   it("ignores the depths when the figure has no PCL", () => {
     const g = fig("kdratio");
     expect(figureMatches({ ...g.plan, depths: [8] }, g)).toBe(true);
+  });
+});
+
+describe("sweep figure presets", () => {
+  const sw = (id: string) => SWEEP_FIGURES.find((f) => f.id === id)!;
+  const base = { ops: ["locate"], alloc: "arena", sim_queries: 20000, warmup_frac: 0.2 };
+  const SIM4 = ["baseline", "compact", "compact32", "tower32"];
+  const PAIR = ["baseline", "tower32"];
+  const simReq = {
+    ...base,
+    ns: [100000, M],
+    dists: ["uniform"],
+    query_mode: "uniform",
+    variants: SIM4,
+    seed: 1,
+    group: "uniform",
+  };
+  const plReq = {
+    ...base,
+    ns: [100000],
+    dists: ["uniform"],
+    query_mode: "uniform",
+    variants: PAIR,
+    seed: 1,
+    breakdown: true,
+    group: "uniform",
+  };
+  const hw = (group: string, n: number, seed: number, where: object, query_mode: string) => ({
+    ...base,
+    ns: [n],
+    ...where,
+    query_mode,
+    variants: PAIR,
+    seed,
+    queries: 200000,
+    repeats: 5,
+    hardware: true,
+    group,
+  });
+  const ALL = ["geonames-2m.csv", "nyctaxi-2m.csv", "other.csv"];
+
+  it("has the five presets in order, unique titles, one-sentence captions without LaTeX", () => {
+    expect(SWEEP_FIGURES.map((f) => f.id)).toEqual([
+      "simulated-l1",
+      "simulated-ll",
+      "perlevel-a",
+      "perlevel-b",
+      "hardware",
+    ]);
+    expect(new Set(SWEEP_FIGURES.map((f) => f.title)).size).toBe(5);
+    expect(sw("perlevel-b").title.startsWith("fig. perlevel (b)")).toBe(true);
+    for (const f of SWEEP_FIGURES) {
+      expect(f.caption.endsWith(".")).toBe(true);
+      expect(f.caption.includes("\\")).toBe(false);
+      expect(f.caption.slice(0, -1).includes(". ")).toBe(false);
+    }
+  });
+
+  it.each([
+    [
+      "simulated-l1",
+      "fig:simulated",
+      "simulated",
+      [simReq],
+      { kind: "sizebars", metric: "L1", variants: SIM4, ns: [100000, M] },
+    ],
+    [
+      "simulated-ll",
+      "fig:simulated",
+      "simulated",
+      [simReq],
+      { kind: "sizebars", metric: "last", variants: SIM4, ns: [100000, M] },
+    ],
+    ["perlevel-a", "fig:perlevel", "perlevel", [plReq], { kind: "onelocate", variants: PAIR, n: 100000 }],
+    [
+      "perlevel-b",
+      "fig:perlevel",
+      "perlevel",
+      [plReq],
+      { kind: "perlevel", variants: PAIR, n: 100000, cacheLevel: "L1" },
+    ],
+  ])("pins every setting of %s", (id, figure, runLabel, run, view) => {
+    const f = sw(id as string);
+    expect(f.figure).toBe(figure);
+    expect(f.runLabel).toBe(runLabel);
+    expect(f.requests([])).toEqual({ run, missing: [] });
+    expect(f.view).toEqual(view);
+  });
+
+  it("hardware: four groups, two seeds each, in order, when both data sets are listed", () => {
+    const f = sw("hardware");
+    expect(f.figure).toBe("fig:hardware");
+    expect(f.runLabel).toBe("hardware");
+    const u = { dists: ["uniform"] };
+    const geo = { dataset: "geonames-2m.csv" };
+    const taxi = { dataset: "nyctaxi-2m.csv" };
+    expect(f.requests(ALL)).toEqual({
+      run: [
+        hw("uniform 100k", 100000, 1, u, "uniform"),
+        hw("uniform 100k", 100000, 2, u, "uniform"),
+        hw("uniform 1M", M, 1, u, "uniform"),
+        hw("uniform 1M", M, 2, u, "uniform"),
+        hw("GeoNames 1M", M, 1, geo, "data"),
+        hw("GeoNames 1M", M, 2, geo, "data"),
+        hw("taxi 1M", M, 1, taxi, "data"),
+        hw("taxi 1M", M, 2, taxi, "data"),
+      ],
+      missing: [],
+    });
+    expect(f.view).toEqual({
+      kind: "vsbaseline",
+      variant: "tower32",
+      baseline: "baseline",
+      groups: ["uniform 100k", "uniform 1M", "GeoNames 1M", "taxi 1M"],
+    });
+  });
+
+  it("hardware: leaves out a group whose data set is not listed and names its file", () => {
+    const r = sw("hardware").requests([]);
+    expect(r.run.map((q) => q.group)).toEqual(["uniform 100k", "uniform 100k", "uniform 1M", "uniform 1M"]);
+    expect(r.missing).toEqual(["geonames-2m.csv", "nyctaxi-2m.csv"]);
+    const some = sw("hardware").requests(["nyctaxi-2m.csv"]);
+    expect(some.missing).toEqual(["geonames-2m.csv"]);
+    expect(some.run.length).toBe(6);
+  });
+
+  it("stays within the server's limit of 200 runs per request, and never mixes dataset with dists", () => {
+    for (const f of SWEEP_FIGURES) {
+      for (const q of f.requests(ALL).run) {
+        expect(q.ns.length * q.variants.length * q.ops.length * (q.dists?.length ?? 1)).toBeLessThanOrEqual(200);
+        expect(q.dataset !== undefined && q.dists !== undefined).toBe(false);
+      }
+    }
   });
 });

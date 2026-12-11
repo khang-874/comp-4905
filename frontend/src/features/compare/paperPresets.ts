@@ -235,3 +235,165 @@ export function figureMatches(plan: PlanInput, f: KdFigure): boolean {
     (!g.pcl || sameSet(plan.depths, g.depths))
   );
 }
+
+// Compare variants: one preset per figure of the paper's variant comparison (fig:simulated, fig:perlevel,
+// fig:hardware). Each makes the sweep requests (POST /api/sweep) whose runs the figure is drawn from, and says how the
+// tab shows them (view). Settings: scripts/make_figures.py (docstrings of `simulated`, `perlevel`, `hardware`),
+// scripts/run_step5_hw.sh (seeds 1 and 2, 200,000 operations per repeat, median of 5 repeats) and the findings
+// "Baseline: where the misses of one point location come from", "Compact32 and tower32" and "Step 5, hardware". The
+// field names are the ones the server reads (backend/server/main.cpp, `sweep` and `config_from`; docs/api.md).
+export interface SweepRequest {
+  ns: number[];
+  dists?: string[];
+  dataset?: string; // a name from GET /api/datasets; not together with dists
+  query_mode: "uniform" | "data";
+  variants: string[];
+  ops: string[];
+  alloc: "arena";
+  seed: number;
+  sim_queries: number;
+  warmup_frac: number;
+  queries?: number; // operations per hardware repeat
+  repeats?: number;
+  hardware?: boolean; // also read hardware counters
+  breakdown?: boolean; // also record where the misses come from
+  group: string; // the label the figure gives these runs ("uniform 100k", "GeoNames 1M", ...)
+}
+
+export type SweepFigureView =
+  | { kind: "sizebars"; metric: "L1" | "last"; variants: string[]; ns: number[] }
+  | { kind: "onelocate"; variants: string[]; n: number }
+  | { kind: "perlevel"; variants: string[]; n: number; cacheLevel: "L1" }
+  | { kind: "vsbaseline"; variant: "tower32"; baseline: "baseline"; groups: string[] };
+
+export interface SweepFigure {
+  id: string;
+  figure: string; // the paper's LaTeX label
+  title: string; // the name in the dropdown
+  caption: string; // one sentence
+  runLabel: string; // the runs make the result set "paper <runLabel>"
+  requests(datasets: string[]): { run: SweepRequest[]; missing: string[] }; // datasets: names the server lists
+  view: SweepFigureView;
+}
+
+const SEED = 1;
+const sweepBase = { ops: ["locate"], alloc: "arena" as const, sim_queries: 20000, warmup_frac: 0.2 };
+const SIM_VARIANTS = ["baseline", "compact", "compact32", "tower32"];
+const PAIR = ["baseline", "tower32"];
+const SIM_NS = [100000, M];
+
+const simulatedRequests = (): { run: SweepRequest[]; missing: string[] } => ({
+  run: [
+    {
+      ...sweepBase,
+      ns: SIM_NS,
+      dists: ["uniform"],
+      query_mode: "uniform",
+      variants: SIM_VARIANTS,
+      seed: SEED,
+      group: "uniform",
+    },
+  ],
+  missing: [],
+});
+const perlevelRequests = (): { run: SweepRequest[]; missing: string[] } => ({
+  run: [
+    {
+      ...sweepBase,
+      ns: [100000],
+      dists: ["uniform"],
+      query_mode: "uniform",
+      variants: PAIR,
+      seed: SEED,
+      breakdown: true,
+      group: "uniform",
+    },
+  ],
+  missing: [],
+});
+
+// The four groups of fig:hardware, in the figure's order; the data sets are the prepared files of docs/datasets.md.
+const HW_GROUPS: { group: string; n: number; dataset?: string }[] = [
+  { group: "uniform 100k", n: 100000 },
+  { group: "uniform 1M", n: M },
+  { group: "GeoNames 1M", n: M, dataset: "geonames-2m.csv" },
+  { group: "taxi 1M", n: M, dataset: "nyctaxi-2m.csv" },
+];
+
+export const SWEEP_FIGURES: SweepFigure[] = [
+  {
+    id: "simulated-l1",
+    figure: "fig:simulated",
+    title: "fig. simulated (left): L1 misses",
+    caption: "Simulated L1 misses per locate of four variants at 100,000 and 1,000,000 uniform points.",
+    runLabel: "simulated",
+    requests: simulatedRequests,
+    view: { kind: "sizebars", metric: "L1", variants: SIM_VARIANTS, ns: SIM_NS },
+  },
+  {
+    id: "simulated-ll",
+    figure: "fig:simulated",
+    title: "fig. simulated (right): last-level misses",
+    caption: "Simulated last-level misses per locate of the same four variants and sizes.",
+    runLabel: "simulated",
+    requests: simulatedRequests,
+    view: { kind: "sizebars", metric: "last", variants: SIM_VARIANTS, ns: SIM_NS },
+  },
+  {
+    id: "perlevel-a",
+    figure: "fig:perlevel",
+    title: "fig. perlevel (a): nodes read and blocks touched",
+    caption: "(a) Nodes read and blocks touched by one locate in the baseline and tower32 at 100,000 points.",
+    runLabel: "perlevel",
+    requests: perlevelRequests,
+    view: { kind: "onelocate", variants: PAIR, n: 100000 },
+  },
+  {
+    id: "perlevel-b",
+    figure: "fig:perlevel",
+    title: "fig. perlevel (b): L1 misses per skip level",
+    caption: "(b) L1 misses of a locate on each skip level, baseline and tower32, at 100,000 points.",
+    runLabel: "perlevel",
+    requests: perlevelRequests,
+    view: { kind: "perlevel", variants: PAIR, n: 100000, cacheLevel: "L1" },
+  },
+  {
+    id: "hardware",
+    figure: "fig:hardware",
+    title: "fig. hardware: tower32 against baseline",
+    caption:
+      "Percent fewer simulated and measured L1 misses and less time of tower32 than the baseline, in four groups.",
+    runLabel: "hardware",
+    requests(datasets) {
+      const run: SweepRequest[] = [];
+      const missing: string[] = [];
+      for (const g of HW_GROUPS) {
+        if (g.dataset && !datasets.includes(g.dataset)) {
+          missing.push(g.dataset);
+          continue;
+        }
+        for (const seed of [1, 2]) {
+          run.push({
+            ...sweepBase,
+            ns: [g.n],
+            ...(g.dataset ? { dataset: g.dataset } : { dists: ["uniform"] }),
+            query_mode: g.dataset ? "data" : "uniform",
+            variants: PAIR,
+            seed,
+            queries: 200000,
+            repeats: 5,
+            hardware: true,
+            group: g.group,
+          });
+        }
+      }
+      return { run, missing };
+    },
+    view: {
+      kind: "vsbaseline",
+      variant: "tower32",
+      baseline: "baseline",
+      groups: HW_GROUPS.map((g) => g.group),
+    },
+  },
+];
