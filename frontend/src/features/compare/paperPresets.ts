@@ -1,22 +1,9 @@
-// The settings the report's experiments use: at a quick size for the "Paper settings (quick)" button of the Compare
-// variants tab, and one preset per figure for the Compare with libraries tab. A reader who cloned the repository
-// chooses the paper's settings, then runs them on their own machine. The full sizes of the quick preset (100,000 and
-// 1,000,000 points, two seeds, a quiet machine) are run with the scripts in scripts/; see the report's section 9.3.
-// Plain data and functions, no React.
+// The settings the report's experiments use: one preset per figure, for the Compare with libraries tab (KD_FIGURES) and
+// the Compare variants tab (SWEEP_FIGURES). A reader who cloned the repository chooses the paper's settings, then runs
+// them on their own machine. Plain data and functions, no React.
 
 import type { KdView } from "./kd";
 import type { PlanInput } from "./kdPlan";
-
-// Compare variants: the five variants on the operations of report sections 6.1 and 6.2. Smaller sizes than the paper's
-// (which go to 1,000,000) so that a run takes minutes; the trends between the variants already show at 100,000.
-export const PAPER_SWEEP_QUICK = {
-  dim: 2,
-  sizes: ["10000", "30000", "100000"],
-  variants: ["baseline", "compact", "compact32", "tower32", "tombstone32"],
-  ops: ["locate", "insert", "erase", "range", "nn"],
-  dists: ["uniform", "clustered"],
-  seeds: 1,
-};
 
 // Compare with libraries: one preset per figure of the paper's kd comparison. Each has the runs that make the figure
 // (plan, in the paper's order of sizes, distributions and seeds) and how the tab shows them (view). The settings are the
@@ -397,3 +384,51 @@ export const SWEEP_FIGURES: SweepFigure[] = [
     },
   },
 ];
+
+// The form settings of the Compare variants tab that a figure's requests set (the data sets of the hardware figure
+// have no control on the form, so they do not count).
+export interface SweepSettings {
+  dim: number;
+  sizes: number[];
+  dists: string[];
+  variants: string[];
+  ops: string[];
+  seeds: number; // repetitions: seeds 1..seeds
+}
+
+const union = <T>(lists: T[][]): T[] => [...new Set(lists.flat())];
+
+// What choosing the figure puts on the form.
+export function sweepFigureSettings(f: SweepFigure): SweepSettings {
+  const { run } = f.requests(HW_GROUPS.flatMap((g) => (g.dataset ? [g.dataset] : [])));
+  return {
+    dim: 2,
+    sizes: union(run.map((r) => r.ns)).sort((a, b) => a - b),
+    dists: union(run.map((r) => r.dists ?? [])),
+    variants: union(run.map((r) => r.variants)),
+    ops: union(run.map((r) => r.ops)),
+    seeds: Math.max(...run.map((r) => r.seed)),
+  };
+}
+
+// Whether the form still holds the figure's settings (sets compared, in any order). A form changed by hand no longer
+// does and must not write into the paper set. `available` drops what the server lacks from the figure's side first.
+export function sweepFigureMatches(
+  form: SweepSettings,
+  f: SweepFigure,
+  available?: { dists: string[]; variants: string[]; ops: string[] },
+): boolean {
+  const g = sweepFigureSettings(f);
+  const keep = (w: string[], a?: string[]) => (a ? offered(w, a) : w);
+  return (
+    form.dim === g.dim &&
+    form.seeds === g.seeds &&
+    sameSet(form.sizes, g.sizes) &&
+    sameSet(form.dists, keep(g.dists, available?.dists)) &&
+    sameSet(form.variants, keep(g.variants, available?.variants)) &&
+    sameSet(form.ops, keep(g.ops, available?.ops))
+  );
+}
+
+// The name the runs of a figure make up as one result set.
+export const sweepFigureSet = (f: SweepFigure) => `paper ${f.runLabel}`;

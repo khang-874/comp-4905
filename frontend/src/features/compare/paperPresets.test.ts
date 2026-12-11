@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { planRuns } from "./kdPlan";
-import { figureMatches, figureSet, KD_FIGURES, offered, PAPER_SWEEP_QUICK, SWEEP_FIGURES } from "./paperPresets";
+import {
+  figureMatches,
+  figureSet,
+  KD_FIGURES,
+  offered,
+  SWEEP_FIGURES,
+  sweepFigureMatches,
+  sweepFigureSet,
+  sweepFigureSettings,
+} from "./paperPresets";
 
 const fig = (id: string) => KD_FIGURES.find((f) => f.id === id)!;
 const M = 1000000;
@@ -180,12 +189,6 @@ describe("paper presets", () => {
     const tuples = planRuns(f.plan).map((r) => [r.n, r.dist, r.mode, r.seed, r.leaf, r.depth, r.shortcut, r.dim]);
     expect(tuples).toEqual(e.runs);
   });
-
-  it("stays within the server's limit of 200 runs per sweep", () => {
-    const p = PAPER_SWEEP_QUICK;
-    expect(p.sizes.length * p.variants.length * p.ops.length * p.dists.length).toBeLessThanOrEqual(200);
-    expect(p.ops).toContain("locate"); // the updates measurement needs it
-  });
 });
 
 describe("figureMatches", () => {
@@ -340,5 +343,47 @@ describe("sweep figure presets", () => {
         expect(q.dataset !== undefined && q.dists !== undefined).toBe(false);
       }
     }
+  });
+});
+
+describe("sweep figure settings on the form", () => {
+  const sw = (id: string) => SWEEP_FIGURES.find((f) => f.id === id)!;
+  it("maps each figure to the form's visible settings", () => {
+    expect(sweepFigureSettings(sw("perlevel-b"))).toEqual({
+      dim: 2,
+      sizes: [100000],
+      dists: ["uniform"],
+      variants: ["baseline", "tower32"],
+      ops: ["locate"],
+      seeds: 1,
+    });
+    expect(sweepFigureSettings(sw("simulated-l1")).sizes).toEqual([100000, 1000000]);
+    expect(sweepFigureSettings(sw("simulated-l1")).variants).toEqual(["baseline", "compact", "compact32", "tower32"]);
+    const h = sweepFigureSettings(sw("hardware"));
+    expect(h.seeds).toBe(2);
+    expect(h.dists).toEqual(["uniform"]);
+  });
+  it("names the result set paper <runLabel>", () => {
+    expect(sweepFigureSet(sw("perlevel-a"))).toBe("paper perlevel");
+  });
+  it("matches its own settings in any order, and fails when one differs", () => {
+    const f = sw("simulated-l1");
+    const s = sweepFigureSettings(f);
+    expect(sweepFigureMatches(s, f)).toBe(true);
+    expect(sweepFigureMatches({ ...s, sizes: [...s.sizes].reverse(), variants: [...s.variants].reverse() }, f)).toBe(
+      true,
+    );
+    expect(sweepFigureMatches({ ...s, sizes: [2000] }, f)).toBe(false);
+    expect(sweepFigureMatches({ ...s, variants: ["baseline"] }, f)).toBe(false);
+    expect(sweepFigureMatches({ ...s, ops: ["locate", "nn"] }, f)).toBe(false);
+    expect(sweepFigureMatches({ ...s, dists: ["clustered"] }, f)).toBe(false);
+    expect(sweepFigureMatches({ ...s, seeds: 2 }, f)).toBe(false);
+    expect(sweepFigureMatches({ ...s, dim: 3 }, f)).toBe(false);
+  });
+  it("leaves out what the server lacks on the figure's side", () => {
+    const f = sw("simulated-l1");
+    const s = sweepFigureSettings(f);
+    const avail = { dists: ["uniform"], variants: ["baseline", "tower32"], ops: ["locate"] };
+    expect(sweepFigureMatches({ ...s, variants: ["baseline", "tower32"] }, f, avail)).toBe(true);
   });
 });

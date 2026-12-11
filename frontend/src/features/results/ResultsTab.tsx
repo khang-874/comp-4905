@@ -12,7 +12,7 @@ import { BreakdownPanel } from "@/features/compare/BreakdownPanel";
 import { OneLocatePanel } from "@/features/compare/OneLocatePanel";
 import { SizeBarsPanel } from "@/features/compare/SizeBarsPanel";
 import { VsBaselinePanel } from "@/features/compare/VsBaselinePanel";
-import type { SweepFigureView } from "@/features/compare/paperPresets";
+import type { SweepFigure, SweepFigureView } from "@/features/compare/paperPresets";
 import { ChurnPanel } from "@/features/compare/ChurnPanel";
 import { MixedPanel } from "@/features/compare/MixedPanel";
 import { useOneSize } from "@/features/compare/useOneSize";
@@ -61,7 +61,7 @@ export function ResultsTab({ active }: { active: boolean }) {
     setFigureView(null);
     setView(v);
   };
-  // The one entry point for Task 5: select the view of a figure with its parameters.
+  // Select the view of a figure with its parameters.
   const showFigure = (f: SweepFigureView) => {
     setFigureView(f);
     setLines(f.kind === "perlevel");
@@ -76,7 +76,15 @@ export function ResultsTab({ active }: { active: boolean }) {
       }[f.kind],
     );
   };
-  void showFigure; // used by the figure picker (Task 5)
+  // A preset run shows only its own result set (sets of other machines or runs would mix into the same bars), with no
+  // setting filters, and the figure's view.
+  const showSet = (set: string, figure: SweepFigure) => {
+    setAll(false);
+    const i = useResults.getState().sources.findIndex((s) => s.name === set);
+    if (i >= 0) toggle(i, true);
+    setExcluded(NOTHING_EXCLUDED);
+    showFigure(figure.view);
+  };
   const fv = <K extends SweepFigureView["kind"]>(k: K) =>
     figureView?.kind === k ? (figureView as Extract<SweepFigureView, { kind: K }>) : undefined;
 
@@ -92,7 +100,7 @@ export function ResultsTab({ active }: { active: boolean }) {
   return (
     <div className="flex h-full min-h-0 gap-2">
       <ControlsCard>
-        <SweepForm machine={machine} onResult={add} />
+        <SweepForm machine={machine} onResult={add} onShow={showSet} sets={sources.map((s) => s.name)} />
       </ControlsCard>
       <Panel className="min-h-0 min-w-0 flex-1">
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-2.5 pb-2.5">

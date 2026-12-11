@@ -683,3 +683,22 @@ Each result file records the caches it simulated (`machine.caches`), so every re
 **Not taken.** A fixed "laptop (paper)" hierarchy sent by the presets, which would give the paper's numbers on any
 machine.
 **Revisit if:** the report needs the paper's exact simulated numbers from a reader's machine.
+
+## 2026-12-10: three new views in Compare variants for the paper's variant figures
+
+**What.** Compare variants gains "At each size, as bars" (fig:simulated), "One operation: nodes read and blocks
+touched" (fig:perlevel (a)), "Against the baseline, percent less" (fig:hardware), and the per-skip-level breakdown can
+be drawn as one line per variant (fig:perlevel (b)). The numbers come from `frontend/src/features/compare/figures.ts`.
+Each view reads only locate runs of the shown result sets; the means are over seeds; "last level" is the last level of
+each run's own machine model. In "percent less", a value that is missing or null in any run on either side is n/a,
+drawn as no bar and named in a note, never 0 and never 100. The breakdown's misses are read as stored: the server
+already divides them by the counted operations (`bench/experiment.cpp`, `per_op`), so the plan's "divide by
+`breakdown.ops`" was dropped. A preset run shows only its own result set and selects its view with the figure's
+parameters; a view picked by hand offers what the shown data has.
+**Why.** The existing views (lines over n, one size's table, breakdown bars) cannot draw these figures as the paper
+does, and a figure must not mix result sets (spec, "What counts as a match").
+**Evidence.** `figures.test.ts`: hand-made breakdowns give baseline 36.4 nodes / 36.4 blocks and tower32 27.8 / 18.5.
+The `perlevel` preset's request on the PC (i5-10500, L1 32 KiB 8-way), 2026-12-10: nodes 36.4 / 27.8 and blocks
+36.4 / 18.5 per locate, exactly the paper's; 82.2 accesses per locate as in findings; L1 misses 22.14 (baseline) and
+9.83 (tower32) against the paper's 20.75 and 9.10, the difference expected from the PC's smaller L1 (previous entry).
+**Not taken.** Separate tabs or charts only for presets (the views work on any loaded sweep).

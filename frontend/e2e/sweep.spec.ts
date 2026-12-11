@@ -2,27 +2,31 @@ import { expect, test } from "@playwright/test";
 
 // The Compare variants tab's run form: three steps, the paper's settings, the estimate, and a small named sweep.
 
-test("the sweep form shows its steps, fills in the paper's settings and runs a named sweep", async ({ page }) => {
+test("the sweep form shows its steps, fills in a figure's settings and runs a named sweep", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("tab", { name: "Compare variants" }).click();
   for (const title of ["Data", "Trees", "Run"]) await expect(page.getByRole("heading", { name: title })).toBeVisible();
 
-  await page.getByRole("button", { name: "Paper settings (quick)" }).click();
-  await expect(page.getByText(/150 runs, about \d+ min on the server/)).toBeVisible();
+  // Choose a figure: the form shows its settings and names the run.
+  await page.getByRole("combobox").first().click();
+  await page.getByRole("option", { name: /^fig\. perlevel \(b\)/ }).click();
+  const pressed = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(pressed("100k")).toHaveAttribute("aria-pressed", "true");
+  await expect(pressed("baseline")).toHaveAttribute("aria-pressed", "true");
+  await expect(pressed("tower32")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Name of the sweep")).toHaveValue("paper perlevel");
   await page.screenshot({ path: "test-results/sweep-form-paper.png" });
 
-  // Small: 1,000 points, the baseline, locate, uniform.
-  for (const size of ["10k", "30k", "100k"]) await page.getByRole("button", { name: size, exact: true }).click();
-  await page.getByRole("button", { name: "1k", exact: true }).click();
-  for (const v of ["compact", "compact32", "tower32", "tombstone32"])
-    await page.getByRole("button", { name: v, exact: true }).click();
-  for (const op of ["insert", "erase", "range", "nn"]) await page.getByRole("button", { name: op, exact: true }).click();
-  await page.getByRole("button", { name: "clustered", exact: true }).click();
-  await expect(page.getByText(/^1 run, about \d+ s on the server/)).toBeVisible();
+  // To stay short: 1,000 points instead of 100,000. The form no longer is the figure's, so the figure and its name go.
+  await pressed("100k").click();
+  await pressed("1k").click();
+  await expect(page.getByLabel("Name of the sweep")).toHaveValue("");
+  await expect(page.getByText(/^2 runs, about \d+ s on the server/)).toBeVisible();
 
   await page.getByLabel("Name of the sweep").fill("e2e sweep");
   await page.getByRole("button", { name: "Run sweep" }).click();
   await expect(page.getByRole("button", { name: "Run sweep" })).toBeEnabled({ timeout: 90_000 });
+  await expect(page.locator("svg.recharts-surface").first()).toBeVisible();
   await page.getByRole("button", { name: /Result sets/ }).click();
   await expect(page.getByText("e2e sweep (not saved)")).toBeVisible();
   await page.keyboard.press("Escape");

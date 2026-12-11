@@ -79,17 +79,17 @@ names the server lists (`GET /api/datasets`, `source: "preset"`) and matches on 
   `dist = "csv"` on that file (`n` at most the file's `max_n`; `dataset` with `dists` → 400; `dim` that differs → 400),
   and each run's `config` has `dist: "csv"`, `dataset`, `dataset_sha256` — exactly as `/api/kd` documents.
 
-- [ ] **Step 1:** Extract `apply_dataset(const json& body, RunConfig& base, const std::string& data_dir) ->
+- [x] **Step 1:** Extract `apply_dataset(const json& body, RunConfig& base, const std::string& data_dir) ->
   std::optional<DatasetInfo>` (name yours) from `kd_compare`, unchanged in behaviour; `kd_compare` calls it; `sweep`
   calls it and, when it returns a file, uses `dists = {"csv"}` and checks every `n` against `max_n`.
-- [ ] **Step 2:** `cmake --build build -j8` — compiles. `cd build && ctest` — all pass, including `trace_fingerprint`
+- [x] **Step 2:** `cmake --build build -j8` — compiles. `cd build && ctest` — all pass, including `trace_fingerprint`
   (no traced access may move).
-- [ ] **Step 3:** Check by hand against a server on a free port (`build/sqt_server --host 127.0.0.1 --port 18082
+- [x] **Step 3:** Check by hand against a server on a free port (`build/sqt_server --host 127.0.0.1 --port 18082
   --static frontend/dist --results <scratch dir> --data <scratch dir>`): upload a small 2D csv (`POST
   /api/datasets?name=t`), then `POST /api/sweep` with `{"dataset":"t.csv","ns":[1000],"variants":["baseline"],
   "ops":["locate"],"alloc":"arena"}` → 200, `runs[0].config.dist == "csv"`; with `"dists":["uniform"]` added → 400; with
   `ns` above `max_n` → 400. Stop that server (by its PID only). Paste the outputs in the report.
-- [ ] **Step 4:** `docs/api.md` and, if needed, `client.ts`. Commit.
+- [x] **Step 4:** `docs/api.md` and, if needed, `client.ts`. Commit.
 
 ### Task 2: The sweep figure presets
 
@@ -118,13 +118,13 @@ names the server lists (`GET /api/datasets`, `source: "preset"`) and matches on 
   `requests` returns one request per (group, seed) in the table's order; for `hardware`, a group whose data set the
   server does not list is left out and named in `missing`.
 
-- [ ] **Step 1: Failing tests** in `paperPresets.test.ts`, one per preset, with the table's values written literally:
+- [x] **Step 1: Failing tests** in `paperPresets.test.ts`, one per preset, with the table's values written literally:
   every field of every request (`toEqual` on the full list), `view` (`toEqual`), `figure`, `runLabel`; titles unique,
   captions one sentence without LaTeX. For `hardware`: with both data sets listed → 8 requests in order (uniform 100k
   seeds 1, 2; uniform 1M seeds 1, 2; GeoNames 1M seeds 1, 2; taxi 1M seeds 1, 2), `queries` 200000, `repeats` 5; with
   none listed → 4 requests and `missing` `["geonames-2m.csv", "nyctaxi-2m.csv"]`. Every request stays within the server's
   200-run limit.
-- [ ] **Step 2:** Run — FAIL. **Step 3:** Implement. **Step 4:** `npm run check` — PASS. **Step 5:** Commit.
+- [x] **Step 2:** Run — FAIL. **Step 3:** Implement. **Step 4:** `npm run check` — PASS. **Step 5:** Commit.
 
 ### Task 3: Pure functions for the three new views
 
@@ -152,12 +152,12 @@ names the server lists (`GET /api/datasets`, `source: "preset"`) and matches on 
   `100 * (1 - variant / baseline)` of the means over seeds; a missing or null counter gives `undefined` (never 0, never
   100). "last" is the last level of the run's machine model.
 
-- [ ] **Step 1: Failing tests:** each function on small hand-made runs; `vsBaseline` with `L1d-load-misses` null →
+- [x] **Step 1: Failing tests:** each function on small hand-made runs; `vsBaseline` with `L1d-load-misses` null →
   `hwL1` undefined while `simL1` and `time` are numbers; `oneLocate` on a run without `distinct_nodes` → fields
   undefined; `sizeBars` averages two seeds; `perLevelLines` divides the skip level's misses by `breakdown.ops`.
   Cross-check against the paper: build runs whose breakdown gives baseline 36.4 nodes / 36.4 blocks and tower32 27.8 /
   18.5 and assert those come out.
-- [ ] **Step 2–5:** FAIL, implement, `npm run check` PASS, commit.
+- [x] **Step 2–5:** FAIL, implement, `npm run check` PASS, commit.
 
 ### Task 4: The views in the Compare variants tab
 
@@ -175,9 +175,9 @@ names the server lists (`GET /api/datasets`, `source: "preset"`) and matches on 
 - Produces: views reachable from the view dropdown with keys `view:sizebars`, `view:onelocate`, `view:vsbaseline`; the
   breakdown view takes `lines?: boolean`.
 
-- [ ] **Step 1:** Each view draws from `visible` sources only; each shows a `Note` when it has nothing to draw
+- [x] **Step 1:** Each view draws from `visible` sources only; each shows a `Note` when it has nothing to draw
   (no breakdown in these files, no hardware counters, no run at this size).
-- [ ] **Step 2:** `npm run check` — PASS. Commit.
+- [x] **Step 2:** `npm run check` — PASS. Commit.
 
 ### Task 5: "Reproduce a figure" in the sweep form
 
@@ -191,18 +191,18 @@ names the server lists (`GET /api/datasets`, `source: "preset"`) and matches on 
   result set named `set` (hides the others with the results store's `setAll`/`toggle`), clears `excluded`, and selects
   the figure's view with its parameters.
 
-- [ ] **Step 1:** At the top of the form, aligned with the steps like the kd runner (`pl-7`, divider below): a
+- [x] **Step 1:** At the top of the form, aligned with the steps like the kd runner (`pl-7`, divider below): a
   "Reproduce a figure" `Choice` ("none" first, then `SWEEP_FIGURES` by title), the caption as a `Note`, and the
   `missing` data sets with the fetch command (`docker compose run --rm data geonames|nyctaxi`, `docs/datasets.md`).
   Choosing a figure fills the form's visible settings where they map (sizes, variants, operations, distributions,
   seeds) and names the run `paper <runLabel>`; a "Show the last run" button when that set is loaded. Changing a setting
   by hand clears the figure (and the name, if it is still the figure's), as in the kd runner.
-- [ ] **Step 2:** With a figure chosen, "Run sweep" sends the figure's `requests(...)` one by one (not the form's
+- [x] **Step 2:** With a figure chosen, "Run sweep" sends the figure's `requests(...)` one by one (not the form's
   generic plan), each labelled `paper <runLabel> seed <k>`, merges them into one result set as today, and calls `onShow`
   after each finished request, so a run stopped half-way shows what finished.
-- [ ] **Step 3:** Remove the "Paper settings (quick)" button and `PAPER_SWEEP_QUICK` (decision 2026-12-10: a check at
+- [x] **Step 3:** Remove the "Paper settings (quick)" button and `PAPER_SWEEP_QUICK` (decision 2026-12-10: a check at
   other sizes is not a check of the paper).
-- [ ] **Step 4:** `npm run check` — PASS. Commit.
+- [x] **Step 4:** `npm run check` — PASS. Commit.
 
 ### Task 6: Browser test and docs
 
@@ -212,8 +212,8 @@ names the server lists (`GET /api/datasets`, `source: "preset"`) and matches on 
   the size to 2k (the figure clears), run, and expect the sweep's chart)
 - Modify: `docs/plan.md` (Part 2 done; Part 3 next)
 
-- [ ] **Step 1:** `npx playwright test e2e/sweep.spec.ts` — PASS; screenshot to `test-results/`.
-- [ ] **Step 2:** `docs/plan.md`. Commit.
+- [x] **Step 1:** `npx playwright test e2e/sweep.spec.ts` — PASS; screenshot to `test-results/`.
+- [x] **Step 2:** `docs/plan.md`. Commit.
 
 ### After the plan (main session)
 
@@ -223,10 +223,8 @@ these must match at the printed precision). Report to the owner; write the decis
 
 ## Notes for whoever continues
 
-- **Status (2026-12-10):** plan written and committed, not started; to be continued on the PC. No subagent was
-  dispatched.
-- **Check before Task 4:** the server lists presets only from `*.csv` directly in its data directory (`csv_files` in
-  `backend/bench/dataset.cpp`, not recursive), while the prepare scripts write `data/geonames/geonames-2m.csv` and
-  `data/nyctaxi/nyctaxi-2m.csv`. Find out how the server is pointed at them (`--data`, a link, or a copy;
-  `docs/datasets.md`, `docs/docker.md`) before the "missing" message names a fix.
+- **Status (2026-12-10):** Tasks 1-6 done and the frontend checks and browser tests pass. The "Check before Task 4"
+  note is resolved: the server now lists presets one subdirectory deep (decision 2026-12-10), so
+  `data/geonames/geonames-2m.csv` and `data/nyctaxi/nyctaxi-2m.csv` are found by bare name. Left for the main session:
+  the "After the plan" run of the `perlevel` preset and the decisions entry.
 - On the PC, `make build` works; the `cmake --build build` advice in the constraints is only for the laptop sandbox.

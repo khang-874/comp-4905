@@ -9,7 +9,9 @@ interface ResultsState {
   loading: boolean;
   loaded: boolean;
   load(): Promise<void>;
-  add(doc: ResultDoc): void;
+  // Adds a set and returns its name. With `replace` (the name of a set added before) that set's doc is replaced in place,
+  // so a run that grows request by request stays one set.
+  add(doc: ResultDoc, replace?: string): string;
   toggle(index: number, shown: boolean): void;
   setAll(shown: boolean): void;
 }
@@ -35,10 +37,14 @@ export const useResults = create<ResultsState>((set, get) => ({
       set({ loading: false });
     }
   },
-  add(doc) {
-    set((st) => ({
-      sources: [{ name: doc.file ?? unsavedName(doc.label, st.sources), doc, shown: true }, ...st.sources],
-    }));
+  add(doc, replace) {
+    if (replace && get().sources.some((s) => s.name === replace)) {
+      set((st) => ({ sources: st.sources.map((s) => (s.name === replace ? { ...s, doc, shown: true } : s)) }));
+      return replace;
+    }
+    const name = doc.file ?? unsavedName(doc.label, get().sources);
+    set((st) => ({ sources: [{ name, doc, shown: true }, ...st.sources] }));
+    return name;
   },
   toggle(index, shown) {
     set((st) => ({ sources: st.sources.map((s, j) => (j === index ? { ...s, shown } : s)) }));
