@@ -36,8 +36,8 @@ original text is in git history (`git log -- docs/plan.md`). Findings stay in `d
    query on a 2^32 grid (section 6.4 of the report suggests not, on uniform data), and whether a range query's answer
    depends on the seed (it should not).
 6. **Paper figures, parts 2 and 3** (spec `docs/superpowers/specs/2026-12-10-paper-figure-presets-design.md`): presets
-   for fig:simulated, fig:perlevel and fig:hardware in Compare variants, with a fixed "laptop (paper)" cache model in
-   `/api/sweep`; then server modes `app` and `profile` for fig:kdqueries and fig:profile.
+   for fig:simulated, fig:perlevel and fig:hardware in Compare variants, simulated on the caches of the machine that
+   runs them (decisions 2026-12-10); then server modes `app` and `profile` for fig:kdqueries and fig:profile.
 7. **Not done, by choice:** hardware counters and applications in 3D; 3D in the Quadtree tab's session; `perf mem`;
    vendor events through libpfm. A van Emde Boas or B-skip variant is not planned (decisions 2026-11-30).
 

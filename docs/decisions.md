@@ -649,7 +649,8 @@ paper. In the kd view, runs that differ in the whole-cell shortcut are separate 
 over seeds is used only for fig:updates (a), as the paper does; the shortcut preset runs without PCL (not in the
 figure; 6 times the time at 1,000,000 clustered points). Preset runs stay in the page and are not saved to `results/`.
 Simulated figures must match the paper exactly at its printed precision (0.01 allowed on L2, which the paper does
-not show); timing and counter figures must match in shape and ratios.
+not show) on a machine with the laptop's caches, and in shape elsewhere (see the next entry); timing and counter
+figures must match in shape and ratios.
 **Why.** The figures are drawn from numbers copied by hand into `docs/findings.md`; the owner wants a second,
 independent check that reruns them. A separate "Paper" tab was rejected: it would duplicate the interactive charts.
 Redrawing from the committed files only was rejected: it cannot catch a stale file or changed code.
@@ -658,3 +659,17 @@ Redrawing from the committed files only was rejected: it cannot catch a stale fi
 `frontend/src/features/compare/paperPresets.ts` and its test. Simulated reruns on the laptop, 2026-12-10, gave the
 paper's L1 / last-level misses for baseline and tower32 at 100,000 and 1,000,000 points every time.
 **Not taken.** Showing the paper's own numbers next to the rerun (the owner compares by reading).
+
+## 2026-12-10: simulated figures are simulated on the caches of the machine that reruns them
+
+**What.** The presets for fig:simulated and fig:perlevel use the "machine" cache model of the computer that runs the
+server, as every sweep does. No fixed "laptop (paper)" model is added to `/api/sweep`.
+**Why.** The paper's simulated figures used the laptop's caches (L1 48 KiB 12-way, L2 512 KiB 8-way, L3 4 MiB 16-way,
+64-byte lines). A reader on another machine (the PC: L1 32 KiB 8-way, L2 256 KiB 4-way, L3 12 MiB) then gets other
+miss counts with the same shape, and that difference is worth showing and explaining in the report rather than hiding.
+Each result file records the caches it simulated (`machine.caches`), so every rerun says which model it used.
+**Evidence.** On the laptop, `sqt_bench --mode sim --alloc arena --variant baseline,tower32 --op locate --dist uniform
+--seed 1` gave the paper's L1 / last-level misses at 100,000 and 1,000,000 points on every rerun (L2 moved by 0.01).
+**Not taken.** A fixed "laptop (paper)" hierarchy sent by the presets, which would give the paper's numbers on any
+machine.
+**Revisit if:** the report needs the paper's exact simulated numbers from a reader's machine.

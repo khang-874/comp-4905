@@ -13,8 +13,8 @@ arranged like the paper's figure. The owner (and any reader of the repository) c
 
 ## What counts as a match
 
-- Simulated figures: **exactly the paper's numbers at the precision the paper prints**, given the same cache model
-  (see "Decided with the owner"). The one allowed difference is 0.01 in a level the paper does not show (L2), which
+- Simulated figures: **exactly the paper's numbers at the precision the paper prints** on a machine with the laptop's
+  caches; on other caches the same shape (see "Decided with the owner"). The one allowed difference is 0.01 in a level the paper does not show (L2), which
   moves with where the arena lands in memory. Evidence, 2026-12-10 on the laptop, `sqt_bench --mode sim --alloc arena
   --variant baseline,tower32 --op locate --dist uniform --seed 1`: three runs at 100,000 and two at 1,000,000 gave L1 /
   last level 20.75 / 4.79, 9.10 / 1.74, 29.21 / 13.28, 13.16 / 5.41 every time (the paper's values); L2 moved by 0.01
@@ -166,13 +166,11 @@ box 0.1   uniform    ...
 
 ## Decided with the owner
 
-- **Cache model of the simulated figures: a fixed "laptop (paper)" model.** `fig:simulated` and `fig:perlevel` were run
-  on the laptop (host `archlinux`) with its "machine" model: L1 48 KiB 12-way, L2 512 KiB 8-way, L3 4 MiB 16-way, 64-byte
-  lines. On another machine (the PC: L1 32 KiB 8-way, L2 256 KiB 4-way, L3 12 MiB 16-way) the server would simulate its
-  own caches. `/api/sweep` gains an optional `hierarchy` (the levels, as `/api/simulate` already accepts) and the
-  presets of Part 2 send the laptop's levels, so the figures come out alike on any machine. The set-associative model
-  depends on the arena's addresses (`scripts/sim_check.py`), so expect small differences, not exact equality. This is a
-  backend change in Part 2: `docs/api.md`, `client.ts`, an entry in `docs/decisions.md`.
+- **Cache model of the simulated figures: the machine's own** (changed on 2026-12-10, after Part 1; first decided as a
+  fixed "laptop (paper)" model). `fig:simulated` and `fig:perlevel` were run on the laptop (host `archlinux`): L1 48 KiB
+  12-way, L2 512 KiB 8-way, L3 4 MiB 16-way, 64-byte lines. A rerun simulates the caches of the machine that runs the
+  server, as every sweep does; on another machine (the PC: L1 32 KiB 8-way, L2 256 KiB 4-way, L3 12 MiB 16-way) the
+  numbers differ, and the report explains why. No backend change for this in Part 2.
 - **Preset runs stay in the page**, as the kd runner's runs do today; they are not written to `results/`, so a click
   never needs a row in `docs/results-index.md`.
 
