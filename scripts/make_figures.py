@@ -22,11 +22,12 @@ COLW = 3.4  # IEEE column width, inches
 
 
 def shortcut():
-    """findings 'Separating the whole-cell shortcut from the layout': median ns per box query, side 0.1."""
+    """findings 'Separating the whole-cell shortcut from the layout': median ns per box query, side 0.1, exact queries
+    (rows `exact` and `eps 0.0`), mean of seeds 1 and 2 (files 'step2 kd shortcut-on/off data seed 1, 2')."""
     labels = ["uniform\n100k", "clustered\n100k", "uniform\n1M", "clustered\n1M"]
-    kd = [7896, 45851, 140370, 1229827]
-    off = [11070, 71981, 148577, 1270993]
-    on = [6907, 7523, 30423, 40299]
+    kd = [7910, 45905, 140465, 1230960]
+    off = [12553, 67570, 140874, 1149265]
+    on = [9572, 12178, 48387, 67323]
     fig, ax = plt.subplots(figsize=(COLW, 2.1))
     w = 0.26
     for k, (name, vals, c) in enumerate([("kd-tree", kd, COL["kd"]), ("tower32, shortcut off", off, COL["off"]),
@@ -223,7 +224,7 @@ def kdratio():
     """Median ns per box query of nanoflann and of the quadtree (shortcut on), 1,000,000 points, queries at stored
     points, mean of two seeds, the occupied-cell rule: files 'rerun step2 kd shortcut-on data seed 1' and 'seed 2'
     (khang-tran-pc-2026-11-22T20-46-06 and T20-52-26); findings 'Large boxes on clustered points'. The ratios are
-    0.43, 0.04, 0.31 (clustered) and 1.19, 0.35, 0.92 (uniform)."""
+    0.43, 0.045, 0.31 (clustered) and 1.19, 0.35, 0.92 (uniform)."""
     labels = ["side 0.01\nuniform", "side 0.01\nclustered", "side 0.1\nuniform", "side 0.1\nclustered",
               "thin box\nuniform", "thin box\nclustered"]
     kd = [3388, 73857, 140547, 1228072, 157814, 404241]

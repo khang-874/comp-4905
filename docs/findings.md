@@ -955,22 +955,29 @@ points at 100,000 and 1,000,000, query points taken from the data. Command: `scr
 `PIN=2`). Files: `step2 kd *`, `step2 walk *`, `step2 sim *`. The simulated misses always count the walk (a traced tree
 has no shortcut), so on versus off is a wall-time contrast here, not a miss contrast.
 
-Median ns per box query, square boxes of side 0.1 (large results) and 0.01:
+Median ns per exact box query (the quadtree's `eps 0.0` rows, the kd-tree's `exact` rows), square boxes of side 0.1
+(large results) and 0.01, mean of seeds 1 and 2 (the kd-tree column: of the shortcut-off and shortcut-on runs):
 
 | n | distribution | side | kd-tree | tower32 shortcut off | tower32 shortcut on |
 |---|---|---|---|---|---|
-| 100,000 | uniform | 0.1 | 7,896 | 11,070 | 6,907 |
-| | clustered | 0.1 | 45,851 | 71,981 | 7,523 |
-| 1,000,000 | uniform | 0.1 | 140,370 | 148,577 | 30,423 |
-| | clustered | 0.1 | 1,229,827 | 1,270,993 | 40,299 |
-| 100,000 | uniform | 0.01 | 647 | 868 | 888 |
-| 1,000,000 | clustered | 0.01 | 73,705 | 75,458 | 46,977 |
+| 100,000 | uniform | 0.1 | 7,910 | 12,553 | 9,572 |
+| | clustered | 0.1 | 45,905 | 67,570 | 12,178 |
+| 1,000,000 | uniform | 0.1 | 140,465 | 140,874 | 48,387 |
+| | clustered | 0.1 | 1,230,960 | 1,149,265 | 67,323 |
+| 100,000 | uniform | 0.01 | 649 | 890 | 911 |
+| 1,000,000 | clustered | 0.01 | 73,682 | 72,775 | 52,475 |
 
-- With the shortcut off, the quadtree is level with the kd-tree on large boxes at 1,000,000 points (1.0 to 1.06 times
-  its time) and 1.4 to 1.6 times *slower* at 100,000. With it on, it is 1.1 to 30 times faster. **The large-range win
+- With the shortcut off, the quadtree is level with the kd-tree on large boxes at 1,000,000 points (0.93 to 1.00 times
+  its time) and 1.5 to 1.6 times *slower* at 100,000. With it on, it is 2.9 to 18 times faster, except on uniform
+  points at 100,000, where it is still 1.2 times slower (9,572 against 7,910 ns). **The large-range win
   is the shortcut, not the layout**: a kd-tree that answered a whole subtree from a sorted array could do the same.
-- Small boxes: no effect (0.01 side, uniform: 868 against 888 ns), except clustered 1,000,000 where it helps (75 to 47
+- Small boxes: no effect (0.01 side, uniform: 890 against 911 ns), except clustered 1,000,000 where it helps (73 to 52
   microseconds).
+- **Corrected 2026-12-14.** The first version of this table mixed seeds (shortcut off from seed 1, on from seed 2, the
+  kd-tree the mean of the two) and averaged the quadtree's exact query with its eps 0.1 approximate one, which returns
+  more points (1,141 against 951 per query at 100,000 uniform points) and is about twice as fast. The table and fig:shortcut
+  now use exact queries only, both seeds; the claim "1.1 to 30 times faster" became "2.9 to 18 times, except uniform
+  100,000".
 
 **Does not show.** No hardware counters, so we cannot say how much of the remaining gap is cache and how much branches.
 The shortcut is only built for D = 2 and untraced trees. Two seeds; the `uniform` query mode and the `walk` per-result
@@ -1077,7 +1084,7 @@ Nanoseconds per call, mean over n erase + insert pairs (the rebuild time is insi
   once a rebuild has happened. *Large boxes* (side 0.1, listing) after n pairs: 28,001 ns (never) against 17,071
   (tower32) at 100,000 points and 625,217 against 403,903 at 1,000,000, 1.5 to 1.6 times slower; the other thresholds
   give 10,783 to 17,843 and 48,947 to 294,990 depending on where in the rebuild cycle the measurement falls. For
-  reference, the same box on a fresh tree is 6,907 and 30,423 ns (section on the shortcut): updates cost tower32 its
+  reference, the same box on a fresh tree is 9,572 and 48,387 ns (section on the shortcut): updates cost tower32 its
   shortcut too, and dead leaves add to that.
 
 **What it means.** The tombstone buys a cheaper erase and costs a bigger tree and slower large boxes; it does not make
@@ -1218,7 +1225,7 @@ points, shortcut on, mean of 2 seeds (PC, old rule to new rule):
 | box | clustered | uniform |
 |---|---|---|
 | side 0.01, aspect 1 | 0.71 to **0.43** | 1.19 to 1.19 |
-| side 0.1, aspect 1 | 0.05 to 0.04 | 0.34 to 0.35 |
+| side 0.1, aspect 1 | 0.055 to 0.045 | 0.34 to 0.35 |
 | side 0.1, aspect 100 | 0.48 to **0.31** | 0.92 to 0.92 |
 
 **The five distributions on the PC, new rule** (same ratio, 1,000,000 points, 2 seeds): side 0.01 aspect 1 / side 0.1

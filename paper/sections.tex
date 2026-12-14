@@ -556,13 +556,13 @@ In the first comparison with nanoflann the quadtree was 2 to 3 times slower on l
 
 \textbf{Skipping the subtree.} A subtree is one run of the Morton order, found with two binary searches (Section~\ref{sec:shortcut}). On a clustered box of side 0.1 the quadtree takes 0.25 of the kd-tree's time, down from 2.18, and 0.06 on the nested set. Small boxes do not change.
 
-\textbf{Layout or shortcut?} The shortcut. With it off the quadtree is level with the kd-tree on large boxes at 1,000,000 points and 1.4 to 1.6 times slower at 100,000; with it on it is 1.1 to 30 times faster (Fig.~\ref{fig:shortcut}). The win is also a statement about nanoflann's box search, which tests every point of every bucket it reaches and has no step for a bucket wholly inside. A kd-tree that stored its points in tree order could do the same, and we did not build one. The simulated misses never include the shortcut, because a traced tree walks.
+\textbf{Layout or shortcut?} The shortcut. With it off the quadtree is level with the kd-tree on large boxes at 1,000,000 points and 1.5 to 1.6 times slower at 100,000; with it on it is 2.9 to 18 times faster, except on uniform points at 100,000, where it is still 1.2 times slower (Fig.~\ref{fig:shortcut}). The win is also a statement about nanoflann's box search, which tests every point of every bucket it reaches and has no step for a bucket wholly inside. A kd-tree that stored its points in tree order could do the same, and we did not build one. The simulated misses never include the shortcut, because a traced tree walks.
 
 \begin{figure}[!h]
 \centering
 \includegraphics[width=\columnwidth]{figures/shortcut.pdf}
 \caption{Median time of a box query of side 0.1 of the domain, with the whole-cell shortcut off and on, against the
-kd-tree (leaf size 20; two seeds, one PC).}
+kd-tree (leaf size 20; exact queries, mean of two seeds, one PC).}
 \label{fig:shortcut}
 \end{figure}
 
@@ -658,7 +658,7 @@ The erase is the slow half (Fig.~\ref{fig:updates}): 483 ns against 74 for the k
 \label{fig:updates}
 \end{figure*}
 
-\textbf{The order wears slowly.} tower32 is laid out in tower order once, when it is built. Later inserts and erases change it in place until \code{relayout()} or \code{rebuild()} (a \code{bulk\_build} of its own points) lays it out again. After $n$ updates a locate has 15 to 16 percent more L1 misses (9.14 to 10.55 at 100,000 points), and a second \code{relayout()} restores the fresh figure. Updates also cost the shortcut: after $n/64$ updates its arrays are dropped until \code{rebuild()}, and a box of side 0.1 takes 17,071 ns after $n$ update pairs against 6,907 on a fresh tree (100,000 points).
+\textbf{The order wears slowly.} tower32 is laid out in tower order once, when it is built. Later inserts and erases change it in place until \code{relayout()} or \code{rebuild()} (a \code{bulk\_build} of its own points) lays it out again. After $n$ updates a locate has 15 to 16 percent more L1 misses (9.14 to 10.55 at 100,000 points), and a second \code{relayout()} restores the fresh figure. Updates also cost the shortcut: after $n/64$ updates its arrays are dropped until \code{rebuild()}, and a box of side 0.1 takes 17,071 ns after $n$ update pairs against 9,572 on a fresh tree (100,000 points).
 
 \textbf{When a rebuild pays.} A \code{relayout()} takes 130 ms at 100,000 points and 2.3 s at 1,000,000, and \code{rebuild()} gives the same layout 5 to 8 times cheaper. With no searches, never rebuilding is cheapest. From about one locate per update a rare rebuild (every $4n$ updates) pays, and the best period shortens as searches become more frequent: $2n$ at 10 locates per update and $n/4$ at 100, where the cost per update is 36 percent below never rebuilding (1,000,000 points, laptop).
 
