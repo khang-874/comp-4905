@@ -35,8 +35,9 @@
 % Two lines of space above a section, as the FAQ asks.
 \makeatletter
 \g@addto@macro\@floatboxreset{\setlength{\columnwidth}{0.75\textwidth}}
-\renewcommand\section{\@startsection{section}{1}{\z@}{2\baselineskip plus 1ex}{1\baselineskip}{\normalfont\Large\bfseries}}
-\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{1.5\baselineskip plus 1ex}{0.5\baselineskip}{\normalfont\large\bfseries}}
+% \parskip (half a line) is added on top of these, so a section gets 2 lines above and about 1 below.
+\renewcommand\section{\@startsection{section}{1}{\z@}{1.5\baselineskip plus 0.5ex}{0.5\baselineskip}{\normalfont\Large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{1\baselineskip plus 0.5ex}{0.25\baselineskip}{\normalfont\large\bfseries}}
 \makeatother
 
 \begin{document}
