@@ -1,5 +1,8 @@
 # The report's [YOU] and [CHECK] notes, taken out of the draft for now
 
+**Abandoned (2026-12-14).** The report is now the LaTeX paper in `paper/`; these notes refer to the old Claude Docs
+draft and are not tracked any more. Kept for history only.
+
 Taken out of the Claude Doc "Skip quadtree cache efficiency: draft report" (and so out of `docs/report-draft.md`) on
 2026-12-03, at the owner's request, to read the report without them. Nothing here is resolved: each note is still open.
 To put one back, insert its text where the "Where" column says; the section numbers are those after the 2026-12-03

@@ -28,10 +28,9 @@ original text is in git history (`git log -- docs/plan.md`). Findings stay in `d
 0. **Now: Compare variants draws its metric views as the libraries tab does** (grouped bars, log axis pinned on the
    left, columns that scroll sideways), because every set it lists holds one size and the line against n squashes to
    one point. Not designed yet: share the libraries tab's chart, or copy it.
-1. **The report.** `docs/report-draft.md` is an export of the Claude Docs draft; the Doc is the master. The items
-   marked `[YOU]` and `[CHECK]` were taken out of it on 2026-12-03 and are kept in `docs/report-notes.md`; they are
-   still open: the proofs of section 4 have been read by nobody else, the taxi licence wording and the Foresight
-   citation are unchecked.
+1. **The report.** The LaTeX paper in `paper/` (`make paper`, PDF in `paper/out/main.pdf`) is the source of truth since
+   2026-12-10; `docs/report-draft.md` (the Claude Docs export) and `docs/report-notes.md` (its `[YOU]`/`[CHECK]` notes) are
+   abandoned and not kept in step with it. Submission is due 2026-12-14, 23:59.
 2. **3D numbers of the kd comparison are not collected.** The tab and `sqt_bench --mode kd --dim 3` run it; no result
    files or findings exist yet. A run needs a row in `docs/results-index.md` and a section in findings.
 3. **Unexplained:** the L1 gap between simulated and measured misses (1.3 to 2.4 times) and the hardware erase time at
