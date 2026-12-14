@@ -3,38 +3,37 @@
 \subsection{Related work}
 \label{sec:related}
 
-\textbf{Spatial indexes.} The quadtree of Finkel and Bentley~\cite{finkel1974quad} splits the plane into four
+\textbf{Spatial indexes.} The quadtree~\cite{finkel1974quad} splits the plane into four
 quadrants recursively, and the octree does the same in three dimensions~\cite{meagher1982octree}. A
 \emph{compressed} quadtree removes the chains of cells with only one non-empty quadrant, so its size is linear in the
 number of points whatever their spread~\cite{samet2006foundations}. Its depth is not bounded in the number of points,
-only in the resolution of the grid, and this is what the skip quadtree addresses: Eppstein, Goodrich and
-Sun~\cite{eppstein2008skip} stack sparser copies of a compressed quadtree in the manner of a skip
+only in the resolution of the grid, and this is what the skip quadtree~\cite{eppstein2008skip} addresses: it stacks sparser copies of a compressed quadtree in the manner of a skip
 list~\cite{pugh1990skip}, so that point location, insertion and deletion take $O(\log n)$ expected time without any
-rebalancing. They also give a deterministic version and the same structure in any fixed dimension. The kd-tree of
-Bentley~\cite{bentley1975kd} splits on one coordinate at a time and the R-tree of Guttman~\cite{guttman1984rtree} groups
-nearby objects under bounding boxes; both are the usual alternatives in practice, and nanoflann~\cite{blanco2014nanoflann}
-and the octree of PCL~\cite{rusu2011pcl} are the two implementations we compare against. The linear quadtree of
-Gargantini~\cite{gargantini1982linear} stores only the leaves, as Morton codes~\cite{morton1966} in a sorted list. The
+rebalancing. Its authors also give a deterministic version and the same structure in any fixed dimension. The kd-tree~\cite{bentley1975kd}
+splits on one coordinate at a time and the R-tree~\cite{guttman1984rtree} groups
+nearby objects under bounding boxes; both are the usual alternatives in practice, and nanoflann~\cite{blanco2014nanoflann,blancoclaraco2026nanoflann}
+and the octree of PCL~\cite{rusu2011pcl} are the two implementations we compare against. The linear
+quadtree~\cite{gargantini1982linear} stores only the leaves, as Morton codes~\cite{morton1966} in a sorted list. The
 sorted arrays of our whole-cell shortcut (Section~\ref{sec:shortcut}) are the same idea, kept beside the tree.
 
 \textbf{Cache-conscious layouts.} That a pointer structure can be made faster by moving its nodes, without changing the
-algorithm, is the premise of Chilimbi, Hill and Larus~\cite{chilimbi1999cache}, who place nodes that are used together
-in the same cache block and keep frequently used nodes from competing for the same cache sets. Rao and Ross apply this
+algorithm, is the premise of cache-conscious structure layout~\cite{chilimbi1999cache}, which places nodes that are used together
+in the same cache block and keeps frequently used nodes from competing for the same cache sets. Rao and Ross apply this
 to search trees in main memory. Their CSS-tree~\cite{rao1999css} stores a static tree in an array and finds a child by
 arithmetic instead of a pointer, and their CSB$^+$-tree~\cite{rao2000csb} keeps the children of a node next to each other
 so that one pointer per node is enough, which leaves room for more keys in each cache line. FAST~\cite{kim2010fast}
 groups a binary search tree into blocks sized for SIMD registers, cache lines and pages. Our variants belong to this
 family. The 32-bit references with a tag bit (\code{compact}) shrink the pointers, as CSB$^+$-trees do, and the tower
-order puts next to each other the nodes that one search visits in a row, as Chilimbi et al.\ do with nodes used together.
+order puts next to each other the nodes that one search visits in a row, as cache-conscious layout does with nodes used together.
 These works study B$^+$-trees and binary trees; we found no earlier work that measures the cache behaviour of the skip
 quadtree or changes its layout.
 
-\textbf{Cache-oblivious structures.} In the ideal-cache model of Frigo et al.~\cite{frigo1999cache} an algorithm is
-cache-oblivious when it performs well for every block size without knowing it. Prokop~\cite{prokop1999} showed that a
-static balanced binary tree stored in the van Emde Boas layout answers a search with $O(\log_B n)$ block transfers, as a
-B-tree~\cite{bayer1972btree} tuned to $B$ does. Bender, Demaine and Farach-Colton~\cite{bender2000cob} made this
-dynamic, and Brodal, Fagerberg and Jacob~\cite{brodal2002small} gave a simpler dynamic version and found it competitive
-in practice. For spatial data, Arge, de Berg and Haverkort~\cite{arge2009corTree} built a cache-oblivious R-tree. These
+\textbf{Cache-oblivious structures.} In the ideal-cache model~\cite{frigo1999cache} an algorithm is
+cache-oblivious when it performs well for every block size without knowing it. A static balanced binary
+tree stored in the van Emde Boas layout~\cite{prokop1999} answers a search with $O(\log_B n)$ block transfers, as a
+B-tree~\cite{bayer1972btree} tuned to $B$ does. Cache-oblivious B-trees~\cite{bender2000cob} made this
+dynamic, and a later design~\cite{brodal2002small} gave a simpler dynamic version and found it competitive
+in practice. For spatial data there is a cache-oblivious R-tree~\cite{arge2009corTree}. These
 results set the bar for our analysis (Section~\ref{sec:analysis}): the tower layout is cache-oblivious in form, but it
 touches $O(\log(n/B))$ blocks per point location and not $O(\log_B n)$.
 

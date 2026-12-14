@@ -37,7 +37,7 @@ The contributions are:
   differ only in how nodes are stored;
 \item a proof that the tower layout touches $O(\log(n/B))$ blocks per point location, and that this is tight for that
   layout;
-\item a comparison with nanoflann~\cite{blanco2014nanoflann} and PCL's octree~\cite{rusu2011pcl} on generated point sets and on two real ones (GeoNames and NYC taxi
+\item a comparison with nanoflann~\cite{blanco2014nanoflann,blancoclaraco2026nanoflann} and PCL's octree~\cite{rusu2011pcl} on generated point sets and on two real ones (GeoNames and NYC taxi
   pickups);
 \item a web tool for looking at the trees, the traces and the results.
 \end{itemize}
@@ -451,7 +451,7 @@ the pickups of the 2014 New York yellow taxis~\cite{nyctlc} (2,000,000 distinct 
 
 \subsection{Baselines}
 
-\emph{The kd-tree}~\cite{bentley1975kd} is nanoflann~\cite{blanco2014nanoflann}, a snapshot of the upstream repository taken after release 2.0.1 (not the tagged
+\emph{The kd-tree}~\cite{bentley1975kd} is nanoflann~\cite{blanco2014nanoflann,blancoclaraco2026nanoflann}, a snapshot of the upstream repository taken after release 2.0.1 (not the tagged
 release), used as shipped: single-threaded and static, with leaf size 10 and 20. Where a comparison needs a kd-tree after
 updates, it is rebuilt from the live points.
 
