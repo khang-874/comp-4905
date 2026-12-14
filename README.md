@@ -15,8 +15,9 @@ each uses the cache, and a comparison with a kd-tree and an octree.
 - **Website** (five tabs): the quadtree and a query through its skip levels, a small 3D octree, the memory layout of
   baseline against tower32 cache line by cache line, miss and time curves of the variants, and the library comparison.
 
-**Where to read the results:** `docs/report-draft.md` (the report, with the research path in order), then
-`docs/findings.md` (every measurement with its command) and `docs/decisions.md` (every choice and why).
+**Where to read the results:** the report, `paper/report.tex` (build it with `make paper-report`, output
+`paper/out/report.pdf`; `make paper` builds the same text in IEEE format), then `docs/findings.md` (every measurement
+with its command) and `docs/decisions.md` (every choice and why).
 
 ## Requirements
 
@@ -27,7 +28,13 @@ release 2.0.1, not the tagged release) and the PCL octree headers (1.14.1) are v
 - Arch: `sudo pacman -S base-devel cmake ninja nodejs npm`
 - Debian/Ubuntu: `sudo apt install build-essential cmake ninja-build nodejs npm`
 
-Optional: `valgrind` (cross-checking the simulator) and `perf`.
+Optional: `valgrind` (cross-checking the simulator), `perf`, and TeX Live with `latexmk` (building the paper).
+
+## Data
+
+The generated point sets need nothing. The two real sets (GeoNames, NYC taxi) are not in the repository (several
+hundred MB); `scripts/docker_data.sh all` (needs Python 3 and network) or `docker compose run --rm data all` downloads
+and converts them into `data/` and checks them against the hashes in `docs/datasets.md`.
 
 ## Run
 
@@ -72,7 +79,8 @@ runs and reports the counters as unavailable; the simulator works everywhere.
 
 ## More
 
-- `docs/report-draft.md`: the report (an export of the working draft); start here
+- `paper/`: the report (`report.tex`, Honours Project format; `main.tex`, IEEE format); start here
+- `docs/report-draft.md`: the earlier Markdown draft the paper started from (not kept up to date)
 - `docs/findings.md`: every measurement, with its command, result files and what it does not show
 - `docs/decisions.md`: every choice between alternatives, with the reason and the evidence
 - `docs/plan.md`: what is done and what is open
