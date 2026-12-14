@@ -677,7 +677,7 @@ Three ideas were built and then dropped or set aside.
 
 \textbf{The paper's critical-square range search.} We implemented the paper's $\varepsilon$-approximate range search, which finds the critical squares on every skip level, beside our simpler search (one descent through the skip levels, then a walk of level 0). Both return the same points. The paper's search has more L1 misses than the simple ball query on every tree (up to 2.2 times on the baseline, 12 to 49 percent more on tower32), and it is 3.0 to 9.6 times slower than the kd-tree on the laptop (100,000 points, ball of diameter 0.1), where our simple ball query is 2.7 to 3.0 times slower. A likely reason, not tested, is that it reads the children of every stabbing cell on every skip level. On a $2^{32}$ grid no level is deeper than 32, so the bound $O(\varepsilon^{1-d} \log n + k)$ does not pay at these sizes. The search stays in the code and the tests.
 
-\section{Discussion}
+\section{Conclusion}
 \label{sec:discussion}
 
 \subsection{What the results show}
