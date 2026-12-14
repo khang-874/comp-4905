@@ -19,6 +19,18 @@ Entry template:
 Decisions live here and not only in an assistant's memory, because memory belongs to one machine and one user and
 the repository travels to the PC server and to the supervisor.
 
+## 2026-12-14  The report for submission is `paper/report.tex`; the IEEE version stays
+**Decided:** `paper/report.tex` lays out the same `abstract.tex` and `sections.tex` in the format the SCS Honours
+Project FAQ asks for (title page with university, course, title, name, supervisor and date; abstract; acknowledgements;
+contents and lists of figures and tables on their own pages; numbered pages; 1.5 spacing; author-year references in
+alphabetical order). `main.tex` (IEEE) is kept as it was. The related-work subsection (`related.tex`) is in the report
+only, through a `\relatedwork` hook that is empty in `main.tex`, so the IEEE PDF is unchanged.
+**Why:** the FAQ's format is what the report is read against; the owner wants to keep the IEEE version as well, and two
+copies of the text would drift. Rejected: converting `main.tex` in place (loses the IEEE version), and a copy of
+`sections.tex` per format.
+**Evidence:** `make paper` (16 pages, as before) and `make paper-report` (50 pages, body 40) on 2026-12-14.
+**Revisit if:** the supervisor asks for another format or for related work in the IEEE version too.
+
 ## 2026-12-11  Result files no report figure or table uses move to `results/archive/`
 **Decided:** 324 of the 371 files of `results/` move (`git mv`, contents untouched) to `results/archive/`; 47 stay. A
 file stays if and only if a figure or table of the report (`docs/report-draft.md`, `scripts/make_figures.py`) is drawn

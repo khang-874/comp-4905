@@ -1,0 +1,86 @@
+% The report in the format of the SCS Honours Project FAQ: title page, abstract, acknowledgements, table of contents,
+% lists of figures and tables (each on its own page), body at 1.5 spacing numbered from 1, references by author and year.
+% The text is shared with main.tex (IEEE): abstract.tex and sections.tex are \input by both, so edit them once.
+\documentclass[12pt,letterpaper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,graphicx,xcolor,textcomp,microtype}
+\usepackage[square,comma,authoryear]{natbib}
+\setcitestyle{aysep={,}}
+\let\cite\citep  % sections.tex uses \cite; the FAQ wants [Smith, 1961]
+\usepackage{setspace}
+\onehalfspacing  % setspace keeps captions and footnotes single-spaced
+\setlength{\parskip}{0.5\baselineskip}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage[font=small,labelfont=bf]{caption}
+\captionsetup[table]{position=above}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\hyphenation{nano-flann}
+\newcommand{\relatedwork}{\input{related}}
+
+% Figures were drawn for a 3.5-inch IEEE column. Inside a float, \columnwidth is 0.75 of the line, so a figure set at
+% \columnwidth is not blown up to the full 6.5 inches; figure* (set at \textwidth) keeps the full line.
+% Let floats take most of a page, so they stay near their text instead of collecting at the end.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
+
+% Two lines of space above a section, as the FAQ asks.
+\makeatletter
+\g@addto@macro\@floatboxreset{\setlength{\columnwidth}{0.75\textwidth}}
+\renewcommand\section{\@startsection{section}{1}{\z@}{2\baselineskip plus 1ex}{1\baselineskip}{\normalfont\Large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{1.5\baselineskip plus 1ex}{0.5\baselineskip}{\normalfont\large\bfseries}}
+\makeatother
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\large Carleton University}\\[0.5em]
+{\large School of Computer Science}\\[3cm]
+{\LARGE\bfseries Designing and Analyzing a Cache-Efficient Skip Quadtree\par}
+\vspace{2cm}
+{\large COMP 4905 -- Honours Project}\\[3cm]
+{\large Tuan Khang Tran}\\[1em]
+{\large Supervisor: Prosenjit Bose}\\[3cm]
+{\large December 2026}
+\vfill
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{2}
+
+\section*{Abstract}
+\input{abstract}
+\clearpage
+
+\section*{Acknowledgements}
+\input{acknowledgements}
+\clearpage
+
+{\singlespacing
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+\clearpage}
+
+\pagenumbering{arabic}
+\input{sections}
+
+\clearpage
+\addcontentsline{toc}{section}{References}
+\renewcommand{\refname}{References}
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

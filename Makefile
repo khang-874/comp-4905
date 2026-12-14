@@ -3,7 +3,7 @@ BUILD ?= build
 PORT  ?= 8080
 HOST  ?= 127.0.0.1
 
-.PHONY: help build test check-docs serve web web-build e2e bench fmt clean paper paper-watch paper-clean
+.PHONY: help build test check-docs serve web web-build e2e bench fmt clean paper paper-report paper-watch paper-clean
 
 help:
 	@echo "make build      compile the C++ backend into $(BUILD)/"
@@ -14,6 +14,8 @@ help:
 	@echo "make web        frontend dev server with hot reload (needs 'make serve' running)"
 	@echo "make e2e        browser tests of the real site (Playwright, headless Chromium, port 18080; needs make build)"
 	@echo "make bench      run the default sweep and write a file to results/ (ARGS='...' to change it)"
+	@echo "make paper      build the IEEE version, paper/out/main.pdf"
+	@echo "make paper-report  build the version in the Honours Project format, paper/out/report.pdf"
 	@echo "make fmt        format the C++ and frontend sources"
 
 build:
@@ -26,6 +28,9 @@ test: build check-docs
 
 paper:
 	cd paper && latexmk -pdf main.tex
+
+paper-report:
+	cd paper && latexmk -pdf report.tex
 
 paper-watch:
 	cd paper && latexmk -pdf -pvc -view=none main.tex
